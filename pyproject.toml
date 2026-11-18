@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "factory-poc"
+version = "0.1.0"
+description = "Copilot Factory POC: benchmark validation and prequential evaluation runner"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "jinja2",
+  "pydantic-settings",
+  "typer",
+  "pyyaml",
+  "datasets",
+]
+
+[project.optional-dependencies]
+dev = ["ruff", "pytest", "httpx", "mypy", "types-PyYAML"]
+
+[project.scripts]
+poc = "factory_poc.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/factory_poc"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["S603", "S607"]  # we deliberately shell out to docker/git with fixed argv lists
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]

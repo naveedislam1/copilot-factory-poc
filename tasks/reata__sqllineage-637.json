@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-637",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-07-12 22:52:11",
+  "base_commit": "10442e52aed3d937b252293d556ed1d0afa8b622",
+  "problem_statement": "SQLfluff Not read nested configs.\n**Describe the bug**\r\n\r\nSQLfluff can read nested configs and override values from them. But sqllineage use wrong read config function [here](https://github.com/reata/sqllineage/blob/master/sqllineage/core/parser/sqlfluff/analyzer.py#L83).\r\n\r\n`FluffConfig.from_root` can read only local config from cwd. Intead of that, I think, we shoud use `FluffConfig.from_path` and throw the path of validating file. In that case, sqlfluff will read all configs from cwd to file location.\r\n\r\n\r\n**To Reproduce**\r\n\r\nCreate some directories like `folder1/folder2/folder3` \r\nIn `folder1` and `folder3` create `.sqlfluff` configs.\r\nAdd `foo.sql` to `folder3`\r\n\r\n\r\nUse sql query with mocks like `SELECT * FROM {{ source_table }}`\r\nAdd `source_table` value to `/folder1/folder2/folder3/.sqlfluff` and leave `/folder1/.sqlfluff` empty.\r\n\r\n\r\nRun \r\n`sqllineage -d athena -f  /folder1/folder2/folder3/foo.sql` \r\n\r\nAs result we will get Error `Line 1, Position 10: Found unparsable section: 'FROM'`\r\n\r\n**Expected behavior**\r\n\r\n`Sqllineage` uses `sqlfluff` correctly to read neasted configs.\r\n\r\n**Additional context**\r\n\r\nTo fix that issue we have to change [this function](https://github.com/reata/sqllineage/blob/master/sqllineage/core/parser/sqlfluff/analyzer.py#L83) to `FluffConfig.from_path(path=file_path, overrides={\"dialect\": self._dialect})` and throw validating file path.\n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-637"
+}

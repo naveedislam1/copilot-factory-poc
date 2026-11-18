@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-617",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-05-20 10:20:50",
+  "base_commit": "4c309554bd1c97d52ed74206d6604d3d72dabf7e",
+  "problem_statement": "False negative for Scalar Subquery used in Function\n**Describe the bug**\n\nGreat package, thanks for your work! I've found that for this specific case which our users sometimes write, the lineage does not detect the table reference.\n\nI've check that the parsing via sqlfluff works well. \n\n**SQL**\nPaste the SQL text here. For example:\n```sql\nCreate table hello_world AS\n\nSELECT EXPLODE(SEQUENCE(\n   TO_DATE((SELECT MIN(my_date) FROM my_table),\nTO_DATE((SELECT MAX(my_date) FROM my_table),\nINTERVAL 1 DAY\n)) AS result\n\n```\n\n**To Reproduce**\n*Note here we refer to SQL provided in prior step as stored in a file named `test.sql`*\n\nCLI (Command Line Interface): provide the command you're calling and the output. \n\nCommand:\n```shell\nsqllineage -f test.sql --dialect=sparksql\n```\n```\nStatements(#): 1\nSource Tables:\n    \nTarget Tables:\n    <default>.hello_world\n```\n\n**Expected behavior**\nA clear and concise description of what you expected to happen, and the output in accordance with the `To Reproduce` section.\n\n```\nStatements(#): 1\nSource Tables:\n    <default>.my_table\n\nTarget Tables:\n    <default>.hello_world\n```\n\n**Python version (available via `python --version`)**\n - 3.10.12\n\n**SQLLineage version (available via `sqllineage --version`):**\n - 1.5.3\n\n**Additional context**\nAdd any other context about the problem here.\n    \n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-617"
+}

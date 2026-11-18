@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-555",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-01-16 03:05:27",
+  "base_commit": "f1972e0a5499d836a02f591bb06101fc2f48d75b",
+  "problem_statement": "Support Change Configure Default Schema At Runtime\nContinue on the undone feature on #523.\r\n\r\n#523 add an environment variable to configure default schema. That solves part of the problem but it would still be preferable if we can support configure through LineageRunner.\r\n\r\nCreate this issue to continue tracking on that.\r\n\n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-555"
+}

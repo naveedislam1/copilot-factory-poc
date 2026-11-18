@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-557",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-01-17 04:54:29",
+  "base_commit": "942fcf4e5578da3f3ce22501b17fbceb5ea9c350",
+  "problem_statement": "set target table column name from MetaDataProvider\n**Is your feature request related to a problem? Please describe.**\r\nsql: \"insert into target select user_id, user_name from source\"\r\ntarget's column is id, name\r\ncolumn lineage 's target column is user_id, user_name from sql parse\r\n\r\n**Describe the solution you'd like**\r\nuse MetaDataProvider, search target table's column ,write to Holder.\r\nequal  \"insert into target(id, name) select user_id, user_name from source\"\r\n\r\n\r\n\n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-557"
+}

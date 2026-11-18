@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-540",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-01-09 01:44:52",
+  "base_commit": "a93b89479e6f8764c4bd617c35752bb2e61589f9",
+  "problem_statement": "Make Lateral Column Alias Reference Configurable\n**SQL**\r\n```sql\r\ninsert into public.tgt_tbl1\r\n(\r\n    name,\r\n    email\r\n)\r\nselect\r\n    st1.name,\r\n    st1.name || st1.email || '@gmail.com' as email\r\nfrom\r\n    public.src_tbl1 as st1\r\n```\r\n\r\n**To Reproduce**\r\n\r\n\r\n*Note here we refer to SQL provided in prior step as stored in a file named `test.sql`*\r\n```python\r\nfrom sqllineage.runner import LineageRunner\r\n\r\nwith open(\"test.sql\") as f:\r\n    sql = f.read()\r\n\r\nlr = LineageRunner(sql, dialect=\"redshift\")\r\n\r\nlr.print_column_lineage()\r\n```\r\n\r\n**Actual behavior**\r\n```\r\npublic.tgt_tbl1.email <- public.src_tbl1.email\r\n```\r\n\r\n**Expected behavior**\r\n```\r\npublic.tgt_tbl1.name <- public.src_tbl1.name\r\npublic.tgt_tbl1.name <- public.src_tbl1.email\r\npublic.tgt_tbl1.email <- public.src_tbl1.email\r\n```\r\n\r\n**Python version (available via `python --version`)**\r\n - 3.10\r\n\r\n**SQLLineage version (available via `sqllineage --version`):**\r\n - 1.5.0\r\n\r\n**Additional context**\r\n\n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-540"
+}

@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-543",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-01-10 09:04:42",
+  "base_commit": "0326b59c18e6ad926e183973083de9b94a52193c",
+  "problem_statement": "Add an Argument to Exclude SubQuery Column Node in Column Lineage Path\n**Describe the bug**\r\nnow get_column_lineage's result include SubQuery\r\n\r\n**To Reproduce**\r\nFor example:\r\n```python\r\nfrom sqllineage.runner import LineageRunner\r\nv_sql = \"insert into ta select b from (select b from tb union all select c from tc ) sub\"\r\nparse = LineageRunner(sql=v_sql)\r\nfor col_tuple in parse.get_column_lineage():\r\n    print(col_tuple)\r\n```\r\n```\r\n(Column: <default>.tb.b, Column: sub.b, Column: <default>.ta.b)\r\n(Column: <default>.tc.c, Column: sub.b, Column: <default>.ta.b)\r\n```\r\n\r\n**Expected behavior**\r\n```\r\n(Column: <default>.tb.b, Column: <default>.ta.b)\r\n(Column: <default>.tc.c, Column: <default>.ta.b)\r\n```\r\n**Python version (available via `python --version`)**\r\n - 3.10.13\r\n\r\n**SQLLineage version (available via `sqllineage --version`):**\r\n - 1.4.9\r\n\r\n**Additional context**\r\nI will submit a PR later\n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-543"
+}

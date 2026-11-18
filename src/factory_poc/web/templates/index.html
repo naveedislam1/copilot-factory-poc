@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block body %}
+<h1>Copilot Factory POC</h1>
+<div class="stats">
+  <div class="stat"><b>{{ tasks|length }}</b> tasks loaded</div>
+  <div class="stat"><b>{{ stats.runs }}</b> runs</div>
+  <div class="stat"><b>{{ stats.resolved }}</b> of {{ stats.graded }} graded runs resolved</div>
+</div>
+<h2>Runs</h2>
+{% if runs %}<div class="scroll"><table>
+<tr><th>Run</th><th>Task</th><th>Arm / model</th><th>Status</th><th>Result</th><th>Minutes</th></tr>
+{% for r in runs %}<tr>
+  <td><a href="/runs/{{ r.run_id }}">{{ r.run_id }}</a></td><td>{{ r.task_id }}</td>
+  <td>{{ r.arm.value }} / {{ r.model }}</td><td>{{ r.status.value }}{% if r.timed_out %} (timed out){% endif %}</td>
+  <td>{% if r.resolved is none %}<span class="muted">-</span>{% elif r.resolved %}<span class="ok">resolved</span>{% else %}<span class="bad">not resolved</span>{% endif %}</td>
+  <td>{{ r.minutes if r.minutes is not none else '-' }}</td></tr>{% endfor %}
+</table></div>{% else %}<p class="muted">No runs yet. Start one with <code>POST /api/runs</code> or <code>poc run &lt;task_id&gt;</code>.</p>{% endif %}
+<h2>Tasks</h2>
+<p class="muted">{% for t in tasks %}{{ t }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<p class="muted">API docs: <a href="/docs">/docs</a></p>
+{% endblock %}

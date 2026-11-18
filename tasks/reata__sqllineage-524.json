@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-524",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-01-02 02:25:22",
+  "base_commit": "4adcc8f46fe9c5f919c9d942e1e1a0cf7d342cc2",
+  "problem_statement": "update statement column lineage\n```sql\r\nupdate \r\n    public.tgt_tbl1\r\nset \r\n    email = s.email\r\nfrom\r\n    public.src_tbl1 s\r\nwhere\r\n    s.id = tgt_tbl1.id\r\n;\r\n```\n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-524"
+}

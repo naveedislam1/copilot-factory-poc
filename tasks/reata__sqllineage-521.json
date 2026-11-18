@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-521",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-01-01 02:57:59",
+  "base_commit": "0e825c25972c4d2bae0b9910aae90e4d4ebac213",
+  "problem_statement": "Support Lateral Column Alias Reference Analyzing\n**SQL**\r\n```sql\r\ninsert into public.tgt_tbl1\r\n(\r\n    id\r\n)\r\nselect\r\n    sq.id\r\nfrom\r\n    (\r\n        select\r\n            name      as user_name,\r\n            user_name as id -- backward reference\r\n        from\r\n            public.src_tbl1\r\n    ) sq\r\n;\r\n```\r\n\r\n**To Reproduce**\r\n*Note here we refer to SQL provided in prior step as stored in a file named `test.sql`*\r\n\r\n```python\r\nfrom sqllineage.runner import LineageRunner\r\nwith open(\"test.sql\") as f:\r\n    sql = f.read()\r\nlr = LineageRunner(sql, dialect='redshift')\r\nlr.print_column_lineage()\r\n```\r\n```\r\npublic.tgt_tbl1.id <- sq.id <- public.src_tbl1.user_name\r\n```\r\n\r\n**Expected behavior**\r\n```\r\npublic.tgt_tbl1.id <- sq.id <- public.src_tbl1.name\r\n```\r\n**Python version (available via `python --version`)**\r\n - 3.11.5\r\n\r\n**SQLLineage version (available via `sqllineage --version`):**\r\n - 1.4.9\r\n\n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-521"
+}

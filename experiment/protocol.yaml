@@ -1,0 +1,26 @@
+# Everything here must not change during a measurement. Changing anything = new protocol version.
+protocol_version: "0.1"
+dataset:
+  name: SWE-bench-Live/SWE-bench-Live
+  split: full
+  revision: babb27e45e072219195db7a744bbf0d3c1a36e56
+harness:
+  repo: https://github.com/microsoft/SWE-bench-Live
+  commit: afac77f2ce908ed37bc60ad0d42e7815a7589525
+  launch_submodule_commit: c4b623d
+copilot_cli_version: "1.0.114"
+model:
+  copilot: claude-sonnet-5        # never "auto"
+  claude_code: sonnet
+  training_cutoff: TODO           # from the model provider's documentation
+prompt_wrapper: |
+  Resolve the following issue in the repository at /testbed. Make your changes to the source code.
+
+  {problem_statement}
+limits:
+  agent_timeout_minutes: 30
+  runs_per_task_baseline: 2
+tasks_first_poc: [patroni__patroni-3207]
+image_digests: {}                 # filled by the image build step
+egress_allowlist: TODO            # hosts observed through the logging proxy
+decision_rule: {baseline_resolve_rate_proceed: 0.5, baseline_resolve_rate_switch: 0.7}

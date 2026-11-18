@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-619",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-05-24 14:43:34",
+  "base_commit": "33b36ee82f39827ea7bd611d14104def888a768c",
+  "problem_statement": "Tsql table names with square brackets are not resolved correctly\nTsql:\r\nWhen the same table name or column name has square brackets, the parsing result is considered to be two different objects, but it should actually be the same object.\r\nIs there any configuration where I find that mysql backquotes can be parsed correctly\r\n\r\n当相同的表名或列名有方括号时，解析结果认为是两个不同的对象，实际应该为同一个对象。\r\n是有什么配置吗，我发现mysql的反引号是可以正确解析的\r\n\r\n**SQL**\r\n```sql\r\ninsert into [t1] select id from user_tab;\r\ninsert into t2 select id from t1\r\n```\r\n\r\n**shell**\r\n```shell\r\nsqllineage -e \"insert into [t1] select id from user_tab;insert into t2 select id from t1\" -d tsql\r\n```\r\n\r\nCurrent parsing\r\n```\r\nStatements(#): 2\r\nSource Tables:\r\n    <default>.t1\r\n    <default>.user_tab\r\nTarget Tables:\r\n    <default>.[t1]\r\n    <default>.t2\r\n```\r\n\r\nCorrect parsing\r\n```\r\nStatements(#): 2\r\nSource Tables:\r\n    <default>.user_tab\r\nTarget Tables:\r\n    <default>.t2\r\nIntermediate Tables:\r\n    <default>.t1\r\n```\r\n\r\n**Python version (available via `python --version`)**\r\n - 3.12.1\r\n\r\n**SQLLineage version (available via `sqllineage --version`):**\r\n - 1.5.1\r\n\n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-619"
+}

@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-561",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-01-19 06:54:46",
+  "base_commit": "06a474b5e7d6a26994db18f97cf9058246cd24bd",
+  "problem_statement": "Allow unambiguous column reference for JOIN with USING clause\n**Is your feature request related to a problem? Please describe.**\r\nWhy lineage is not allowed from more than one table or subquery?\r\n\r\nLineage does not work on queries like:\r\n```sql\r\nCREATE TEMPORARY TABLE result_table AS\r\nSELECT f1\r\nFROM ( SELECT f1 FROM t1)\r\nLEFT JOIN ( SELECT f1 FROM t2) USING (f1);\r\n```\r\n\r\n**Describe the solution you'd like**\r\n```python\r\nfor src_col in src_cols:\r\n    g.add_edge(src_col, tgt_col, type=EdgeType.LINEAGE)\r\ng.remove_edge(unresolved_col, tgt_col)\r\n```\r\ninstad of\r\n\r\n```python\r\nif len(src_cols) > 1:\r\n    raise InvalidSyntaxException(\r\n        f\"{unresolved_col.raw_name} is not allowed from more than one table or subquery\"\r\n    )\r\n\r\nif len(src_cols) == 1:\r\n    g.add_edge(src_cols[0], tgt_col, type=EdgeType.LINEAGE)\r\n    g.remove_edge(unresolved_col, tgt_col)\r\n```\r\n(https://github.com/reata/sqllineage/blob/master/sqllineage/core/holders.py#L442)\r\n\r\nThis solution may not always work correctly, just the first thing that came to mind. \r\n\r\n**Describe alternatives you've considered**\r\nadd option as `silent_mode`\n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-561"
+}

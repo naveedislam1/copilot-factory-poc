@@ -1,0 +1,44 @@
+"""Background execution: one worker, so the emulated-x86 Mac is not overloaded."""
+
+from concurrent.futures import ThreadPoolExecutor
+
+from factory_poc.config import Settings
+from factory_poc.schemas.models import Arm, RunRecord, RunRequest, RunStatus
+from factory_poc.services import agent_runner, dataset, grader, run_store
+
+_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="poc-run")
+
+
+def create_run(settings: Settings, req: RunRequest) -> RunRecord:
+    dataset.get_task(settings, req.task_id)  # raises KeyError if unknown
+    model = settings.copilot_model if req.arm is Arm.COPILOT else settings.claude_model
+    record = RunRecord(
+        run_id=run_store.new_run_id(req.task_id, req.arm.value, req.run_number),
+        task_id=req.task_id,
+        arm=req.arm,
+        model=model,
+        run_number=req.run_number,
+    )
+    run_store.save(settings, record)
+    _executor.submit(_execute, settings, record.run_id)
+    return record
+
+
+def _execute(settings: Settings, run_id: str) -> None:
+    record = run_store.load(settings, run_id)
+    try:
+        task = dataset.get_task(settings, record.task_id)
+        record = agent_runner.run_agent(settings, task, record)
+        record.status = RunStatus.GRADING
+        run_store.save(settings, record)
+        d = run_store.run_dir(settings, run_id)
+        raw = agent_runner.read_raw_patch(settings, run_id)
+        record.resolved, record.eval_log_path = grader.grade_agent_patch(
+            settings, record.task_id, d, raw
+        )
+        record.patch_path = str(d / "patch.diff")
+        record.status = RunStatus.DONE
+    except Exception as exc:  # noqa: BLE001 - record any failure on the run, never crash the worker
+        record.status = RunStatus.FAILED
+        record.error = f"{type(exc).__name__}: {exc}"
+    run_store.save(settings, record)

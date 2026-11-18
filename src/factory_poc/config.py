@@ -1,0 +1,49 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    """All tunables. Secrets (tokens) are NOT here: they are read from the process env at run time."""
+
+    model_config = SettingsConfigDict(env_prefix="POC_", env_file=".env", extra="ignore")
+
+    root: Path = PROJECT_ROOT
+    dataset_name: str = "SWE-bench-Live/SWE-bench-Live"
+    dataset_split: str = "full"
+    dataset_revision: str = "babb27e45e072219195db7a744bbf0d3c1a36e56"
+    repos: list[str] = ["patroni/patroni", "reata/sqllineage"]
+
+    copilot_model: str = "claude-sonnet-5"
+    copilot_cli_version: str = "1.0.114"
+    claude_model: str = "sonnet"
+    agent_timeout_min: int = 30
+    docker_platform: str = "linux/amd64"
+    prompt_wrapper: str = (
+        "Resolve the following issue in the repository at /testbed. "
+        "Make your changes to the source code.\n\n{problem_statement}"
+    )
+
+    @property
+    def tasks_dir(self) -> Path:
+        return self.root / "tasks"
+
+    @property
+    def answer_key_dir(self) -> Path:
+        return self.root / "answer-key"
+
+    @property
+    def runs_dir(self) -> Path:
+        return self.root / "runs"
+
+    @property
+    def harness_dir(self) -> Path:
+        return self.root / "vendor" / "SWE-bench-Live"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,8 @@
+{
+  "instance_id": "reata__sqllineage-550",
+  "repo": "reata/sqllineage",
+  "created_at": "2024-01-12 16:27:24",
+  "base_commit": "fcea36bc8ec703fda9eb52674ff2be7b6b3130b4",
+  "problem_statement": "Column lineage does not traverse through CTE containing uppercase letters\nFor SQL code with a CTE, column lineage is ending at the CTE and not traversing through to the source tables or expressions referenced in the CTE.\r\n\r\nFor example, I have the following code in test.sql:\r\n\r\n```sql\r\nWITH EmployeeDepartmentCTE AS (\r\n    SELECT\r\n        E.EmployeeName,\r\n        D.DepartmentName\r\n    FROM Employees AS E\r\n    INNER JOIN Departments AS D\r\n        ON E.DepartmentID = D.DepartmentID\r\n)\r\n\r\nINSERT INTO EmployeeDepartment\r\n\r\nSELECT\r\n    EmployeeName,\r\n    DepartmentName\r\nFROM EmployeeDepartmentCTE;\r\n```\r\n\r\nWhen I run the following command I get the subsequent output:\r\n```shell\r\nsqllineage -f test.sql -l column\r\n```\r\n\r\noutput:\r\n```\r\n<default>.employeedepartment.departmentname <- <default>.employeedepartmentcte.departmentname\r\n<default>.employeedepartment.employeename <- <default>.employeedepartmentcte.employeename\r\n```\r\n\r\nexpected output:\r\n```\r\n<default>.employeedepartment.departmentname <- <default>.department.departmentname\r\n<default>.employeedepartment.employeename <- <default>.employee.employeename\r\n```\r\n\r\n**Python version:**\r\n - 3.12.1\r\n \r\n**SQLLineage version:**\r\n - 1.4.9\r\n\r\n**Additional context**\r\nIf there are multiple CTE's with one referencing another, the lineage stops at the first CTE.\n",
+  "docker_image": "starryzhang/sweb.eval.x86_64.reata_1776_sqllineage-550"
+}
