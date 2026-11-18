@@ -2,7 +2,8 @@ from factory_poc.services.patch import drop_files, files_in_patch
 
 PATCH = (
     "diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n@@ -1 +1 @@\n-x\n+y\n"
-    "diff --git a/tests/test_a.py b/tests/test_a.py\n--- a/tests/test_a.py\n+++ b/tests/test_a.py\n@@ -1 +1 @@\n-x\n+y\n"
+    "diff --git a/tests/test_a.py b/tests/test_a.py\n--- a/tests/test_a.py\n"
+    "+++ b/tests/test_a.py\n@@ -1 +1 @@\n-x\n+y\n"
 )
 
 

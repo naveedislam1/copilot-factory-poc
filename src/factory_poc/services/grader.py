@@ -46,9 +46,7 @@ def _evaluate(settings: Settings, task_id: str, patch: str | None, out_dir: Path
         task_id,
     ]
     # The harness puts <cwd>/launch on sys.path, so it must run from its own checkout.
-    proc = subprocess.run(
-        cmd, cwd=settings.harness_dir, capture_output=True, text=True, check=False
-    )
+    proc = subprocess.run(cmd, cwd=settings.harness_dir, capture_output=True, text=True, check=False)
     (out_dir / "eval_stdout.log").write_text(proc.stdout + "\n--- stderr ---\n" + proc.stderr)
     report = out_dir / task_id / "report.json"
     if not report.is_file():

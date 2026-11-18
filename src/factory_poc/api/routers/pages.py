@@ -10,9 +10,7 @@ from factory_poc.api.deps import SettingsDep
 from factory_poc.services import dataset, run_store
 
 router = APIRouter(include_in_schema=False)
-templates = Jinja2Templates(
-    directory=str(Path(__file__).resolve().parents[2] / "web" / "templates")
-)
+templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2] / "web" / "templates"))
 
 
 def _tail(path: str | None, limit: int = 20000) -> str:

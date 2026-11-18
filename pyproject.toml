@@ -27,7 +27,7 @@ poc = "factory_poc.cli:app"
 packages = ["src/factory_poc"]
 
 [tool.ruff]
-line-length = 100
+line-length = 110
 target-version = "py312"
 
 [tool.ruff.lint]

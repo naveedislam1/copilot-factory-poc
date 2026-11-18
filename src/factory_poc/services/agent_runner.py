@@ -34,9 +34,7 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
 
     out = run_store.run_dir(settings, record.run_id).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    (out / "prompt.txt").write_text(
-        settings.prompt_wrapper.format(problem_statement=task.problem_statement)
-    )
+    (out / "prompt.txt").write_text(settings.prompt_wrapper.format(problem_statement=task.problem_statement))
 
     secs = settings.agent_timeout_min * 60
     # The patch is taken inside the container, so new files are included (git add -A).

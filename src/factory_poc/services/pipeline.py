@@ -33,9 +33,7 @@ def _execute(settings: Settings, run_id: str) -> None:
         run_store.save(settings, record)
         d = run_store.run_dir(settings, run_id)
         raw = agent_runner.read_raw_patch(settings, run_id)
-        record.resolved, record.eval_log_path = grader.grade_agent_patch(
-            settings, record.task_id, d, raw
-        )
+        record.resolved, record.eval_log_path = grader.grade_agent_patch(settings, record.task_id, d, raw)
         record.patch_path = str(d / "patch.diff")
         record.status = RunStatus.DONE
     except Exception as exc:  # noqa: BLE001 - record any failure on the run, never crash the worker
