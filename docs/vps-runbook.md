@@ -21,7 +21,13 @@ git push -u origin main
 
 `answer-key/`, `.env`, `runs/` and `vendor/` are gitignored, so none of them are pushed.
 
-## 2. Set up the VPS (on the VPS, over SSH)
+## 2a. Host prerequisites (on the VPS, before any code)
+
+`deploy/vps-prereqs.sh` installs only the host: packages, Docker Engine from Docker's apt repository, `uv`
+and Python 3.12, and masks sleep. It needs no checkout. Run it once, log out and in, and confirm
+`docker run --rm hello-world` works without sudo.
+
+## 2b. Deploy the code from GitHub (on the VPS, over SSH)
 
 ```bash
 git clone git@github.com:<org>/copilot-factory-poc.git ~/copilot-factory-poc
@@ -29,8 +35,7 @@ cd ~/copilot-factory-poc
 bash deploy/vps-setup.sh
 ```
 
-The first run installs Docker and then asks you to log out and in again (docker group). Log back in and
-run the same script again; it is safe to repeat. It installs packages, masks sleep and suspend (a sleeping
+It is safe to repeat. It repeats the package and sleep checks, masks sleep and suspend (a sleeping
 host stops the run clocks), installs `uv` and Python 3.12, checks out the harness at the pinned commit
 (`afac77f`, launch `c4b623d`), builds the Python environment, writes `.env` and
 `experiment/host-spec.txt`, and installs a `factory-poc` systemd service.
