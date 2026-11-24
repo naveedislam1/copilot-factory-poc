@@ -40,26 +40,59 @@ def build_all(repo: str = "", claude_version: str = "", skip_existing: bool = Tr
             continue
         typer.echo(f"building {tag}")
         images.build_image(s, task, claude_version)
-        res = images.verify_isolation(s, task)
+        res = images.record_image(s, task)
         typer.echo(f"  isolation ok={res['ok']}")
+
+
+@app.command("record-images")
+def record_images() -> None:
+    """Verify and record digests for every image that already exists locally."""
+    import subprocess
+
+    s = get_settings()
+    for task_id in dataset.list_task_ids(s):
+        task = dataset.get_task(s, task_id)
+        if subprocess.run(
+            ["docker", "image", "inspect", images.image_tag(task)], capture_output=True
+        ).returncode:
+            continue
+        res = images.record_image(s, task)
+        typer.echo(f"{task_id} ok={res['ok']} {str(res['digest'])[:19]}")
+
+
+@app.command("audit-run")
+def audit_run(run_id: str) -> None:
+    """Search one finished run for URLs into the upstream repository."""
+    from factory_poc.services import audit, run_store
+
+    s = get_settings()
+    rec = run_store.load(s, run_id)
+    hits = audit.audit_run(run_store.run_dir(s, run_id), dataset.get_task(s, rec.task_id).repo)
+    typer.echo("\n".join(hits) if hits else "clean")
 
 
 @app.command("verify-image")
 def verify_image(task_id: str) -> None:
     s = get_settings()
-    res = images.verify_isolation(s, dataset.get_task(s, task_id))
+    res = images.record_image(s, dataset.get_task(s, task_id))
     typer.echo(json.dumps(res, indent=2))
     raise typer.Exit(0 if res["ok"] else 1)
 
 
 @app.command("preflight")
 def preflight(task_id: str) -> None:
-    """Gold patch must resolve; a no-op patch must not."""
+    """Gold must resolve, a no-op must not; a repeated gold run marks the task flaky if it disagrees."""
     s = get_settings()
-    results = [grader.preflight(s, task_id, k) for k in ("gold", "noop")]
+    results = [grader.preflight(s, task_id, k) for k in ("gold", "noop", "gold_repeat")]
     for r in results:
         typer.echo(r.model_dump_json(indent=2))
-    raise typer.Exit(0 if all(r.ok for r in results) else 1)
+    status = grader.classify_preflight(results)
+    path = s.root / "experiment" / "preflight.json"
+    data = json.loads(path.read_text()) if path.is_file() else {}
+    data[task_id] = {"status": status, "results": [r.model_dump() for r in results]}
+    path.write_text(json.dumps(data, indent=2, sort_keys=True))
+    typer.echo(f"preflight status: {status}")
+    raise typer.Exit(0 if status != "excluded" else 1)
 
 
 @app.command("run")

@@ -1,5 +1,5 @@
 # Everything here must not change during a measurement. Changing anything = new protocol version.
-protocol_version: "0.1"
+protocol_version: "0.2"
 dataset:
   name: SWE-bench-Live/SWE-bench-Live
   split: full
@@ -10,7 +10,7 @@ harness:
   launch_submodule_commit: c4b623d
 copilot_cli_version: "1.0.114"
 model:
-  copilot: claude-sonnet-5        # never "auto"
+  copilot: claude-sonnet-5.5      # never "auto"
   claude_code: sonnet
   training_cutoff: TODO           # from the model provider's documentation
 prompt_wrapper: |

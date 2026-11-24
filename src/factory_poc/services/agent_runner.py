@@ -1,7 +1,9 @@
 """Run one agent inside the derived image. The answer key is never mounted: only the run dir is."""
 
 import os
+import shutil
 import subprocess
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -9,10 +11,47 @@ from dotenv import dotenv_values
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Arm, RunRecord, RunStatus, Task
-from factory_poc.services import run_store
+from factory_poc.services import images, run_store
 from factory_poc.services.images import image_tag
 
 TOKEN_ENV = {Arm.COPILOT: "COPILOT_GITHUB_TOKEN", Arm.CLAUDE_CODE: "ANTHROPIC_API_KEY"}
+
+
+GRACE_SECS = 300  # after the agent's own `timeout`, time left to extract the patch before we kill it
+POLL_SECS = 5
+SLEEP_GAP_SECS = 30  # a poll that takes this much longer than POLL_SECS means the host slept
+
+
+def _run_container(
+    cmd: list[str], name: str, limit_secs: float, env: dict[str, str]
+) -> tuple[subprocess.CompletedProcess[bytes] | None, float]:
+    """Run the container under a WALL-CLOCK limit, kept awake with caffeinate where available.
+
+    subprocess's own timeout and the in-container `timeout` use clocks that stop while a laptop sleeps,
+    so a sleeping host can turn a 30 minute limit into hours. Returns (process, seconds slept); the
+    process is None when we had to kill the container.
+    """
+    if shutil.which("caffeinate"):
+        cmd = ["caffeinate", "-i", *cmd]
+    proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S603
+    start = time.time()
+    slept = 0.0
+    last = start
+    while True:
+        try:
+            out, err = proc.communicate(timeout=POLL_SECS)
+            return subprocess.CompletedProcess(cmd, proc.returncode, out, err), slept
+        except subprocess.TimeoutExpired:
+            now = time.time()
+            gap = now - last - POLL_SECS
+            if gap > SLEEP_GAP_SECS:
+                slept += gap
+            last = now
+            if now - start > limit_secs:
+                subprocess.run(["docker", "kill", name], check=False, capture_output=True)
+                proc.kill()
+                proc.communicate()
+                return None, slept
 
 
 def _agent_command(settings: Settings, arm: Arm) -> str:
@@ -40,6 +79,7 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
     tag = image_tag(task)
     if subprocess.run(["docker", "image", "inspect", tag], capture_output=True, check=False).returncode != 0:
         raise RuntimeError(f"image {tag} not found: run `poc build-image {task.instance_id}` first")
+    record.image_digest = images.require_verified_image(settings, task)
 
     out = run_store.run_dir(settings, record.run_id).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -61,6 +101,8 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
         name,
         "--platform",
         settings.docker_platform,
+        *(["--cpus", settings.run_cpus] if settings.run_cpus else []),
+        *(["--memory", settings.run_memory] if settings.run_memory else []),
         "-e",
         token_var,  # name only: Docker copies the value from our env, it never appears in argv
         "-e",
@@ -81,18 +123,10 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
     record.status = RunStatus.RUNNING
     record.started_at = datetime.now(UTC)
     run_store.save(settings, record)
-    proc: subprocess.CompletedProcess[bytes] | None = None
-    try:
-        proc = subprocess.run(
-            cmd,
-            timeout=secs + 300,
-            check=False,
-            capture_output=True,
-            env={**os.environ, token_var: token},  # value goes via env, never argv
-        )
-    except subprocess.TimeoutExpired:
+    proc, slept = _run_container(cmd, name, secs + GRACE_SECS, {**os.environ, token_var: token})
+    if proc is None:
         record.timed_out = True
-        subprocess.run(["docker", "kill", name], check=False, capture_output=True)
+    record.host_slept_seconds = round(slept, 1)
     record.ended_at = datetime.now(UTC)
     if proc is not None and proc.returncode != 0 and not (out / "agent_exit_code").exists():
         tail = proc.stderr.decode(errors="replace").strip()[-400:]

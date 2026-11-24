@@ -130,7 +130,29 @@ metrics) is still to be built.
 - Set the spending cap after measuring the first factory runs (baseline runs cost about 13 credits
   each; factory runs will cost more).
 
-## 3. Decisions needed
+## 3. Progress log
+
+### Steps 0 and 1 (2026-11-24): code done, partly verified
+
+- Model pinned to `claude-sonnet-5.5` in `config.py`, `.env.example`, `protocol.yaml`; protocol is now v0.2
+  and new run records carry `protocol_version: "0.2"`. Training cutoff is still TODO (needs the provider's
+  documentation; not guessed).
+- Time limit: the 83-minute `patroni-3370` run was the Mac sleeping (clamshell sleep in the power log), not
+  a slow agent: the agent's own clock stopped while the lid was shut. The runner now enforces a wall-clock
+  limit from the host, runs under `caffeinate -i`, records `host_slept_seconds`, and sets an exclusion
+  reason when the host slept. The old 3370 record was not edited; treat it as an infrastructure fault.
+- Preflight: `poc preflight` now runs gold, no-op and a repeated gold; the task is `ok`, `flaky` or
+  `excluded`, saved to `experiment/preflight.json`. Not yet re-run for the 21 tasks (about 4.5 min each).
+- Images: `experiment/images.json` holds digest and isolation result for all 21 images (all pass). A run is
+  refused when its image has no passing record or its digest has changed. `poc record-images` refreshes it.
+- Network audit: a run is flagged when it used a web fetch/search tool and touched a URL into the upstream
+  repo. Re-scanning the existing runs flags only `patroni-3310-r1` (6 `web_fetch` calls on Patroni issues).
+  Plain mentions of repo links in debug logs are not flagged.
+- Open: Copilot CLI has `--deny-url` / `--excluded-tools`, so web fetches could be blocked instead of
+  audited. Not enabled, because it would change the agent's behaviour; decide before the measured runs.
+- Not done in Steps 0 and 1: host decision (Mac serial vs Linux), skills mount check, parallel workers.
+
+## 4. Decisions needed
 
 - Which model to pin, and its training cutoff.
 - Which host (Mac serial, or a Linux box).

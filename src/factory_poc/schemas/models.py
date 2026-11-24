@@ -57,7 +57,7 @@ class RunRecord(BaseModel):
     arm: Arm
     model: str
     run_number: int
-    protocol_version: str = "0.1"
+    protocol_version: str = "0.2"
     status: RunStatus = RunStatus.QUEUED
     started_at: datetime | None = None
     ended_at: datetime | None = None
@@ -69,13 +69,16 @@ class RunRecord(BaseModel):
     usage: Usage | None = None
     resolved: bool | None = None
     exclusion_reason: str | None = None
+    host_slept_seconds: float = 0.0  # wall-clock time lost to host sleep during the run
+    network_audit: list[str] = Field(default_factory=list)  # repo URLs the agent touched
+    image_digest: str | None = None
     failed_stage: str | None = None  # agent | usage | grading: where the failure happened
     error: str | None = None
 
 
 class PreflightResult(BaseModel):
     task_id: str
-    kind: Literal["gold", "noop"]
+    kind: Literal["gold", "noop", "gold_repeat"]
     resolved: bool | None
     expected: bool
     ok: bool

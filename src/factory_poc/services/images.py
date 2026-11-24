@@ -1,6 +1,8 @@
 """Build the derived agent image (task image + Node + pinned CLIs, git history stripped) and check it."""
 
+import json
 import subprocess
+from pathlib import Path
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Task
@@ -69,3 +71,47 @@ def verify_isolation(settings: Settings, task: Task) -> dict[str, object]:
         and kv.get("tags") == "0"
     )
     return {"ok": ok, **kv}
+
+
+# --- image records: a run may only use an image with a passing isolation check on file -------------
+
+
+def _records_path(settings: Settings) -> Path:
+    return settings.root / "experiment" / "images.json"
+
+
+def load_records(settings: Settings) -> dict[str, dict[str, object]]:
+    p = _records_path(settings)
+    return json.loads(p.read_text()) if p.is_file() else {}
+
+
+def image_digest(tag: str) -> str:
+    return subprocess.run(
+        ["docker", "image", "inspect", "--format", "{{.Id}}", tag],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def record_image(settings: Settings, task: Task) -> dict[str, object]:
+    """Run the isolation check and store digest + result for this task's image."""
+    check = verify_isolation(settings, task)
+    rec = {"tag": image_tag(task), "digest": image_digest(image_tag(task)), **check}
+    records = load_records(settings)
+    records[task.instance_id] = rec
+    _records_path(settings).write_text(json.dumps(records, indent=2, sort_keys=True))
+    return rec
+
+
+def require_verified_image(settings: Settings, task: Task) -> str:
+    """Return the image digest, or raise when there is no passing record or the image has changed."""
+    rec = load_records(settings).get(task.instance_id)
+    if not rec or not rec.get("ok"):
+        raise RuntimeError(
+            f"no passing isolation record for {image_tag(task)}: run `poc verify-image {task.instance_id}`"
+        )
+    digest = image_digest(image_tag(task))
+    if digest != rec["digest"]:
+        raise RuntimeError(f"{image_tag(task)} changed since it was verified: re-run `poc verify-image`")
+    return digest

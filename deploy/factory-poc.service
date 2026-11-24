@@ -1,0 +1,15 @@
+[Unit]
+Description=Copilot Factory POC (web view and API)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__ROOT__
+# Bound to localhost only: reach it with an SSH tunnel, never expose it publicly.
+ExecStart=__ROOT__/.venv/bin/poc serve --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

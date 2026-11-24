@@ -1,13 +1,13 @@
-"""Background execution: one worker, so the emulated-x86 Mac is not overloaded."""
+"""Background execution: POC_WORKERS runs at once (1 on the emulated-x86 Mac, 2 on the 8 vCPU VPS)."""
 
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
-from factory_poc.config import Settings
+from factory_poc.config import Settings, get_settings
 from factory_poc.schemas.models import Arm, RunRecord, RunRequest, RunStatus
-from factory_poc.services import agent_runner, dataset, grader, run_store, usage
+from factory_poc.services import agent_runner, audit, dataset, grader, run_store, usage
 
-_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="poc-run")
+_executor = ThreadPoolExecutor(max_workers=get_settings().workers, thread_name_prefix="poc-run")
 
 
 def create_run(settings: Settings, req: RunRequest) -> RunRecord:
@@ -32,6 +32,12 @@ def _execute(settings: Settings, run_id: str) -> None:
     try:
         task = dataset.get_task(settings, record.task_id)
         record = agent_runner.run_agent(settings, task, record)
+        stage = "audit"
+        record.network_audit = audit.audit_run(d, task.repo)
+        if record.network_audit:
+            record.exclusion_reason = "fetched upstream repo URL: " + ", ".join(record.network_audit[:3])
+        elif record.host_slept_seconds:
+            record.exclusion_reason = f"host slept {record.host_slept_seconds:.0f}s during the run"
         stage = "usage"
         record.usage = usage.parse_usage(d, settings.usd_per_credit)
         credits = record.usage.ai_credits if record.usage else None

@@ -56,9 +56,9 @@ def _evaluate(settings: Settings, task_id: str, patch: str | None, out_dir: Path
 
 def preflight(settings: Settings, task_id: str, kind: str) -> PreflightResult:
     out_dir = settings.runs_dir / "_preflight" / f"{task_id}-{kind}"
-    patch = None if kind == "gold" else NOOP_PATCH
+    patch = NOOP_PATCH if kind == "noop" else None
     resolved = _evaluate(settings, task_id, patch, out_dir)
-    expected = kind == "gold"
+    expected = kind != "noop"
     return PreflightResult(
         task_id=task_id,
         kind=kind,
@@ -92,3 +92,12 @@ def _log_tail(log: Path, lines: int = 8) -> str:
         return "no log written"
     tail = [ln.strip() for ln in log.read_text(errors="replace").splitlines() if ln.strip()][-lines:]
     return " | ".join(tail)[:600]
+
+
+def classify_preflight(results: list[PreflightResult]) -> str:
+    """ok | flaky | excluded: gold must resolve, no-op must not, a second gold run decides flaky."""
+    by_kind = {r.kind: r for r in results}
+    if not by_kind["gold"].ok or not by_kind["noop"].ok:
+        return "excluded"
+    repeat = by_kind.get("gold_repeat")
+    return "ok" if repeat is None or repeat.ok else "flaky"

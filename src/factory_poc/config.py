@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     dataset_revision: str = "babb27e45e072219195db7a744bbf0d3c1a36e56"
     repos: list[str] = ["patroni/patroni", "reata/sqllineage"]
 
-    copilot_model: str = "claude-sonnet-5"
+    copilot_model: str = "claude-sonnet-5.5"
     copilot_cli_version: str = "1.0.114"
     claude_model: str = "sonnet"
     agent_timeout_min: int = 30
@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     # Inferred from plan prices ($19 / 1,900 credits); GitHub does not state a per-credit rate. Confirm it.
     usd_per_credit: float = 0.01
     docker_platform: str = "linux/amd64"
+    # Parallel runs, and the per-run container limits from the protocol (4 CPUs, 16 GB). Empty = no limit.
+    workers: int = 1
+    run_cpus: str = ""
+    run_memory: str = ""
     prompt_wrapper: str = (
         "Resolve the following issue in the repository at /testbed. "
         "Make your changes to the source code.\n\n{problem_statement}"
