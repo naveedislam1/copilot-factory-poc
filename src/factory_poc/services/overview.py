@@ -28,6 +28,9 @@ def preflight_records(settings: Settings) -> dict[str, Any]:
     return _json(settings.root / "experiment" / "preflight.json") or {}
 
 
+FOCUS_REPO = "patroni/patroni"  # the POC measures Patroni only; other loaded repos are hidden in the UI
+
+
 def tasks_overview(settings: Settings) -> list[dict[str, Any]]:
     model = settings.pinned_model
     recs = images.load_records(settings)
@@ -36,6 +39,8 @@ def tasks_overview(settings: Settings) -> list[dict[str, Any]]:
     rows = []
     for tid in dataset.list_task_ids(settings):
         task = dataset.get_task(settings, tid)
+        if task.repo != FOCUS_REPO:
+            continue
         mine = [r for r in runs if r.task_id == tid and r.model == model]
         counted = [
             r for r in mine if r.status is RunStatus.DONE and not r.excluded and r.resolved is not None
@@ -59,7 +64,7 @@ def tasks_overview(settings: Settings) -> list[dict[str, Any]]:
 
 def readiness(settings: Settings) -> list[dict[str, Any]]:
     rows = tasks_overview(settings)
-    pat = [r for r in rows if r["repo"] == "patroni/patroni"]
+    pat = rows
     n = len(pat)
     img = sum(1 for r in pat if r["image"] == "ok")
     pre_ok = sum(1 for r in pat if r["preflight"] in ("ok", "flaky"))
@@ -67,7 +72,7 @@ def readiness(settings: Settings) -> list[dict[str, Any]]:
     full = sum(1 for r in pat if cov.get(r["id"], 0) >= validation.REPS_REQUIRED)
     kit = kit_info(settings)
     return [
-        {"name": "Tasks loaded", "done": len(rows), "of": 39, "ok": len(rows) > 0},
+        {"name": "Patroni tasks loaded", "done": n, "of": 21, "ok": n == 21},
         {"name": "Patroni images built and verified", "done": img, "of": n, "ok": n > 0 and img == n},
         {
             "name": "Grader preflight (gold passes, no-op fails)",
