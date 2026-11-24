@@ -2,8 +2,14 @@
 <p><a href="/">&larr; all runs</a></p>
 <h1>{{ r.task_id }}</h1>
 <p class="muted">{{ r.run_id }} · {{ r.arm.value }} / {{ r.model }} · {{ r.status.value }}{% if r.timed_out %} · timed out{% endif %} · {{ r.minutes if r.minutes is not none else '-' }} min</p>
-<p>{% if r.resolved is none %}<span class="muted">Not graded yet</span>{% elif r.resolved %}<b class="ok">Resolved</b>{% else %}<b class="bad">Not resolved</b>{% endif %}</p>
-{% if r.error %}<p class="bad">{{ r.error }}</p>{% endif %}
+<p>{% if r.status.value in ('queued','running','grading') %}<span class="muted">In progress</span>{% elif not patch %}<b class="muted">No patch produced</b>{% elif r.resolved is none %}<span class="muted">Not graded</span>{% elif r.resolved %}<b class="ok">Resolved</b>{% else %}<b class="bad">Not resolved</b>{% endif %}</p>
+{% if r.usage %}<div class="stats">
+  <div class="stat"><b>{{ r.usage.ai_credits }}</b> AI credits</div>
+  <div class="stat"><b>${{ "%.3f"|format(r.usage.usd_estimate) }}</b> est. USD</div>
+  <div class="stat"><b>{{ r.usage.model_calls }}</b> model calls · <b>{{ r.usage.tool_calls }}</b> tool calls</div>
+</div>
+<p class="muted">Tokens: {{ "{:,}".format(r.usage.input_total) }} in ({{ "{:,}".format(r.usage.cache_read) }} cache read, {{ "{:,}".format(r.usage.cache_write) }} cache write) · {{ "{:,}".format(r.usage.output) }} out ({{ "{:,}".format(r.usage.reasoning) }} reasoning) · +{{ r.usage.lines_added }} / -{{ r.usage.lines_removed }} lines. USD is an estimate at the configured rate per credit.</p>{% endif %}
+{% if r.error %}<p class="bad"><b>Failed{% if r.failed_stage %} at {{ r.failed_stage }}{% endif %}:</b> {{ r.error }}</p>{% endif %}
 <h2>Patch</h2><pre>{{ patch or '(no patch)' }}</pre>
 <h2>Transcript (last 20,000 characters)</h2><pre>{{ transcript or '(empty)' }}</pre>
 {% endblock %}

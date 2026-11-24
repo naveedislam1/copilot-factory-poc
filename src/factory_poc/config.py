@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     copilot_cli_version: str = "1.0.114"
     claude_model: str = "sonnet"
     agent_timeout_min: int = 30
+    max_ai_credits_per_run: int = 400  # soft cap (CLI minimum is 30); about $4 at ~$0.01 per credit
+    # Inferred from plan prices ($19 / 1,900 credits); GitHub does not state a per-credit rate. Confirm it.
+    usd_per_credit: float = 0.01
     docker_platform: str = "linux/amd64"
     prompt_wrapper: str = (
         "Resolve the following issue in the repository at /testbed. "

@@ -1,0 +1,40 @@
+from pathlib import Path
+
+import pytest
+
+from factory_poc.services.agent_runner import check_agent_started
+
+
+def _run(tmp_path: Path, code: str, transcript: str = "") -> Path:
+    (tmp_path / "agent_exit_code").write_text(code + "\n")
+    (tmp_path / "transcript.txt").write_text(transcript)
+    return tmp_path
+
+
+def test_exit_error_with_no_credits_is_a_failed_start(tmp_path: Path) -> None:
+    out = _run(tmp_path, "1", "Error: Failed to load models\n\nModel catalog request timed out")
+    with pytest.raises(RuntimeError, match="did not start.*timed out"):
+        check_agent_started(out, 0.0, timed_out=False)
+
+
+def test_exit_error_without_usage_file_is_a_failed_start(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="did not start"):
+        check_agent_started(_run(tmp_path, "1"), None, timed_out=False)
+
+
+def test_real_work_with_nonzero_exit_is_left_to_the_grader(tmp_path: Path) -> None:
+    check_agent_started(_run(tmp_path, "1"), 12.5, timed_out=False)
+
+
+def test_clean_exit_and_timeout_are_not_failed_starts(tmp_path: Path) -> None:
+    check_agent_started(_run(tmp_path, "0"), 0.0, timed_out=False)
+    check_agent_started(_run(tmp_path, "124"), 0.0, timed_out=True)
+
+
+def test_grader_failure_reports_the_evaluators_own_message(tmp_path: Path) -> None:
+    from factory_poc.services.grader import _log_tail
+
+    log = tmp_path / "eval_stdout.log"
+    log.write_text("Loaded 1 predictions.\n\n--- stderr ---\nDocker error: no space left on device\n")
+    assert "no space left on device" in _log_tail(log)
+    assert _log_tail(tmp_path / "missing.log") == "no log written"

@@ -80,4 +80,15 @@ def grade_agent_patch(
     if not patch.strip():
         return False, str(run_dir / "patch.diff")
     resolved = _evaluate(settings, task_id, patch, run_dir / "eval")
-    return resolved, str(run_dir / "eval" / "eval_stdout.log")
+    log = run_dir / "eval" / "eval_stdout.log"
+    if resolved is None:
+        raise RuntimeError(f"evaluator produced no verdict for {task_id}: {_log_tail(log)} (full log: {log})")
+    return resolved, str(log)
+
+
+def _log_tail(log: Path, lines: int = 8) -> str:
+    """The last non-empty lines of the evaluator log, one line, so the real cause shows in the record."""
+    if not log.is_file():
+        return "no log written"
+    tail = [ln.strip() for ln in log.read_text(errors="replace").splitlines() if ln.strip()][-lines:]
+    return " | ".join(tail)[:600]

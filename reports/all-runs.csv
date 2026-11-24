@@ -1,0 +1,66 @@
+run_id,task,issue_date,model,status,resolved,credits,usd_est,minutes,failed_stage,excluded
+20261118T105745-copilot-patroni__patroni-3207-r1,patroni__patroni-3207,2024-11-11,claude-haiku-5.5,done,False,0.1,0.001,0.43,,"pipeline smoke test, not a task attempt"
+20261118T111509-copilot-patroni__patroni-3207-r1,patroni__patroni-3207,2024-11-11,claude-sonnet-5,done,False,47.04,0.47,4.02,,
+20261118T112753-copilot-patroni__patroni-3207-r2,patroni__patroni-3207,2024-11-11,claude-sonnet-5,done,False,46.03,0.46,4.4,,
+20261118T142154-copilot-patroni__patroni-3207-r1,patroni__patroni-3207,2024-11-11,claude-sonnet-5,done,False,45.89,0.459,4.33,,
+20261119T060112-copilot-patroni__patroni-3310-r1,patroni__patroni-3310,2025-03-14,claude-sonnet-5,done,False,0.0,0.0,0.07,,agent never ran: task image was not built yet
+20261119T061529-copilot-patroni__patroni-3310-r1,patroni__patroni-3310,2025-03-14,claude-sonnet-5,done,True,37.01,0.37,3.42,,
+20261119T081403-copilot-patroni__patroni-3207-r1,patroni__patroni-3207,2024-11-11,claude-sonnet-5.5,done,False,15.25,0.152,1.87,,
+20261119T172938-copilot-patroni__patroni-3310-r1,patroni__patroni-3310,2025-03-14,mai-code-2,done,False,0.0,0.0,0.9,,agent never ran: Copilot model catalog request timed out
+20261119T173341-copilot-patroni__patroni-2998-r1,patroni__patroni-2998,2024-01-02,mai-code-2,failed,,0.0,0.0,,,run attempted before the task image was built
+20261119T173420-copilot-patroni__patroni-3310-r1,patroni__patroni-3310,2025-03-14,mai-code-2,done,False,14.11,0.141,6.3,,
+20261120T082702-copilot-patroni__patroni-3152-r1,patroni__patroni-3152,2024-09-09,claude-sonnet-5.5,failed,,0.0,0.0,0.98,usage,
+20261120T082804-copilot-patroni__patroni-3139-r1,patroni__patroni-3139,2024-08-27,claude-sonnet-5.5,done,False,9.21,0.092,0.81,,
+20261120T082943-copilot-patroni__patroni-3045-r1,patroni__patroni-3045,2024-04-08,claude-sonnet-5.5,done,True,4.62,0.046,0.81,,
+20261120T083120-copilot-patroni__patroni-3426-r1,patroni__patroni-3426,2025-08-14,claude-sonnet-5.5,done,False,10.24,0.102,1.19,,
+20261120T083321-copilot-patroni__patroni-2998-r1,patroni__patroni-2998,2024-01-02,claude-sonnet-5.5,done,False,7.94,0.079,1.08,,
+20261120T083513-copilot-patroni__patroni-3152-r1,patroni__patroni-3152,2024-09-09,mai-code-2,done,False,2.65,0.026,4.72,,
+20261120T084043-copilot-patroni__patroni-3139-r1,patroni__patroni-3139,2024-08-27,mai-code-2,done,False,2.58,0.026,1.93,,
+20261120T084327-copilot-patroni__patroni-3045-r1,patroni__patroni-3045,2024-04-08,mai-code-2,done,False,6.44,0.064,4.67,,
+20261120T084852-copilot-patroni__patroni-3426-r1,patroni__patroni-3426,2025-08-14,mai-code-2,done,False,10.16,0.102,6.27,,
+20261120T085559-copilot-patroni__patroni-2998-r1,patroni__patroni-2998,2024-01-02,mai-code-2,done,False,4.36,0.044,3.81,,
+20261120T091349-copilot-patroni__patroni-3152-r2,patroni__patroni-3152,2024-09-09,claude-sonnet-5.5,done,False,8.06,0.081,0.86,,
+20261120T091535-copilot-patroni__patroni-3139-r2,patroni__patroni-3139,2024-08-27,claude-sonnet-5.5,done,False,5.75,0.057,0.92,,
+20261120T091717-copilot-patroni__patroni-3045-r2,patroni__patroni-3045,2024-04-08,claude-sonnet-5.5,done,True,5.2,0.052,0.85,,
+20261120T091858-copilot-patroni__patroni-3426-r2,patroni__patroni-3426,2025-08-14,claude-sonnet-5.5,done,False,11.03,0.11,1.32,,
+20261120T092118-copilot-patroni__patroni-2998-r2,patroni__patroni-2998,2024-01-02,claude-sonnet-5.5,failed,,0.0,0.0,0.99,usage,
+20261120T092220-copilot-patroni__patroni-3152-r2,patroni__patroni-3152,2024-09-09,mai-code-2,done,False,3.14,0.031,2.72,,
+20261120T092600-copilot-patroni__patroni-3139-r2,patroni__patroni-3139,2024-08-27,mai-code-2,done,False,5.25,0.052,3.17,,
+20261120T092958-copilot-patroni__patroni-3045-r2,patroni__patroni-3045,2024-04-08,mai-code-2,done,False,6.95,0.069,4.62,,
+20261120T093531-copilot-patroni__patroni-3426-r2,patroni__patroni-3426,2025-08-14,mai-code-2,failed,,0.0,0.0,,agent,stopped by user
+20261121T123917-copilot-patroni__patroni-2998-r3,patroni__patroni-2998,2024-01-02,claude-sonnet-5.5,done,False,11.39,0.114,1.12,,
+20261121T125222-copilot-patroni__patroni-3018-r1,patroni__patroni-3018,2024-02-05,claude-sonnet-5.5,done,False,14.22,0.142,1.61,,
+20261121T130614-copilot-patroni__patroni-3026-r1,patroni__patroni-3026,2024-02-28,claude-sonnet-5.5,done,False,10.42,0.104,0.83,,
+20261121T130750-copilot-patroni__patroni-3045-r3,patroni__patroni-3045,2024-04-08,claude-sonnet-5.5,done,False,5.12,0.051,1.59,,
+20261121T132741-copilot-patroni__patroni-3072-r1,patroni__patroni-3072,2024-05-31,claude-sonnet-5.5,done,False,13.68,0.137,2.22,,
+20261121T134048-copilot-patroni__patroni-3079-r1,patroni__patroni-3079,2024-06-13,claude-sonnet-5.5,done,True,12.7,0.127,0.99,,
+20261121T135319-copilot-patroni__patroni-3094-r1,patroni__patroni-3094,2024-06-28,claude-sonnet-5.5,done,False,11.98,0.12,1.13,,
+20261121T140347-copilot-patroni__patroni-3112-r1,patroni__patroni-3112,2024-07-29,claude-sonnet-5.5,failed,,0.0,0.0,0.35,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140411-copilot-patroni__patroni-3112-r1,patroni__patroni-3112,2024-07-29,claude-sonnet-5.5,failed,,0.0,0.0,0.28,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140435-copilot-patroni__patroni-3139-r3,patroni__patroni-3139,2024-08-27,claude-sonnet-5.5,failed,,0.0,0.0,0.37,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140500-copilot-patroni__patroni-3139-r3,patroni__patroni-3139,2024-08-27,claude-sonnet-5.5,failed,,0.0,0.0,0.29,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140523-copilot-patroni__patroni-3152-r3,patroni__patroni-3152,2024-09-09,claude-sonnet-5.5,failed,,0.0,0.0,0.38,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140549-copilot-patroni__patroni-3152-r3,patroni__patroni-3152,2024-09-09,claude-sonnet-5.5,failed,,0.0,0.0,0.29,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140613-copilot-patroni__patroni-3207-r2,patroni__patroni-3207,2024-11-11,claude-sonnet-5.5,failed,,0.0,0.0,0.3,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140633-copilot-patroni__patroni-3207-r2,patroni__patroni-3207,2024-11-11,claude-sonnet-5.5,failed,,0.0,0.0,0.27,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140828-copilot-patroni__patroni-3310-r1,patroni__patroni-3310,2025-03-14,claude-sonnet-5.5,failed,,0.0,0.0,0.37,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140853-copilot-patroni__patroni-3310-r1,patroni__patroni-3310,2025-03-14,claude-sonnet-5.5,failed,,0.0,0.0,0.29,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140927-copilot-patroni__patroni-3426-r3,patroni__patroni-3426,2025-08-14,claude-sonnet-5.5,failed,,0.0,0.0,0.37,usage,network outage 19:04 (could not reach api.github.com)
+20261121T140952-copilot-patroni__patroni-3426-r3,patroni__patroni-3426,2025-08-14,claude-sonnet-5.5,failed,,0.0,0.0,0.29,usage,network outage 19:04 (could not reach api.github.com)
+20261121T153730-copilot-patroni__patroni-3112-r1,patroni__patroni-3112,2024-07-29,claude-sonnet-5.5,failed,,0.0,0.0,0.95,usage,
+20261121T153830-copilot-patroni__patroni-3112-r1,patroni__patroni-3112,2024-07-29,claude-sonnet-5.5,done,True,10.09,0.101,0.79,,
+20261121T155033-copilot-patroni__patroni-3119-r1,patroni__patroni-3119,2024-08-08,claude-sonnet-5.5,done,True,10.03,0.1,0.83,,
+20261121T155209-copilot-patroni__patroni-3139-r3,patroni__patroni-3139,2024-08-27,claude-sonnet-5.5,done,False,5.2,0.052,0.71,,
+20261121T160426-copilot-patroni__patroni-3148-r1,patroni__patroni-3148,2024-09-05,claude-sonnet-5.5,failed,,0.0,0.0,1.15,usage,
+20261121T160539-copilot-patroni__patroni-3148-r1,patroni__patroni-3148,2024-09-05,claude-sonnet-5.5,done,False,20.16,0.202,3.14,,
+20261121T160934-copilot-patroni__patroni-3152-r3,patroni__patroni-3152,2024-09-09,claude-sonnet-5.5,done,False,3.77,0.038,0.62,,
+20261121T162334-copilot-patroni__patroni-3198-r1,patroni__patroni-3198,2024-10-30,claude-sonnet-5.5,done,False,9.65,0.097,1.02,,
+20261121T162532-copilot-patroni__patroni-3207-r2,patroni__patroni-3207,2024-11-11,claude-sonnet-5.5,done,False,11.24,0.112,4.42,,
+20261121T164011-copilot-patroni__patroni-3216-r1,patroni__patroni-3216,2024-11-18,claude-sonnet-5.5,done,False,12.85,0.128,1.45,,
+20261121T164228-copilot-patroni__patroni-3310-r1,patroni__patroni-3310,2025-03-14,claude-sonnet-5.5,done,False,6.51,0.065,1.19,,
+20261121T165452-copilot-patroni__patroni-3318-r1,patroni__patroni-3318,2025-03-24,claude-sonnet-5.5,failed,,0.0,0.0,0.89,usage,
+20261121T165548-copilot-patroni__patroni-3318-r1,patroni__patroni-3318,2025-03-24,claude-sonnet-5.5,done,False,16.16,0.162,0.9,,
+20261121T171931-copilot-patroni__patroni-3338-r1,patroni__patroni-3338,2025-04-22,claude-sonnet-5.5,done,False,14.14,0.141,1.16,,
+20261121T195806-copilot-patroni__patroni-3426-r3,patroni__patroni-3426,2025-08-14,claude-sonnet-5.5,done,False,13.22,0.132,1.13,,
+20261121T200812-copilot-patroni__patroni-3370-r1,patroni__patroni-3370,2025-06-03,claude-sonnet-5.5,done,False,42.39,0.424,83.03,,
+20261122T023921-copilot-patroni__patroni-3373-r1,patroni__patroni-3373,2025-06-04,claude-sonnet-5.5,done,False,18.46,0.185,1.06,,

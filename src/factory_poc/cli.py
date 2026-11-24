@@ -21,6 +21,29 @@ def build_image(task_id: str, claude_version: str = "") -> None:
     typer.echo(images.build_image(s, dataset.get_task(s, task_id), claude_version))
 
 
+@app.command("build-all")
+def build_all(repo: str = "", claude_version: str = "", skip_existing: bool = True) -> None:
+    """Apply the same recipe to every loaded task (optionally only one repo, e.g. patroni/patroni)."""
+    import subprocess
+
+    s = get_settings()
+    for task_id in dataset.list_task_ids(s):
+        task = dataset.get_task(s, task_id)
+        if repo and task.repo != repo:
+            continue
+        tag = images.image_tag(task)
+        if (
+            skip_existing
+            and subprocess.run(["docker", "image", "inspect", tag], capture_output=True).returncode == 0
+        ):
+            typer.echo(f"skip {tag} (exists)")
+            continue
+        typer.echo(f"building {tag}")
+        images.build_image(s, task, claude_version)
+        res = images.verify_isolation(s, task)
+        typer.echo(f"  isolation ok={res['ok']}")
+
+
 @app.command("verify-image")
 def verify_image(task_id: str) -> None:
     s = get_settings()
@@ -48,7 +71,12 @@ def run(task_id: str, arm: Arm = Arm.COPILOT, run_number: int = 1) -> None:
     s = get_settings()
     record = pipeline.create_run(s, RunRequest(task_id=task_id, arm=arm, run_number=run_number))
     pipeline._executor.shutdown(wait=True)  # noqa: SLF001 - CLI waits for the queued job
-    typer.echo(run_store.load(s, record.run_id).model_dump_json(indent=2))
+    final = run_store.load(s, record.run_id)
+    typer.echo(final.model_dump_json(indent=2))
+    if final.error:
+        typer.secho(f"\nFAILED: {final.error}", fg=typer.colors.RED, err=True)
+        typer.secho(f"Details: {run_store.run_dir(s, final.run_id) / 'error.txt'}", err=True)
+        raise typer.Exit(1)
 
 
 @app.command("serve")

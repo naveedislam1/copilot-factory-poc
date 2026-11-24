@@ -1,0 +1,5 @@
+{"type":"span","name":"invoke_agent"}
+{"type":"span","name":"chat claude-haiku-5.5"}
+{"type":"span","name":"execute_tool bash"}
+{"type":"span","name":"execute_tool view"}
+not json

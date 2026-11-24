@@ -35,6 +35,22 @@ class RunRequest(BaseModel):
     run_number: int = Field(default=1, ge=1)
 
 
+class Usage(BaseModel):
+    """What one agent run cost. Tokens: input_total includes cache reads and writes."""
+
+    ai_credits: float
+    usd_estimate: float
+    input_total: int
+    cache_read: int
+    cache_write: int
+    output: int
+    reasoning: int
+    model_calls: int
+    tool_calls: int
+    lines_added: int = 0
+    lines_removed: int = 0
+
+
 class RunRecord(BaseModel):
     run_id: str
     task_id: str
@@ -50,8 +66,10 @@ class RunRecord(BaseModel):
     patch_path: str | None = None
     transcript_path: str | None = None
     eval_log_path: str | None = None
+    usage: Usage | None = None
     resolved: bool | None = None
     exclusion_reason: str | None = None
+    failed_stage: str | None = None  # agent | usage | grading: where the failure happened
     error: str | None = None
 
 

@@ -1,10 +1,11 @@
 """Background execution: one worker, so the emulated-x86 Mac is not overloaded."""
 
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Arm, RunRecord, RunRequest, RunStatus
-from factory_poc.services import agent_runner, dataset, grader, run_store
+from factory_poc.services import agent_runner, dataset, grader, run_store, usage
 
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="poc-run")
 
@@ -26,17 +27,26 @@ def create_run(settings: Settings, req: RunRequest) -> RunRecord:
 
 def _execute(settings: Settings, run_id: str) -> None:
     record = run_store.load(settings, run_id)
+    d = run_store.run_dir(settings, run_id)
+    stage = "agent"
     try:
         task = dataset.get_task(settings, record.task_id)
         record = agent_runner.run_agent(settings, task, record)
+        stage = "usage"
+        record.usage = usage.parse_usage(d, settings.usd_per_credit)
+        credits = record.usage.ai_credits if record.usage else None
+        agent_runner.check_agent_started(d, credits, record.timed_out)
+        stage = "grading"
         record.status = RunStatus.GRADING
         run_store.save(settings, record)
-        d = run_store.run_dir(settings, run_id)
         raw = agent_runner.read_raw_patch(settings, run_id)
         record.resolved, record.eval_log_path = grader.grade_agent_patch(settings, record.task_id, d, raw)
         record.patch_path = str(d / "patch.diff")
         record.status = RunStatus.DONE
-    except Exception as exc:  # noqa: BLE001 - record any failure on the run, never crash the worker
+    except Exception as exc:  # noqa: BLE001 - record the exact failure on the run, never crash the worker
         record.status = RunStatus.FAILED
-        record.error = f"{type(exc).__name__}: {exc}"
+        record.failed_stage = stage
+        record.error = f"[{stage}] {type(exc).__name__}: {exc}"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "error.txt").write_text(record.error + "\n\n" + traceback.format_exc())
     run_store.save(settings, record)

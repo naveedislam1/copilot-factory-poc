@@ -11,3 +11,4 @@ answer-key/
 runs/*
 !runs/.gitkeep
 vendor/
+.DS_Store

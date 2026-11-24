@@ -5,6 +5,8 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
+from dotenv import dotenv_values
+
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Arm, RunRecord, RunStatus, Task
 from factory_poc.services import run_store
@@ -18,7 +20,8 @@ def _agent_command(settings: Settings, arm: Arm) -> str:
         return (
             f'copilot -p "$(cat /out/prompt.txt)" --model {settings.copilot_model} '
             "--allow-all-tools --no-ask-user --no-auto-update --disable-builtin-mcps "
-            "--log-dir /out/copilot-logs --log-level debug"
+            f"--log-dir /out/copilot-logs --log-level debug --usage-output-file /out/usage.json "
+            f"--max-ai-credits {settings.max_ai_credits_per_run}"
         )
     return (
         'claude -p "$(cat /out/prompt.txt)" --model '
@@ -29,8 +32,14 @@ def _agent_command(settings: Settings, arm: Arm) -> str:
 
 def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
     token_var = TOKEN_ENV[record.arm]
-    if not os.environ.get(token_var):
-        raise RuntimeError(f"{token_var} is not set in the environment")
+    # Shell environment wins; otherwise read it from the gitignored .env file.
+    token = os.environ.get(token_var) or dotenv_values(settings.root / ".env").get(token_var)
+    if not token:
+        raise RuntimeError(f"{token_var} is not set in the environment or in .env")
+
+    tag = image_tag(task)
+    if subprocess.run(["docker", "image", "inspect", tag], capture_output=True, check=False).returncode != 0:
+        raise RuntimeError(f"image {tag} not found: run `poc build-image {task.instance_id}` first")
 
     out = run_store.run_dir(settings, record.run_id).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -58,11 +67,13 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
         "COPILOT_AUTO_UPDATE=false",
         "-e",
         "IS_SANDBOX=1",
+        "-e",
+        "COPILOT_OTEL_FILE_EXPORTER_PATH=/out/otel.jsonl",
         "-v",
         f"{out}:/out",
         "-w",
         "/testbed",
-        image_tag(task),
+        tag,
         "bash",
         "-lc",
         script,
@@ -70,12 +81,22 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
     record.status = RunStatus.RUNNING
     record.started_at = datetime.now(UTC)
     run_store.save(settings, record)
+    proc: subprocess.CompletedProcess[bytes] | None = None
     try:
-        subprocess.run(cmd, timeout=secs + 300, check=False, capture_output=True)
+        proc = subprocess.run(
+            cmd,
+            timeout=secs + 300,
+            check=False,
+            capture_output=True,
+            env={**os.environ, token_var: token},  # value goes via env, never argv
+        )
     except subprocess.TimeoutExpired:
         record.timed_out = True
         subprocess.run(["docker", "kill", name], check=False, capture_output=True)
     record.ended_at = datetime.now(UTC)
+    if proc is not None and proc.returncode != 0 and not (out / "agent_exit_code").exists():
+        tail = proc.stderr.decode(errors="replace").strip()[-400:]
+        raise RuntimeError(f"container did not run the agent (docker exit {proc.returncode}): {tail}")
     record.minutes = round((record.ended_at - record.started_at).total_seconds() / 60, 2)
     exit_file = out / "agent_exit_code"
     if exit_file.exists() and exit_file.read_text().strip() == "124":
@@ -87,3 +108,20 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
 def read_raw_patch(settings: Settings, run_id: str) -> str:
     p: Path = run_store.run_dir(settings, run_id) / "patch_raw.diff"
     return p.read_text() if p.is_file() else ""
+
+
+def check_agent_started(out: Path, ai_credits: float | None, timed_out: bool) -> None:
+    """Raise when the agent never did any work, so an infrastructure failure is not scored as a loss.
+
+    Failed start = the CLI exited with an error (not 0, not the timeout code 124) AND no model call was
+    billed. A run that billed credits did real work, so its exit code is left to the grader.
+    """
+    exit_file = out / "agent_exit_code"
+    code = exit_file.read_text().strip() if exit_file.is_file() else ""
+    if code in ("0", "124") or timed_out or (ai_credits or 0) > 0:
+        return
+    transcript = out / "transcript.txt"
+    first = ""
+    if transcript.is_file():
+        first = " ".join(transcript.read_text(errors="replace").split())[:300]
+    raise RuntimeError(f"agent did not start (exit {code or 'unknown'}, no model calls): {first}")
