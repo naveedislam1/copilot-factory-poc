@@ -93,3 +93,10 @@ def test_every_page_renders_on_an_empty_install(client: TestClient) -> None:
 
 def test_batch_validates_task_ids_first(client: TestClient, settings: Settings) -> None:
     assert client.post("/api/runs/batch", json={"task_ids": ["nope"]}).status_code == 404
+
+
+def test_truncated_image_records_mean_no_verified_images(settings: Settings) -> None:
+    from factory_poc.services import images
+
+    (settings.root / "experiment" / "images.json").write_text("")  # what a full disk leaves behind
+    assert images.load_records(settings) == {}

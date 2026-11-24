@@ -83,7 +83,10 @@ def _records_path(settings: Settings) -> Path:
 
 def load_records(settings: Settings) -> dict[str, dict[str, object]]:
     p = _records_path(settings)
-    return json.loads(p.read_text()) if p.is_file() else {}
+    try:
+        return json.loads(p.read_text()) if p.is_file() else {}
+    except ValueError:  # truncated by a full disk: treat as no records, so no image counts as verified
+        return {}
 
 
 def image_digest(tag: str) -> str:
