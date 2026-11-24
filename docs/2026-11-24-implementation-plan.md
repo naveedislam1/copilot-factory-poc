@@ -171,6 +171,25 @@ metrics) is still to be built.
 - Still to set per run later: `ready`, `ready_reason`, `scorers` (Step 5/6), `files_read_before_first_edit`
   and `kit_items_loaded` (transcript parser, Steps 3 and 6).
 
+### Step 3 (2026-11-24): done except the control set
+
+- Baseline (claude-sonnet-5.5, 2 counted runs on every task): **8 of 45 resolved = 18%**, under the 50%
+  threshold. Four runs failed to start on network timeouts and were rerun; they were never counted as losses.
+- Probe C (similarity to the real fix): 1 of 8 resolved runs flagged (`patroni-3045`, 0.865).
+- Probe D (two or fewer files read before the first edit): 6 of 8 resolved runs flagged. Treat with care: a
+  small, well-specified fix can also be fixed after reading one file.
+- Probe A (recall the issue from repo + number): **0 of 21 hits**; every answer was "I do not recall".
+- Probe B (file/function from the issue text, no tools, no repo): file hit 18 of 21, function hit 9 of 21.
+  The issue text often names the module, so these numbers mean little until compared with the control set.
+- Decision so far: **provisional proceed**. The probe comparison needs the control set.
+- Blocked: the pinned dataset ends on 2025-09-02, so no task in it is newer than the model's training
+  cutoff. A control set needs the model's real training cutoff plus a newer SWE-bench-Live revision or
+  SWE-rebench V2 tasks.
+- Commands: `poc validation-status`, `poc run-missing`, `poc probe-ab <task>`. The validation commands read
+  the pinned model from `protocol.yaml`, because the local `.env` overrides the default to `mai-code-2`.
+- `patroni-3310-r1` (fetched upstream issues) and `patroni-3370-r1` (host slept) are still counted; whether
+  to exclude them is the owner's decision.
+
 ## 4. Decisions needed
 
 - Which model to pin, and its training cutoff.

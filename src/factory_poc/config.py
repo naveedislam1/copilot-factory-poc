@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     )
 
     @property
+    def pinned_model(self) -> str:
+        """The model pinned in experiment/protocol.yaml. Measured runs use this, never a local override."""
+        import yaml
+
+        proto = yaml.safe_load((self.root / "experiment" / "protocol.yaml").read_text())
+        return str(proto["model"]["copilot"])
+
+    @property
     def tasks_dir(self) -> Path:
         return self.root / "tasks"
 

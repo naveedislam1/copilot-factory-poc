@@ -69,6 +69,88 @@ def migrate_records() -> None:
     typer.echo(f"{changed} of {total} records rewritten; originals in runs/_backup_records_0.1/")
 
 
+@app.command("validation-status")
+def validation_status() -> None:
+    """Baseline coverage, resolve rate, probes C and D, and the provisional Part 3.3 decision."""
+    from factory_poc.services import probes, validation
+
+    s = get_settings()
+    model = s.pinned_model  # from protocol.yaml, not from a local .env override
+    rate = validation.resolve_rate(s, model)
+    todo = validation.missing_runs(s, model)
+    typer.echo(f"baseline ({model}): {rate['resolved']}/{rate['runs']} resolved = {rate['rate']:.0%}")
+    typer.echo(f"tasks needing more runs for 2 repetitions: {len(todo)} ({sum(todo.values())} runs)")
+    rows = validation.probes_c_and_d(s, model)
+    path = validation.write_report(s, "validation-probes-cd.json", rows)
+    typer.echo(
+        f"probes on {len(rows)} resolved runs: C flagged {probes.summarize_flags(rows, 'c_flagged')}, "
+        f"D flagged {probes.summarize_flags(rows, 'd_flagged')} (details: {path})"
+    )
+    ab = validation.probe_ab_results(s, model)
+    if ab:
+        typer.echo(
+            f"probes A/B on {len(ab)} Patroni tasks: A hits {probes.summarize_flags(ab, 'a_hit')}, "
+            f"B file hits {probes.summarize_flags(ab, 'b_file_hit')}, "
+            f"B function hits {probes.summarize_flags(ab, 'b_function_hit')}"
+        )
+        validation.write_report(s, "validation-probes-ab.json", ab)
+    typer.echo(f"decision: {probes.decide(rate['rate'], None)}")
+
+
+@app.command("missing-runs")
+def missing_runs() -> None:
+    """Print one task id per missing baseline run (for `xargs -P2 poc run`)."""
+    from factory_poc.services import validation
+
+    s = get_settings()
+    for task, n in validation.missing_runs(s, s.pinned_model).items():
+        for _ in range(n):
+            typer.echo(task)
+
+
+@app.command("run-missing")
+def run_missing(limit: int = 0) -> None:
+    """Run the baseline runs still missing for 2 repetitions, with the PINNED model (protocol.yaml)."""
+    from factory_poc.schemas.models import RunRequest
+    from factory_poc.services import pipeline, run_store, validation
+
+    s = get_settings().model_copy(update={"copilot_model": get_settings().pinned_model})
+    todo = validation.missing_runs(s, s.pinned_model)
+    jobs = [(t, n) for t, n in todo.items() for n in range(n)]
+    jobs = jobs[:limit] if limit else jobs
+    typer.echo(f"{len(jobs)} runs with {s.copilot_model}")
+    used: dict[str, int] = {}
+    for task, _ in jobs:
+        rep = (
+            max([r.repetition for r in run_store.list_runs(s) if r.task_id == task] + [0])
+            + 1
+            + used.get(task, 0)
+        )
+        used[task] = used.get(task, 0) + 1
+        rec = pipeline.create_run(s, RunRequest(task_id=task, repetition=rep))
+        typer.echo(f"queued {rec.run_id}")
+    pipeline._executor.shutdown(wait=True)  # noqa: SLF001 - wait for the queue
+    typer.echo("done; run `poc validation-status`")
+
+
+@app.command("probe-ab")
+def probe_ab(task_id: str) -> None:
+    """Probes A and B for one task: ask the model, with no tools and no repository, what the fix was."""
+    import os
+
+    from dotenv import dotenv_values
+
+    from factory_poc.services import validation
+
+    s = get_settings()
+    token = os.environ.get("COPILOT_GITHUB_TOKEN") or dotenv_values(s.root / ".env").get(
+        "COPILOT_GITHUB_TOKEN"
+    )
+    if not token:
+        raise typer.BadParameter("COPILOT_GITHUB_TOKEN is not set in the environment or in .env")
+    typer.echo(json.dumps(validation.run_probe_ab(s, task_id, token), indent=2))
+
+
 @app.command("audit-run")
 def audit_run(run_id: str) -> None:
     """Search one finished run for URLs into the upstream repository."""

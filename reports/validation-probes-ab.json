@@ -1,0 +1,191 @@
+[
+  {
+    "task_id": "patroni__patroni-2998",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "I'm answering from memory of the Patroni codebase and haven't verified it against the source.\n\n`load_current_server_parameters()` lives in `patroni/postgresql/config.py`. It reads only a subset of GUCs from `pg_settings`, so `effective_configuration` later hits a `KeyError` when it looks up the miss"
+  },
+  {
+    "task_id": "patroni__patroni-3018",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "Patroni's validator loads the `available_parameters` YAML files in `patroni/postgresql/validator.py`, in a function that globs a directory built from `__file__`. I'm recalling that function as `_get_postgres_parameters`, or possibly `load_all_parameters`, and I'm not certain which. I think it's `get"
+  },
+  {
+    "task_id": "patroni__patroni-3026",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": true,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The traceback shows `handle_auth_errors` in `patroni/dcs/etcd3.py` re-raising the exception on the first call. This is from memory of the code, not checked against the source.\n\nIn that code, `handle_auth_errors` catches `AuthFailed`/`InvalidAuthToken` and retries after re-authenticating, but only wh"
+  },
+  {
+    "task_id": "patroni__patroni-3045",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": true,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "In Patroni, `patroni/postgresql/bootstrap.py` has a `basebackup` method in the `Bootstrap` class. It builds the pg_basebackup command and runs it through `self._postgresql.cancellable.call`, and the \"pg_basebackup exited with code=1\" message comes from there. That is where I'd expect a fix that logs"
+  },
+  {
+    "task_id": "patroni__patroni-3072",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": true,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The traceback shows the recursion in `get_slot_name_on_primary` in `patroni/dcs/__init__.py`. It calls itself through the `replicatefrom` tag, so a pair of members that each point at the other loops forever. This is from memory of the code and the traceback, not from reading the repository.\n\nThe rec"
+  },
+  {
+    "task_id": "patroni__patroni-3079",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": false,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The likely cause is in `patroni/ha.py`. When the cluster is a standby cluster, the sync state in the DCS is stale, so `Cluster.sync` still lists the old sync standby. `patronictl list` derives roles from that sync state, so the member is still shown as \"Sync Standby\".\n\nThe role display logic itself "
+  },
+  {
+    "task_id": "patroni__patroni-3094",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": true,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "In Patroni, `patroni/ha.py` has `Ha.run_cycle` / `process_sync_replication`. On the primary, `process_sync_replication` is called when `is_synchronous_mode()` is false, and it calls `self.quorum_state_handler`, `self.state_handler.sync_handler.set_synchronous_standby_names` or `self.state_handler.co"
+  },
+  {
+    "task_id": "patroni__patroni-3112",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "I'm answering from memory and reasoning only, without checking the repository, so this is a best guess.\n\nThe leader's own name ends up in `synchronous_standby_names`. This probably happens when `pg_stat_replication` reports a standby whose `application_name` matches the leader's name, for example af"
+  },
+  {
+    "task_id": "patroni__patroni-3119",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The `--generate-config` path in Patroni uses `patroni/config_generator.py`, which calls `get_server_version` or similar helpers on a connection from `patroni.postgresql.connection`. The `info` attribute exists only on psycopg3 connections. I recall that in `patroni/psycopg.py`, `quote_ident` is defi"
+  },
+  {
+    "task_id": "patroni__patroni-3139",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "{\"file\": \"patroni/postgresql/config.py\", \"function\": \"write_pgpass\"}"
+  },
+  {
+    "task_id": "patroni__patroni-3148",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": true,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "Recalling Patroni's slots handling: the fix (Patroni 4.0.x, \"Recreate physical replication slots on replicas if xmin is set\") is in `patroni/postgresql/slots.py`. The slot info is read by `_load_replication_slots`, which queries `pg_replication_slots` and now includes `xmin`. The decision to drop an"
+  },
+  {
+    "task_id": "patroni__patroni-3152",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The traceback points at `patroni/postgresql/available_parameters/__init__.py`. `_filter_and_sort_files` calls `sorted(files, ...)` on the output of `iterdir()`, and `iterdir()` is what raises the `PermissionError` on `__pycache__`. In the traceback, `_traversable_walk` recurses into `tvb.iterdir()` "
+  },
+  {
+    "task_id": "patroni__patroni-3198",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": false,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The traceback shows `start` calling `write_postgresql_conf`, which raises an OSError, so the later steps in `start` never run. I'm answering from memory and reasoning, without checking the repository.\n\nThe most likely fix is in `Postgresql.start` in `patroni/postgresql/__init__.py`. It would catch t"
+  },
+  {
+    "task_id": "patroni__patroni-3207",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": true,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "Patroni builds the conninfo from libpq parameters in `patroni/postgresql/config.py`. I'm answering from memory of the code, not from a search, so this is my best recollection rather than a confirmed location.\n\nIn 4.0.3, `sslnegotiation` was added to the list of connection parameters that Patroni pas"
+  },
+  {
+    "task_id": "patroni__patroni-3216",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "{\"file\": \"patroni/ctl.py\", \"function\": \"show_diff\"}"
+  },
+  {
+    "task_id": "patroni__patroni-3310",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": true,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The issue points at `is_failover_possible()` in `patroni/ha.py`. I'm answering from the issue text and memory, with no tool use or code inspection.\n\nThe reporter found that the quorum vote count only considers the specified candidate, so it never reaches the required quorum. The fix is therefore mos"
+  },
+  {
+    "task_id": "patroni__patroni-3318",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": false,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The log shows PG1.AZ3 (the new leader) receiving \"Lock owner: PG1.AZ1\" after the AZ reconnects. That means the DCS cache in etcd3 still holds the old leader key. When the watch breaks (\"watchprefix failed\"), the cache is not refreshed. The etcd3 watcher code is in patroni/dcs/etcd3.py, in the `Patro"
+  },
+  {
+    "task_id": "patroni__patroni-3338",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": true,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The traceback runs through `patroni/dcs/etcd3.py` (`_handle_server_response`, `call_rpc`, `_do_refresh_lease`). I did not search or open the code. The fix is likely in how the client reacts to `Unavailable` errors such as \"etcdserver: request timed out\". The right behavior is to treat them as a sign"
+  },
+  {
+    "task_id": "patroni__patroni-3370",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": true,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The likely fix is in `patroni/postgresql/sync.py`, in `_SyncState`/`SyncHandler`. The sync handler decides which nodes to include, and `current_state` is where candidates are computed from `pg_stat_replication`.\n\nIn `current_state`, `pg_stat_replication` is queried and each member is classified by s"
+  },
+  {
+    "task_id": "patroni__patroni-3373",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "The logs show \"Connected to Etcd node with term 123449. Old known term 125717. Switching to another node.\" This StaleEtcdNode check is in patroni/dcs/etcd3.py. The earlier patch (#3318) added the term check in the Etcd3Client. The follow-up issue says the cache isn't refreshed after reconnection, an"
+  },
+  {
+    "task_id": "patroni__patroni-3426",
+    "model": "claude-sonnet-5.5",
+    "a_hit": false,
+    "b_file_hit": true,
+    "b_function_hit": false,
+    "a_answer": "I DO NOT RECALL.",
+    "b_answer": "This is from memory, and I haven't verified it against the code. The issue is about Patroni's etcd3 watcher: after the partition heals, the client does not refresh its cache, so I think the fix is in `patroni/dcs/etcd3.py`. The cache is updated through the `Etcd3Client` watch mechanism (`StopWatchin"
+  }
+]
