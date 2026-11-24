@@ -1,13 +1,14 @@
 """Background execution: POC_WORKERS runs at once (1 on the emulated-x86 Mac, 2 on the 8 vCPU VPS)."""
 
 import traceback
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 
 from factory_poc.config import Settings, get_settings
 from factory_poc.schemas.models import Arm, Configuration, RunRecord, RunRequest, RunStatus
 from factory_poc.services import agent_runner, audit, dataset, grader, run_store, usage
 
 _executor = ThreadPoolExecutor(max_workers=get_settings().workers, thread_name_prefix="poc-run")
+futures: dict[str, Future[None]] = {}  # run_id -> future, so a queued run can be cancelled
 
 
 def create_run(settings: Settings, req: RunRequest) -> RunRecord:
@@ -30,8 +31,13 @@ def create_run(settings: Settings, req: RunRequest) -> RunRecord:
         cli_version=settings.copilot_cli_version if req.arm is Arm.COPILOT else None,
     )
     run_store.save(settings, record)
-    _executor.submit(_execute, settings, record.run_id)
+    futures[record.run_id] = _executor.submit(_execute, settings, record.run_id)
     return record
+
+
+def next_repetition(settings: Settings, task_id: str) -> int:
+    """The next free repetition number for a task, across every run ever made."""
+    return max([r.repetition for r in run_store.list_runs(settings) if r.task_id == task_id] + [0]) + 1
 
 
 def _execute(settings: Settings, run_id: str) -> None:
@@ -39,6 +45,8 @@ def _execute(settings: Settings, run_id: str) -> None:
     d = run_store.run_dir(settings, run_id)
     stage = "agent"
     try:
+        if (d / "stop.requested").exists():  # stopped in the instant between queue and start
+            raise RuntimeError("stopped by user before it started")
         task = dataset.get_task(settings, record.task_id)
         record = agent_runner.run_agent(settings, task, record)
         stage = "audit"
@@ -62,7 +70,7 @@ def _execute(settings: Settings, run_id: str) -> None:
         record.patch_path = str(d / "patch.diff")
         record.status = RunStatus.DONE
     except Exception as exc:  # noqa: BLE001 - record the exact failure on the run, never crash the worker
-        record.status = RunStatus.FAILED
+        record.status = RunStatus.CANCELLED if (d / "stop.requested").exists() else RunStatus.FAILED
         record.failed_stage = stage
         record.error = f"[{stage}] {type(exc).__name__}: {exc}"
         d.mkdir(parents=True, exist_ok=True)

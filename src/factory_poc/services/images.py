@@ -6,6 +6,7 @@ from pathlib import Path
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Task
+from factory_poc.services import jsonlock
 
 
 def image_tag(task: Task) -> str:
@@ -98,9 +99,7 @@ def record_image(settings: Settings, task: Task) -> dict[str, object]:
     """Run the isolation check and store digest + result for this task's image."""
     check = verify_isolation(settings, task)
     rec = {"tag": image_tag(task), "digest": image_digest(image_tag(task)), **check}
-    records = load_records(settings)
-    records[task.instance_id] = rec
-    _records_path(settings).write_text(json.dumps(records, indent=2, sort_keys=True))
+    jsonlock.update(_records_path(settings), lambda records: records.__setitem__(task.instance_id, rec))
     return rec
 
 

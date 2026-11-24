@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block body %}
+<h1>Kit</h1>
+{% if not kit.present %}<div class="card"><p class="warn"><b>No kit found</b> at <code>{{ kit.dir }}</code>.</p>
+<p class="muted">Clone the kit repository there: <code>git clone git@github.com:naveedislam1/copilot-factory-kit.git kit</code></p></div>
+{% else %}
+<div class="stats"><div class="stat">Version <b>{{ kit.version }}</b></div><div class="stat">Commit <b>{{ kit.commit }}</b></div>
+<div class="stat"><b>{{ kit.files.values()|map('length')|sum }}</b> files</div></div>
+<p class="muted">Mounted read-only into each factory run at this commit. The number beside an item is how many runs have loaded it.</p>
+<div class="cols" style="margin-top:12px">
+<div>{% for group in ['top','skills','companion','knowledge','checks'] %}{% if kit.files[group] %}<h2 style="margin-top:6px">{{ group if group != 'top' else 'index' }}</h2>
+<table>{% for f in kit.files[group] %}<tr><td><a href="#" onclick="show('{{ f }}');return false">{{ f }}</a></td><td class="muted" style="text-align:right">{{ kit.loaded.get(f, 0) or '' }}</td></tr>{% endfor %}</table>{% endif %}{% endfor %}</div>
+<div><h2 style="margin-top:6px" id="fn">Select a file</h2><pre id="body" style="max-height:640px">Click a file on the left.</pre></div></div>
+<script>async function show(p){document.getElementById('fn').textContent=p;try{const d=await api('GET','/api/kit/file?path='+encodeURIComponent(p));document.getElementById('body').textContent=d.text}catch(e){document.getElementById('body').textContent=e.message}}</script>
+{% endif %}{% endblock %}

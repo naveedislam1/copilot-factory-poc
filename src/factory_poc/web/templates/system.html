@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block body %}
+<h1>System</h1>
+<div class="cols">
+<div class="card"><b>Configuration</b><table>
+<tr><td>Pinned model (protocol.yaml)</td><td>{{ s.pinned_model }}</td></tr>
+<tr><td>Model in .env</td><td class="{{ 'ok' if s.env_model == s.pinned_model else 'warn' }}">{{ s.env_model }}{% if s.env_model != s.pinned_model %} (UI runs ignore it and use the pinned model){% endif %}</td></tr>
+<tr><td>Copilot CLI</td><td>{{ s.cli_version }}</td></tr>
+<tr><td>Parallel runs</td><td>{{ s.workers }} ({{ s.cpus }} CPUs, {{ s.memory }} each)</td></tr>
+<tr><td>Time limit per run</td><td>{{ s.timeout }} min (wall clock)</td></tr>
+<tr><td>Credit cap per run</td><td>{{ s.max_credits }} (about ${{ "%.0f"|format(s.max_credits * s.usd_per_credit) }})</td></tr>
+<tr><td>Copilot token</td><td class="{{ 'ok' if s.token_set else 'bad' }}">{{ 'configured' if s.token_set else 'missing: add COPILOT_GITHUB_TOKEN to .env on the host' }}</td></tr>
+</table><p class="muted">The token is never shown or entered here.</p></div>
+<div class="card"><b>Host</b><table>
+<tr><td>Docker</td><td>{{ s.docker }}</td></tr><tr><td>Disk free</td><td>{{ s.disk_free_gb }} of {{ s.disk_total_gb }} GB</td></tr>
+<tr><td>POC code</td><td>{{ s.poc_branch }} @ {{ s.poc_commit }}</td></tr></table>
+{% if s.host_spec %}<pre style="margin-top:8px">{{ s.host_spec }}</pre>{% endif %}</div></div>
+{% endblock %}

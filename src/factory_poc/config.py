@@ -55,6 +55,14 @@ class Settings(BaseSettings):
         return self.root / "runs"
 
     @property
+    def jobs_dir(self) -> Path:
+        return self.root / "jobs"
+
+    @property
+    def kit_dir(self) -> Path:
+        return self.root / "kit"
+
+    @property
     def harness_dir(self) -> Path:
         return self.root / "vendor" / "SWE-bench-Live"
 

@@ -1,15 +1,32 @@
 {% extends "base.html" %}{% block body %}
-<p><a href="/">&larr; all runs</a></p>
+<p><a href="/runs">&larr; all runs</a></p>
 <h1>{{ r.task_id }}</h1>
-<p class="muted">{{ r.run_id }} · {{ r.arm.value }} / {{ r.model }} · {{ r.status.value }}{% if r.timed_out %} · timed out{% endif %} · {{ r.minutes if r.minutes is not none else '-' }} min</p>
-<p>{% if r.status.value in ('queued','running','grading') %}<span class="muted">In progress</span>{% elif not patch %}<b class="muted">No patch produced</b>{% elif r.resolved is none %}<span class="muted">Not graded</span>{% elif r.resolved %}<b class="ok">Resolved</b>{% else %}<b class="bad">Not resolved</b>{% endif %}</p>
-{% if r.usage %}<div class="stats">
-  <div class="stat"><b>{{ r.usage.ai_credits }}</b> AI credits</div>
-  <div class="stat"><b>${{ "%.3f"|format(r.usage.usd_estimate) }}</b> est. USD</div>
-  <div class="stat"><b>{{ r.usage.model_calls }}</b> model calls · <b>{{ r.usage.tool_calls }}</b> tool calls</div>
+<p class="muted">{{ r.run_id }} &middot; {{ r.arm.value }} / {{ r.model }} &middot; {{ r.configuration.value }}{% if r.kit_version %} (kit {{ r.kit_version }}){% endif %} &middot; repetition {{ r.repetition }} &middot; <span id="st">{{ r.status.value }}</span>{% if r.timed_out %} &middot; timed out{% endif %} &middot; {{ r.minutes if r.minutes is not none else '-' }} min</p>
+<div class="bar">
+{% if active %}<button class="danger" onclick="act(this,'POST','/api/runs/{{ r.run_id }}/stop',undefined,'Stop requested')">Stop this run</button>{% endif %}
+{% if r.excluded %}<span class="warn">Excluded: {{ r.exclusion_reason }}</span> <button onclick="act(this,'POST','/api/runs/{{ r.run_id }}/include')">Count it again</button>
+{% elif not active %}<input type="text" id="why" placeholder="reason to exclude from all metrics" size="44"> <button onclick="act(this,'POST','/api/runs/{{ r.run_id }}/exclude',{reason:document.getElementById('why').value})">Exclude run</button>{% endif %}
 </div>
-<p class="muted">Tokens: {{ "{:,}".format(r.usage.input_total) }} in ({{ "{:,}".format(r.usage.cache_read) }} cache read, {{ "{:,}".format(r.usage.cache_write) }} cache write) · {{ "{:,}".format(r.usage.output) }} out ({{ "{:,}".format(r.usage.reasoning) }} reasoning) · +{{ r.usage.lines_added }} / -{{ r.usage.lines_removed }} lines. USD is an estimate at the configured rate per credit.</p>{% endif %}
-{% if r.error %}<p class="bad"><b>Failed{% if r.failed_stage %} at {{ r.failed_stage }}{% endif %}:</b> {{ r.error }}</p>{% endif %}
-<h2>Patch</h2><pre>{{ patch or '(no patch)' }}</pre>
-<h2>Transcript (last 20,000 characters)</h2><pre>{{ transcript or '(empty)' }}</pre>
+<p>{% if active %}<b class="warn">In progress</b>{% elif r.status.value == 'cancelled' %}<b class="muted">Stopped by user</b>{% elif r.status.value == 'failed' %}<b class="bad">Failed</b>{% elif not patch %}<b class="muted">No patch produced</b>{% elif r.resolved is none %}<span class="muted">Not graded</span>{% elif r.resolved %}<b class="ok">Resolved</b>{% else %}<b class="bad">Not resolved</b>{% endif %}</p>
+{% if r.error %}<p class="bad"><b>{{ r.status.value|capitalize }}{% if r.failed_stage %} at {{ r.failed_stage }}{% endif %}:</b> {{ r.error }}</p>{% endif %}
+{% if r.usage %}<div class="stats">
+<div class="stat"><b>{{ r.usage.ai_credits }}</b> AI credits</div><div class="stat"><b>${{ "%.3f"|format(r.usage.usd_estimate) }}</b> est. USD</div>
+<div class="stat"><b>{{ r.usage.model_calls }}</b> model calls &middot; <b>{{ r.usage.tool_calls }}</b> tool calls</div></div>
+<p class="muted">Tokens: {{ "{:,}".format(r.usage.input_total) }} in ({{ "{:,}".format(r.usage.cache_read) }} cache read) &middot; {{ "{:,}".format(r.usage.output) }} out &middot; +{{ r.usage.lines_added }} / -{{ r.usage.lines_removed }} lines.</p>{% endif %}
+<h2>What the run recorded</h2>
+<table>
+<tr><td>Files read before first edit</td><td>{{ r.files_read_before_first_edit if r.files_read_before_first_edit is not none else '-' }}</td></tr>
+<tr><td>Agent steps</td><td>{{ r.agent_steps if r.agent_steps is not none else '-' }}</td></tr>
+<tr><td>Kit items loaded</td><td>{{ r.kit_items_loaded|join(', ') if r.kit_items_loaded else '-' }}</td></tr>
+<tr><td>Factory verdict</td><td>{% if r.ready is none %}-{% else %}{{ 'ready' if r.ready else 'not ready' }}: {{ r.ready_reason }}{% endif %}</td></tr>
+<tr><td>Network audit</td><td>{{ r.network_audit|join(', ') if r.network_audit else 'clean' }}</td></tr>
+<tr><td>Host slept</td><td>{{ r.host_slept_seconds }} s</td></tr>
+<tr><td>Image digest</td><td><code>{{ (r.image_digest or '-')[:23] }}</code></td></tr>
+</table>
+{% if active %}<h2>Live transcript</h2><pre id="tr">{{ transcript or '(waiting for output)' }}</pre>
+<script>setInterval(async()=>{try{const d=await api('GET','/api/runs/{{ r.run_id }}/live');document.getElementById('st').textContent=d.status;document.getElementById('tr').textContent=d.transcript||'(waiting for output)';if(!d.active)location.reload()}catch(e){}},4000)</script>
+{% else %}<h2>Patch</h2><pre>{{ patch or '(no patch)' }}</pre>
+<h2>Transcript (last 40,000 characters)</h2><pre>{{ transcript or '(empty)' }}</pre>
+{% if eval_log %}<h2>Grader log (tail)</h2><pre>{{ eval_log }}</pre>{% endif %}
+{% if error_txt %}<h2>Error details</h2><pre>{{ error_txt }}</pre>{% endif %}{% endif %}
 {% endblock %}

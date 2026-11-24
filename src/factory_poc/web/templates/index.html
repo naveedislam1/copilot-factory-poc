@@ -1,39 +1,29 @@
 {% extends "base.html" %}{% block body %}
-<h1>Copilot Factory POC</h1>
-<div class="stats">
-  <div class="stat"><b>{{ tasks|length }}</b> tasks loaded</div>
-  <div class="stat"><b>{{ stats.runs }}</b> runs</div>
-  <div class="stat"><b>{{ stats.resolved }}</b> of {{ stats.graded }} graded runs resolved</div>
-  <div class="stat"><b>{{ "%.2f"|format(stats.credits) }}</b> credits · est. <b>${{ "%.2f"|format(stats.usd) }}</b></div>
-  {% if stats.resolved %}<div class="stat"><b>{{ "%.1f"|format(stats.credits / stats.resolved) }}</b> credits per resolved task</div>{% endif %}
+<h1>Dashboard</h1>
+<div class="bar">
+  <button class="primary" onclick="if(confirm('Queue every baseline run still missing for 2 counted repetitions per task, with {{ exp.model }}? Each run uses Copilot credits.'))act(this,'POST','/api/runs/missing',undefined,d=>d.length+' runs queued',()=>location.href='/runs')">Run missing baseline ({{ exp.missing_total }} runs)</button>
+  <a class="btn" href="/tasks">Pick tasks to run</a><a class="btn" href="/experiment">Decision and probes</a>
 </div>
-{% if active %}<p class="muted">Runs in progress: this page refreshes every 30 seconds.</p><meta http-equiv="refresh" content="30">{% endif %}
-{% if summary %}<h2>Model comparison</h2>
-<div class="scroll"><table>
-<tr><th>Model</th><th>Graded runs</th><th>Resolved</th><th>Failed to start</th><th>Avg minutes</th><th>Credits</th><th>Cost (USD, est.)</th><th>USD per resolved</th></tr>
-{% for m in summary %}<tr><td>{{ m.model }}</td><td>{{ m.graded }}</td>
-  <td>{{ m.resolved }} / {{ m.graded }}{% if m.graded %} ({{ "%.0f"|format(100 * m.resolved / m.graded) }}%){% endif %}</td>
-  <td>{{ m.failed }}</td><td>{{ "%.1f"|format(m.avg_min) if m.avg_min is not none else '-' }}</td>
-  <td>{{ "%.1f"|format(m.credits) }}</td><td>${{ "%.2f"|format(m.usd) }}</td>
-  <td>{% if m.usd_per_resolved is not none %}${{ "%.2f"|format(m.usd_per_resolved) }}{% else %}-{% endif %}</td></tr>{% endfor %}
-</table></div>
-<h2>Task by model</h2>
-<div class="scroll"><table>
-<tr><th>Task</th>{% for m in models %}<th>{{ m }}</th>{% endfor %}</tr>
-{% for g in grid %}<tr><td>{{ g.task }}</td>
-  {% for m in models %}<td>{% for r in g.cells[m] %}<a href="/runs/{{ r.run_id }}">{% if r.exclusion_reason %}<span class="muted" title="{{ r.exclusion_reason }}">excluded</span>{% elif r.status.value == 'failed' %}<span class="muted">failed</span>{% elif r.status.value != 'done' %}<span class="muted">{{ r.status.value }}</span>{% elif r.resolved %}<span class="ok">resolved</span>{% else %}<span class="bad">not resolved</span>{% endif %}{% if r.usage and not r.exclusion_reason %} ${{ "%.2f"|format(r.usage.usd_estimate) }}{% endif %}</a>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">-</span>{% endfor %}</td>{% endfor %}</tr>{% endfor %}
-</table></div>{% endif %}
-<h2>Runs</h2>
-{% if runs %}<div class="scroll"><table>
-<tr><th>Run</th><th>Task</th><th>Arm / model</th><th>Status</th><th>Result</th><th>Minutes</th><th>Credits</th><th>Cost (USD, est.)</th></tr>
-{% for r in runs %}<tr>
-  <td><a href="/runs/{{ r.run_id }}">{{ r.run_id }}</a></td><td>{{ r.task_id }}</td>
-  <td>{{ r.arm.value }} / {{ r.model }}</td><td>{{ r.status.value }}{% if r.timed_out %} (timed out){% endif %}</td>
-  <td>{% if r.resolved is none %}<span class="muted">-</span>{% elif r.resolved %}<span class="ok">resolved</span>{% else %}<span class="bad">not resolved</span>{% endif %}</td>
-  <td>{{ r.minutes if r.minutes is not none else '-' }}</td><td>{{ r.usage.ai_credits if r.usage else '-' }}</td>
-  <td>{% if r.usage %}${{ '%.2f'|format(r.usage.usd_estimate) }}{% else %}-{% endif %}</td></tr>{% endfor %}
-</table></div>{% else %}<p class="muted">No runs yet. Start one with <code>POST /api/runs</code> or <code>poc run &lt;task_id&gt;</code>.</p>{% endif %}
-<h2>Tasks</h2>
-<p class="muted">{% for t in tasks %}{{ t }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
-<p class="muted">API docs: <a href="/docs">/docs</a></p>
+<div class="cols">
+<div class="card"><b>Readiness</b>
+<table>{% for r in ready %}<tr><td>{{ r.name }}</td><td style="width:110px"><div class="meter"><i style="width:{{ (100*r.done/r.of) if r.of else 0 }}%"></i></div></td><td class="{{ 'ok' if r.ok else 'warn' }}">{{ r.done }}/{{ r.of }}</td></tr>{% endfor %}</table></div>
+<div class="card"><b>Where the experiment stands</b>
+<p>Baseline ({{ exp.model }}): <b>{{ exp.rate.resolved }} of {{ exp.rate.runs }}</b> counted runs resolved{% if exp.rate.runs %} (<b>{{ "%.0f"|format(100*exp.rate.rate) }}%</b>){% endif %}.</p>
+<p class="muted">Decision rule: {{ exp.decision }}.</p>
+<p class="muted">Needs {{ exp.missing_total }} more baseline runs to reach 2 per task.</p></div>
+</div>
+{% if active %}<h2>Running now</h2>
+<table><tr><th>Run</th><th>Task</th><th>Status</th><th></th></tr>
+{% for r in active %}<tr><td><a href="/runs/{{ r.run_id }}">{{ r.run_id }}</a></td><td>{{ r.task_id }}</td><td>{{ r.status.value }}</td>
+<td><button class="danger" onclick="act(this,'POST','/api/runs/{{ r.run_id }}/stop',undefined,'Stop requested')">Stop</button></td></tr>{% endfor %}</table>
+<meta http-equiv="refresh" content="20">{% endif %}
+{% if summary %}<h2>Results by model</h2><div class="scroll"><table>
+<tr><th>Model</th><th>Graded</th><th>Resolved</th><th>Failed / stopped</th><th>Excluded</th><th>Avg min</th><th>Credits</th><th>USD est.</th><th>USD per resolved</th></tr>
+{% for m in summary %}<tr><td>{{ m.model }}</td><td>{{ m.graded }}</td><td>{{ m.resolved }} / {{ m.graded }}{% if m.graded %} ({{ "%.0f"|format(100*m.resolved/m.graded) }}%){% endif %}</td>
+<td>{{ m.failed }}</td><td>{{ m.excluded }}</td><td>{{ "%.1f"|format(m.avg_min) if m.avg_min is not none else '-' }}</td><td>{{ "%.1f"|format(m.credits) }}</td><td>${{ "%.2f"|format(m.usd) }}</td>
+<td>{{ ('$%.2f'|format(m.usd_per_resolved)) if m.usd_per_resolved is not none else '-' }}</td></tr>{% endfor %}</table></div>{% endif %}
+<h2>Recent runs</h2>
+{% set runs = recent %}{% include "_runs_table.html" %}
+<h2>Recent jobs</h2>
+{% if jobs %}<table><tr><th>Job</th><th>Status</th><th>What</th></tr>{% for j in jobs %}<tr><td><a href="/jobs/{{ j.job_id }}">{{ j.job_id }}</a></td><td>{{ j.status }}</td><td class="muted">{{ j.description }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">No jobs yet. Start with Tasks &rarr; Load tasks.</p>{% endif %}
 {% endblock %}

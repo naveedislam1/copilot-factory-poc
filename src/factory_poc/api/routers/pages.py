@@ -1,6 +1,7 @@
-"""Server-rendered web view for the manager: tasks, runs, one run's patch and transcript."""
+"""Server-rendered web UI: everything is started, watched and reported from here."""
 
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -8,34 +9,37 @@ from fastapi.templating import Jinja2Templates
 
 from factory_poc.api.deps import SettingsDep
 from factory_poc.schemas.models import RunRecord, RunStatus
-from factory_poc.services import dataset, run_store
+from factory_poc.services import control, jobs, overview, run_store
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2] / "web" / "templates"))
 
 
-def _tail(path: str | None, limit: int = 20000) -> str:
+def _page(request: Request, name: str, ctx: dict[str, Any]) -> HTMLResponse:
+    return templates.TemplateResponse(request, name, ctx)
+
+
+def _tail(path: str | None, limit: int = 40000) -> str:
     if not path or not Path(path).is_file():
         return ""
     return Path(path).read_text(errors="replace")[-limit:]
 
 
-def _compare(runs: list[RunRecord]) -> tuple[list[dict], list[str], list[dict]]:
-    """Per-model totals and a task x model grid. Failed starts are shown but never counted as losses."""
-    models = sorted({r.model for r in runs})
-    summary = []
-    for m in models:
+def _compare(runs: list[RunRecord]) -> list[dict[str, Any]]:
+    """Per-model totals. Failed starts, cancelled and excluded runs are shown but never counted."""
+    out = []
+    for m in sorted({r.model for r in runs}):
         mine = [r for r in runs if r.model == m]
-        counted = [r for r in mine if r.status is RunStatus.DONE and not r.exclusion_reason]
-        graded = [r for r in counted if r.resolved is not None]
+        graded = [r for r in mine if r.status is RunStatus.DONE and not r.excluded and r.resolved is not None]
         won = sum(1 for r in graded if r.resolved)
         usd = sum(r.usage.usd_estimate for r in graded if r.usage)
         mins = [r.minutes for r in graded if r.minutes is not None]
-        summary.append(
+        out.append(
             {
                 "model": m,
                 "graded": len(graded),
-                "failed": sum(1 for r in mine if r.status is RunStatus.FAILED),
+                "failed": sum(1 for r in mine if r.status in (RunStatus.FAILED, RunStatus.CANCELLED)),
+                "excluded": sum(1 for r in mine if r.excluded),
                 "resolved": won,
                 "credits": sum(r.usage.ai_credits for r in graded if r.usage),
                 "usd": usd,
@@ -43,39 +47,44 @@ def _compare(runs: list[RunRecord]) -> tuple[list[dict], list[str], list[dict]]:
                 "usd_per_resolved": usd / won if won else None,
             }
         )
-    grid = []
-    for t in sorted({r.task_id for r in runs}):
-        cells = {m: [r for r in runs if r.task_id == t and r.model == m] for m in models}
-        grid.append({"task": t, "cells": cells})
-    return summary, models, grid
+    return out
 
 
 @router.get("/", response_class=HTMLResponse)
-def index(request: Request, settings: SettingsDep) -> HTMLResponse:
+def dashboard(request: Request, settings: SettingsDep) -> HTMLResponse:
     runs = run_store.list_runs(settings)
-    done = [r for r in runs if r.resolved is not None]
-    stats = {
-        "runs": len(runs),
-        "graded": len(done),
-        "resolved": sum(1 for r in done if r.resolved),
-        "credits": sum(r.usage.ai_credits for r in runs if r.usage),
-        "usd": sum(r.usage.usd_estimate for r in runs if r.usage),
-    }
-    summary, models, grid = _compare(runs)
-    active = any(r.status in (RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.GRADING) for r in runs)
-    return templates.TemplateResponse(
+    active = [r for r in runs if r.status in control.ACTIVE]
+    return _page(
         request,
         "index.html",
         {
-            "tasks": dataset.list_task_ids(settings),
-            "runs": runs,
-            "stats": stats,
-            "summary": summary,
-            "models": models,
-            "grid": grid,
+            "nav": "dashboard",
+            "ready": overview.readiness(settings),
+            "exp": overview.experiment(settings),
+            "summary": _compare(runs),
             "active": active,
+            "recent": runs[:8],
+            "jobs": jobs.list_jobs(settings)[:5],
         },
     )
+
+
+@router.get("/tasks", response_class=HTMLResponse)
+def tasks(request: Request, settings: SettingsDep) -> HTMLResponse:
+    return _page(
+        request,
+        "tasks.html",
+        {
+            "nav": "tasks",
+            "rows": overview.tasks_overview(settings),
+            "kinds": {k: v[2] for k, v in jobs.KINDS.items()},
+        },
+    )
+
+
+@router.get("/runs", response_class=HTMLResponse)
+def runs_page(request: Request, settings: SettingsDep) -> HTMLResponse:
+    return _page(request, "runs.html", {"nav": "runs", "runs": run_store.list_runs(settings)})
 
 
 @router.get("/runs/{run_id}", response_class=HTMLResponse)
@@ -84,12 +93,60 @@ def run_detail(request: Request, run_id: str, settings: SettingsDep) -> HTMLResp
         record = run_store.load(settings, run_id)
     except KeyError:
         raise HTTPException(404, "unknown run") from None
-    return templates.TemplateResponse(
+    d = run_store.run_dir(settings, run_id)
+    return _page(
         request,
         "run.html",
         {
+            "nav": "runs",
             "r": record,
             "patch": _tail(record.patch_path),
-            "transcript": _tail(record.transcript_path),
+            "transcript": _tail(record.transcript_path or str(d / "transcript.txt")),
+            "error_txt": _tail(str(d / "error.txt"), 6000),
+            "eval_log": _tail(record.eval_log_path, 6000),
+            "active": record.status in control.ACTIVE,
         },
     )
+
+
+@router.get("/experiment", response_class=HTMLResponse)
+def experiment(request: Request, settings: SettingsDep) -> HTMLResponse:
+    return _page(
+        request,
+        "experiment.html",
+        {
+            "nav": "experiment",
+            "exp": overview.experiment(settings),
+            "excluded": overview.excluded_runs(settings),
+            "protocol": overview.protocol_text(settings),
+            "runs": run_store.list_runs(settings),
+        },
+    )
+
+
+@router.get("/kit", response_class=HTMLResponse)
+def kit(request: Request, settings: SettingsDep) -> HTMLResponse:
+    return _page(request, "kit.html", {"nav": "kit", "kit": overview.kit_info(settings)})
+
+
+@router.get("/jobs", response_class=HTMLResponse)
+def jobs_page(request: Request, settings: SettingsDep) -> HTMLResponse:
+    return _page(request, "jobs.html", {"nav": "jobs", "jobs": jobs.list_jobs(settings)})
+
+
+@router.get("/jobs/{job_id}", response_class=HTMLResponse)
+def job_detail(request: Request, job_id: str, settings: SettingsDep) -> HTMLResponse:
+    try:
+        job = jobs.load(settings, job_id)
+    except KeyError:
+        raise HTTPException(404, "unknown job") from None
+    return _page(
+        request,
+        "job.html",
+        {"nav": "jobs", "job": job, "log": jobs.log_tail(settings, job_id), "running": jobs.is_running(job)},
+    )
+
+
+@router.get("/system", response_class=HTMLResponse)
+def system(request: Request, settings: SettingsDep) -> HTMLResponse:
+    return _page(request, "system.html", {"nav": "system", "s": overview.system_info(settings)})

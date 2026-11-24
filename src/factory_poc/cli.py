@@ -3,7 +3,7 @@ import json
 import typer
 
 from factory_poc.config import get_settings
-from factory_poc.schemas.models import Arm, Stage
+from factory_poc.schemas.models import Arm, PreflightResult, Stage
 from factory_poc.services import dataset, grader, images
 
 app = typer.Typer(no_args_is_help=True, help="Copilot Factory POC runner")
@@ -170,20 +170,45 @@ def verify_image(task_id: str) -> None:
     raise typer.Exit(0 if res["ok"] else 1)
 
 
+def _preflight_one(task_id: str) -> tuple[str, list[PreflightResult]]:
+    from factory_poc.services import jsonlock
+
+    s = get_settings()
+    results = [grader.preflight(s, task_id, k) for k in ("gold", "noop", "gold_repeat")]
+    status = grader.classify_preflight(results)
+    entry = {"status": status, "results": [r.model_dump() for r in results]}
+    jsonlock.update(s.root / "experiment" / "preflight.json", lambda d: d.__setitem__(task_id, entry))
+    return status, results
+
+
 @app.command("preflight")
 def preflight(task_id: str) -> None:
     """Gold must resolve, a no-op must not; a repeated gold run marks the task flaky if it disagrees."""
-    s = get_settings()
-    results = [grader.preflight(s, task_id, k) for k in ("gold", "noop", "gold_repeat")]
+    status, results = _preflight_one(task_id)
     for r in results:
         typer.echo(r.model_dump_json(indent=2))
-    status = grader.classify_preflight(results)
-    path = s.root / "experiment" / "preflight.json"
-    data = json.loads(path.read_text()) if path.is_file() else {}
-    data[task_id] = {"status": status, "results": [r.model_dump() for r in results]}
-    path.write_text(json.dumps(data, indent=2, sort_keys=True))
     typer.echo(f"preflight status: {status}")
     raise typer.Exit(0 if status != "excluded" else 1)
+
+
+@app.command("preflight-all")
+def preflight_all(repo: str = "patroni/patroni", parallel: int = 2) -> None:
+    """Preflight every task of one repo, `parallel` at a time (about 4.5 minutes per task)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    s = get_settings()
+    ids = [t for t in dataset.list_task_ids(s) if dataset.get_task(s, t).repo == repo]
+    typer.echo(f"{len(ids)} tasks, {parallel} at a time")
+
+    def one(t: str) -> None:
+        try:
+            status, _ = _preflight_one(t)
+        except Exception as exc:  # noqa: BLE001 - keep going; report which task failed
+            status = f"error: {type(exc).__name__}: {exc}"
+        typer.echo(f"{t}: {status}")
+
+    with ThreadPoolExecutor(max_workers=parallel) as ex:
+        list(ex.map(one, ids))
 
 
 @app.command("run")

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block body %}
+<h1>Jobs</h1><p class="muted">Setup and measurement steps started from the UI. Each runs the same command as the terminal and keeps its full log.</p>
+{% if jobs %}<table><tr><th>Job</th><th>Status</th><th>Started</th><th>What</th></tr>
+{% for j in jobs %}<tr><td><a href="/jobs/{{ j.job_id }}">{{ j.job_id }}</a></td><td class="{{ 'ok' if j.status=='done' else ('bad' if j.status in ('failed','interrupted') else 'warn') }}">{{ j.status }}</td>
+<td class="muted">{{ j.started_at.strftime('%Y-%m-%d %H:%M') }}</td><td class="muted">{{ j.description }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No jobs yet. Start from the Tasks page.</p>{% endif %}
+{% if jobs|selectattr('status','equalto','running')|list %}<meta http-equiv="refresh" content="15">{% endif %}
+{% endblock %}

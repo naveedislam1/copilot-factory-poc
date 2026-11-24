@@ -1,0 +1,149 @@
+"""Everything the UI does besides reading: start and stop runs, exclude runs, start setup jobs."""
+
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from factory_poc.api.deps import SettingsDep
+from factory_poc.schemas.models import RunRecord, RunRequest, RunStatus
+from factory_poc.services import control, jobs, overview, pipeline, run_store, validation
+
+router = APIRouter(tags=["control"])
+
+
+class BatchRequest(BaseModel):
+    task_ids: list[str] = Field(min_length=1, max_length=60)
+    repetitions: int = Field(default=1, ge=1, le=5)
+
+
+class ReasonRequest(BaseModel):
+    reason: str
+
+
+class JobRequest(BaseModel):
+    kind: str
+    arg: str | None = None
+
+
+def _measured(settings: SettingsDep):  # noqa: ANN202 - settings pinned to the protocol model
+    return settings.model_copy(update={"copilot_model": settings.pinned_model})
+
+
+@router.post("/runs/batch", response_model=list[RunRecord], status_code=202)
+def start_batch(req: BatchRequest, settings: SettingsDep) -> list[RunRecord]:
+    """Queue runs with the model pinned in protocol.yaml. `workers` of them run at once; the rest wait."""
+    s = _measured(settings)
+    out = []
+    try:
+        for tid in req.task_ids:
+            for _ in range(req.repetitions):
+                rep = pipeline.next_repetition(s, tid)
+                out.append(pipeline.create_run(s, RunRequest(task_id=tid, repetition=rep)))
+    except KeyError as exc:
+        raise HTTPException(404, f"unknown task {exc}") from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return out
+
+
+@router.post("/runs/missing", response_model=list[RunRecord], status_code=202)
+def start_missing(settings: SettingsDep) -> list[RunRecord]:
+    """Queue exactly the baseline runs still missing for two counted repetitions per task."""
+    s = _measured(settings)
+    out = []
+    for tid, n in validation.missing_runs(s, s.pinned_model).items():
+        for _ in range(n):
+            rep = pipeline.next_repetition(s, tid)
+            out.append(pipeline.create_run(s, RunRequest(task_id=tid, repetition=rep)))
+    return out
+
+
+@router.post("/runs/{run_id}/stop", response_model=RunRecord)
+def stop_run(run_id: str, settings: SettingsDep) -> RunRecord:
+    try:
+        return control.stop_run(settings, run_id)
+    except KeyError:
+        raise HTTPException(404, "unknown run") from None
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@router.post("/runs/{run_id}/exclude", response_model=RunRecord)
+def exclude_run(run_id: str, body: ReasonRequest, settings: SettingsDep) -> RunRecord:
+    try:
+        return control.exclude_run(settings, run_id, body.reason)
+    except KeyError:
+        raise HTTPException(404, "unknown run") from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.post("/runs/{run_id}/include", response_model=RunRecord)
+def include_run(run_id: str, settings: SettingsDep) -> RunRecord:
+    try:
+        return control.include_run(settings, run_id)
+    except KeyError:
+        raise HTTPException(404, "unknown run") from None
+
+
+def _tail(path: str | Path | None, limit: int) -> str:
+    return Path(path).read_text(errors="replace")[-limit:] if path and Path(path).is_file() else ""
+
+
+@router.get("/runs/{run_id}/live")
+def live(run_id: str, settings: SettingsDep) -> dict[str, object]:
+    try:
+        r = run_store.load(settings, run_id)
+    except KeyError:
+        raise HTTPException(404, "unknown run") from None
+    d = run_store.run_dir(settings, run_id)
+    return {
+        "status": r.status.value,
+        "active": r.status in (RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.GRADING),
+        "started_at": r.started_at.isoformat() if r.started_at else None,
+        "transcript": _tail(d / "transcript.txt", 20000),
+    }
+
+
+@router.get("/jobs/kinds")
+def job_kinds() -> dict[str, str]:
+    return {k: v[2] for k, v in jobs.KINDS.items()}
+
+
+@router.post("/jobs", status_code=202)
+def start_job(body: JobRequest, settings: SettingsDep) -> dict[str, object]:
+    try:
+        return jobs.as_dict(jobs.start(settings, body.kind, body.arg))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.get("/jobs")
+def list_jobs(settings: SettingsDep) -> list[dict[str, object]]:
+    return [jobs.as_dict(j) for j in jobs.list_jobs(settings)]
+
+
+@router.get("/jobs/{job_id}")
+def get_job(job_id: str, settings: SettingsDep) -> dict[str, object]:
+    try:
+        j = jobs.load(settings, job_id)
+    except KeyError:
+        raise HTTPException(404, "unknown job") from None
+    return {**jobs.as_dict(j), "running": jobs.is_running(j), "log": jobs.log_tail(settings, job_id)}
+
+
+@router.post("/jobs/{job_id}/stop")
+def stop_job(job_id: str, settings: SettingsDep) -> dict[str, object]:
+    try:
+        return jobs.as_dict(jobs.stop(settings, job_id))
+    except KeyError:
+        raise HTTPException(404, "unknown job") from None
+
+
+@router.get("/kit/file")
+def kit_file(path: str, settings: SettingsDep) -> dict[str, str]:
+    try:
+        return {"path": path, "text": overview.kit_file(settings, path)}
+    except KeyError:
+        raise HTTPException(404, "no such kit file") from None

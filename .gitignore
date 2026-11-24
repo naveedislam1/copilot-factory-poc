@@ -12,3 +12,5 @@ runs/*
 !runs/.gitkeep
 vendor/
 .DS_Store
+jobs/
+kit/

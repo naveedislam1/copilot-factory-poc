@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block body %}
+<h1>Tasks</h1>
+<p class="muted">Steps run in this order: load tasks, build images, record images, preflight, then runs. Each button starts a background job (see Jobs) and never needs a terminal.</p>
+<div class="bar">
+{% for k in ['load-tasks','build-all','record-images','preflight-all'] %}<button title="{{ kinds[k] }}" onclick="job('{{ k }}')">{{ k.replace('-',' ').capitalize() }}</button>{% endfor %}
+</div>
+<div class="bar">
+<button class="primary" id="go" onclick="runSel()" disabled>Run selected</button>
+<label>repetitions <input type="number" id="reps" value="1" min="1" max="5" style="width:60px"></label>
+<span class="muted" id="sel">0 selected</span><span class="muted">&middot; model <b>{{ 'pinned in protocol.yaml' }}</b></span>
+</div>
+<div class="scroll"><table id="t">
+<tr><th><input type="checkbox" onclick="document.querySelectorAll('.c').forEach(c=>{if(!c.disabled)c.checked=this.checked});upd()"></th><th>Task</th><th>Repo</th><th>Image</th><th>Preflight</th><th>Counted runs</th><th>Resolved</th><th>Latest</th><th>Actions</th></tr>
+{% for r in rows %}<tr>
+<td><input type="checkbox" class="c" value="{{ r.id }}" onchange="upd()" {{ 'disabled' if r.image != 'ok' }}></td>
+<td>{{ r.id }}</td><td class="muted">{{ r.repo.split('/')[1] }}</td>
+<td class="{{ 'ok' if r.image=='ok' else ('bad' if r.image=='bad' else 'muted') }}">{{ r.image }}</td>
+<td class="{{ 'ok' if r.preflight=='ok' else ('warn' if r.preflight=='flaky' else ('bad' if r.preflight=='excluded' else 'muted')) }}">{{ r.preflight }}</td>
+<td>{{ r.runs }}</td><td>{{ r.resolved }}</td>
+<td>{% if r.active %}<a href="/runs/{{ r.active }}" class="warn">running</a>{% elif r.last %}<a href="/runs/{{ r.last }}">open</a>{% else %}-{% endif %}</td>
+<td><button onclick="job('build-image','{{ r.id }}')">Build</button> <button onclick="job('preflight','{{ r.id }}')" {{ 'disabled' if r.image != 'ok' }}>Preflight</button></td></tr>{% endfor %}
+</table></div>
+<script>
+function upd(){const n=[...document.querySelectorAll('.c:checked')].length;document.getElementById('sel').textContent=n+' selected';document.getElementById('go').disabled=!n}
+function job(kind,arg){act(null,'POST','/api/jobs',{kind,arg:arg||null},d=>'Started '+d.job_id,d=>location.href='/jobs/'+d.job_id)}
+function runSel(){const ids=[...document.querySelectorAll('.c:checked')].map(c=>c.value),reps=+document.getElementById('reps').value;
+ if(!confirm('Queue '+ids.length*reps+' run(s)? Each run uses Copilot credits (about $0.50 to $4) and up to 30 minutes.'))return;
+ act(document.getElementById('go'),'POST','/api/runs/batch',{task_ids:ids,repetitions:reps},d=>d.length+' runs queued',()=>location.href='/runs')}
+</script>
+{% endblock %}

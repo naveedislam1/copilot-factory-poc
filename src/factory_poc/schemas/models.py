@@ -102,6 +102,7 @@ class RunStatus(StrEnum):
     GRADING = "grading"
     DONE = "done"
     FAILED = "failed"
+    CANCELLED = "cancelled"  # stopped from the UI; never counted
 
 
 class RunRequest(BaseModel):

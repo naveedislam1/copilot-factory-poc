@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block body %}
+<p><a href="/jobs">&larr; all jobs</a></p><h1>{{ job.kind }}{% if job.arg %} {{ job.arg }}{% endif %}</h1>
+<p class="muted">{{ job.description }} &middot; <span id="st">{{ job.status }}</span>{% if job.returncode is not none %} (exit {{ job.returncode }}){% endif %}</p>
+{% if running %}<div class="bar"><button class="danger" onclick="act(this,'POST','/api/jobs/{{ job.job_id }}/stop',undefined,'Stopping')">Stop</button></div>{% endif %}
+<pre id="log" style="max-height:640px">{{ log or '(no output yet)' }}</pre>
+{% if running %}<script>setInterval(async()=>{try{const d=await api('GET','/api/jobs/{{ job.job_id }}');document.getElementById('st').textContent=d.status;const l=document.getElementById('log');l.textContent=d.log||'(no output yet)';l.scrollTop=l.scrollHeight;if(!d.running)location.reload()}catch(e){}},3000)</script>{% endif %}
+{% endblock %}

@@ -1,0 +1,95 @@
+"""UI control: jobs are whitelisted, stop and exclude work, the kit viewer stays inside the kit."""
+
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from factory_poc.api.deps import get_settings
+from factory_poc.config import Settings
+from factory_poc.main import create_app
+from factory_poc.schemas.models import RunRecord, RunStatus
+from factory_poc.services import control, jobs, run_store
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    (tmp_path / "experiment").mkdir()
+    (tmp_path / "experiment" / "protocol.yaml").write_text("model:\n  copilot: pinned-model\n")
+    (tmp_path / "kit" / "skills").mkdir(parents=True)
+    (tmp_path / "kit" / "INDEX.md").write_text("index")
+    (tmp_path / "kit" / "skills" / "a.md").write_text("skill a")
+    (tmp_path / "secret.txt").write_text("nope")
+    return Settings(root=tmp_path)
+
+
+@pytest.fixture
+def client(settings: Settings) -> TestClient:
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    return TestClient(app)
+
+
+def _record(settings: Settings, rid: str, status: RunStatus) -> RunRecord:
+    r = RunRecord(run_id=rid, task_id="t", arm="copilot", model="pinned-model", status=status)
+    run_store.save(settings, r)
+    return r
+
+
+def test_unknown_job_kind_is_refused(client: TestClient) -> None:
+    r = client.post("/api/jobs", json={"kind": "rm -rf /"})
+    assert r.status_code == 422
+
+
+def test_job_needs_task_id_and_rejects_odd_ids(client: TestClient) -> None:
+    assert client.post("/api/jobs", json={"kind": "preflight"}).status_code == 422
+    assert client.post("/api/jobs", json={"kind": "preflight", "arg": "a; ls"}).status_code == 422
+
+
+def test_job_runs_and_logs(settings: Settings) -> None:
+    job = jobs.start(settings, "validation-status")
+    for _ in range(100):
+        if jobs.load(settings, job.job_id).status != "running":
+            break
+        time.sleep(0.1)
+    done = jobs.load(settings, job.job_id)
+    assert done.status in ("done", "failed")  # it ran and finished; the log exists either way
+    assert done.ended_at is not None
+    assert (settings.jobs_dir / job.job_id / "log.txt").exists()
+
+
+def test_stop_cancels_a_run_and_it_never_counts(settings: Settings) -> None:
+    _record(settings, "r1", RunStatus.QUEUED)
+    out = control.stop_run(settings, "r1")
+    assert out.status is RunStatus.CANCELLED
+    with pytest.raises(ValueError):
+        control.stop_run(settings, "r1")  # nothing left to stop
+
+
+def test_exclude_requires_a_reason_and_can_be_undone(client: TestClient, settings: Settings) -> None:
+    _record(settings, "r2", RunStatus.DONE)
+    assert client.post("/api/runs/r2/exclude", json={"reason": " "}).status_code == 422
+    assert client.post("/api/runs/r2/exclude", json={"reason": "host slept"}).json()["excluded"] is True
+    assert client.post("/api/runs/r2/include").json()["exclusion_reason"] is None
+
+
+def test_orphaned_active_runs_are_failed_at_startup(settings: Settings) -> None:
+    _record(settings, "r3", RunStatus.RUNNING)
+    assert control.recover_orphans(settings) == 1
+    assert run_store.load(settings, "r3").status is RunStatus.FAILED
+
+
+def test_kit_viewer_cannot_leave_the_kit(client: TestClient) -> None:
+    assert client.get("/api/kit/file", params={"path": "skills/a.md"}).json()["text"] == "skill a"
+    for bad in ("../secret.txt", "/etc/passwd", ".git/config"):
+        assert client.get("/api/kit/file", params={"path": bad}).status_code == 404
+
+
+def test_every_page_renders_on_an_empty_install(client: TestClient) -> None:
+    for url in ("/", "/tasks", "/runs", "/experiment", "/kit", "/jobs", "/system"):
+        assert client.get(url).status_code == 200, url
+
+
+def test_batch_validates_task_ids_first(client: TestClient, settings: Settings) -> None:
+    assert client.post("/api/runs/batch", json={"task_ids": ["nope"]}).status_code == 404

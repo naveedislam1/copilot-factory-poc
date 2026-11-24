@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block body %}
+<h1>Experiment</h1>
+<div class="bar"><button onclick="act(this,'POST','/api/jobs',{kind:'validation-status'},d=>'Started '+d.job_id,d=>location.href='/jobs/'+d.job_id)">Recompute status and probes</button>
+<button class="primary" onclick="if(confirm('Queue the {{ exp.missing_total }} missing baseline runs with {{ exp.model }}?'))act(this,'POST','/api/runs/missing',undefined,d=>d.length+' runs queued',()=>location.href='/runs')">Run missing baseline ({{ exp.missing_total }})</button></div>
+<h2>Validation decision</h2>
+<div class="stats"><div class="stat">Model <b>{{ exp.model }}</b></div>
+<div class="stat">Baseline <b>{{ exp.rate.resolved }} of {{ exp.rate.runs }}</b>{% if exp.rate.runs %} ({{ "%.0f"|format(100*exp.rate.rate) }}%){% endif %}</div>
+<div class="stat">Decision <b>{{ exp.decision }}</b></div></div>
+<p class="muted">Rule (doc Part 3.3): at most 50% proceed; 50% to 70% stop for human review; over 70% switch benchmark. The memorization comparison also needs a control set of tasks newer than the model's training cutoff, which does not exist yet.</p>
+<h2>Memorization probes (Patroni tasks only)</h2>
+<table><tr><th>Probe</th><th>What it asks</th><th>Result</th></tr>
+<tr><td>A</td><td>Name the fix from the repo and issue number alone</td><td>{{ exp.probe_a }} hits of {{ exp.probes_ab_n }}</td></tr>
+<tr><td>B</td><td>Name the file and function from the issue text alone</td><td>file {{ exp.probe_b_file }} / function {{ exp.probe_b_fn }} of {{ exp.probes_ab_n }}</td></tr>
+<tr><td>C</td><td>Resolved patch very similar to the real fix</td><td>{{ exp.probes_c }} flagged of {{ exp.probes_cd_n }} resolved runs</td></tr>
+<tr><td>D</td><td>Resolved with two or fewer files read first</td><td>{{ exp.probes_d }} flagged of {{ exp.probes_cd_n }} resolved runs</td></tr></table>
+{% if exp.cd %}<h2>Probes C and D per resolved run</h2><div class="scroll"><table><tr><th>Run</th><th>C similarity</th><th>C flag</th><th>Files read first</th><th>D flag</th></tr>
+{% for p in exp.cd %}<tr><td><a href="/runs/{{ p.run_id }}">{{ p.run_id }}</a></td><td>{{ p.c_similarity if p.c_similarity is defined else '-' }}</td><td>{{ 'flag' if p.c_flagged else '' }}</td><td>{{ p.files_read_before_first_edit if p.files_read_before_first_edit is defined else '-' }}</td><td>{{ 'flag' if p.d_flagged else '' }}</td></tr>{% endfor %}</table></div>{% endif %}
+<h2>Needs more runs ({{ exp.missing_total }})</h2>
+{% if exp.missing %}<p class="muted">{% for t,n in exp.missing.items() %}{{ t }} (+{{ n }}){% if not loop.last %} &middot; {% endif %}{% endfor %}</p>{% else %}<p class="ok">Every task has 2 counted runs.</p>{% endif %}
+<h2>Excluded runs</h2>
+{% if excluded %}<table><tr><th>Run</th><th>Reason</th><th></th></tr>{% for r in excluded %}<tr><td><a href="/runs/{{ r.run_id }}">{{ r.run_id }}</a></td><td>{{ r.exclusion_reason }}</td><td><button onclick="act(this,'POST','/api/runs/{{ r.run_id }}/include')">Count it again</button></td></tr>{% endfor %}</table>
+{% else %}<p class="muted">None. Open a run to exclude it with a reason (for example a run where the agent fetched the upstream fix, or the host slept).</p>{% endif %}
+<h2>Protocol (frozen while measuring)</h2><pre>{{ protocol }}</pre>
+{% endblock %}
