@@ -6,6 +6,8 @@ set -euo pipefail
 [ "$(uname -m)" = "x86_64" ] || { echo "x86_64 required: task images are amd64" >&2; exit 1; }
 
 echo "== 1/5 packages"
+# Ubuntu Desktop installs can leave the install CD as an apt source, which makes apt-get update fail.
+sudo sed -i '/cdrom/ s/^/# /' /etc/apt/sources.list 2>/dev/null || true
 sudo apt-get update -y
 sudo apt-get install -y --no-install-recommends git curl ca-certificates build-essential xz-utils jq openssh-client
 
