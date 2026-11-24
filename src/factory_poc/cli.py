@@ -3,7 +3,7 @@ import json
 import typer
 
 from factory_poc.config import get_settings
-from factory_poc.schemas.models import Arm
+from factory_poc.schemas.models import Arm, Stage
 from factory_poc.services import dataset, grader, images
 
 app = typer.Typer(no_args_is_help=True, help="Copilot Factory POC runner")
@@ -60,6 +60,15 @@ def record_images() -> None:
         typer.echo(f"{task_id} ok={res['ok']} {str(res['digest'])[:19]}")
 
 
+@app.command("migrate-records")
+def migrate_records() -> None:
+    """Rewrite run records from protocol 0.1 into the 0.2 schema (originals are backed up first)."""
+    from factory_poc.services import migrate
+
+    changed, total = migrate.migrate_all(get_settings())
+    typer.echo(f"{changed} of {total} records rewritten; originals in runs/_backup_records_0.1/")
+
+
 @app.command("audit-run")
 def audit_run(run_id: str) -> None:
     """Search one finished run for URLs into the upstream repository."""
@@ -96,13 +105,13 @@ def preflight(task_id: str) -> None:
 
 
 @app.command("run")
-def run(task_id: str, arm: Arm = Arm.COPILOT, run_number: int = 1) -> None:
+def run(task_id: str, arm: Arm = Arm.COPILOT, run_number: int = 1, stage: Stage = Stage.VALIDATION) -> None:
     """Run synchronously: agent, then grade. Prints the run record."""
     from factory_poc.schemas.models import RunRequest
     from factory_poc.services import pipeline, run_store
 
     s = get_settings()
-    record = pipeline.create_run(s, RunRequest(task_id=task_id, arm=arm, run_number=run_number))
+    record = pipeline.create_run(s, RunRequest(task_id=task_id, arm=arm, repetition=run_number, stage=stage))
     pipeline._executor.shutdown(wait=True)  # noqa: SLF001 - CLI waits for the queued job
     final = run_store.load(s, record.run_id)
     typer.echo(final.model_dump_json(indent=2))

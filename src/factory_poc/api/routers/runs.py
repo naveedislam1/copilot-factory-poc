@@ -14,6 +14,8 @@ def start_run(req: RunRequest, settings: SettingsDep) -> RunRecord:
         return pipeline.create_run(settings, req)
     except KeyError:
         raise HTTPException(404, "unknown task") from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
 
 
 @router.get("", response_model=list[RunRecord])

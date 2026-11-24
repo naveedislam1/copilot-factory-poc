@@ -4,7 +4,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 from factory_poc.config import Settings, get_settings
-from factory_poc.schemas.models import Arm, RunRecord, RunRequest, RunStatus
+from factory_poc.schemas.models import Arm, Configuration, RunRecord, RunRequest, RunStatus
 from factory_poc.services import agent_runner, audit, dataset, grader, run_store, usage
 
 _executor = ThreadPoolExecutor(max_workers=get_settings().workers, thread_name_prefix="poc-run")
@@ -12,13 +12,22 @@ _executor = ThreadPoolExecutor(max_workers=get_settings().workers, thread_name_p
 
 def create_run(settings: Settings, req: RunRequest) -> RunRecord:
     dataset.get_task(settings, req.task_id)  # raises KeyError if unknown
+    if req.configuration is not Configuration.BASELINE:
+        # The factory configuration needs the kit mount and driver (plan Step 6); refuse rather than
+        # silently running a baseline under a factory label.
+        raise ValueError(f"configuration {req.configuration.value} is not runnable yet")
     model = settings.copilot_model if req.arm is Arm.COPILOT else settings.claude_model
     record = RunRecord(
-        run_id=run_store.new_run_id(req.task_id, req.arm.value, req.run_number),
+        run_id=run_store.new_run_id(req.task_id, req.arm.value, req.repetition),
         task_id=req.task_id,
         arm=req.arm,
         model=model,
-        run_number=req.run_number,
+        stage=req.stage,
+        configuration=req.configuration,
+        repetition=req.repetition,
+        kit_version=req.kit_version,
+        removed_lesson_id=req.removed_lesson_id,
+        cli_version=settings.copilot_cli_version if req.arm is Arm.COPILOT else None,
     )
     run_store.save(settings, record)
     _executor.submit(_execute, settings, record.run_id)
@@ -35,11 +44,14 @@ def _execute(settings: Settings, run_id: str) -> None:
         stage = "audit"
         record.network_audit = audit.audit_run(d, task.repo)
         if record.network_audit:
-            record.exclusion_reason = "fetched upstream repo URL: " + ", ".join(record.network_audit[:3])
+            record.exclude("fetched upstream repo URL: " + ", ".join(record.network_audit[:3]))
         elif record.host_slept_seconds:
-            record.exclusion_reason = f"host slept {record.host_slept_seconds:.0f}s during the run"
+            record.exclude(f"host slept {record.host_slept_seconds:.0f}s during the run")
         stage = "usage"
         record.usage = usage.parse_usage(d, settings.usd_per_credit)
+        if record.usage:
+            record.tokens = record.usage.input_total + record.usage.output
+            record.agent_steps = record.usage.tool_calls
         credits = record.usage.ai_credits if record.usage else None
         agent_runner.check_agent_started(d, credits, record.timed_out)
         stage = "grading"

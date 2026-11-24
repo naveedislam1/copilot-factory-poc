@@ -152,6 +152,25 @@ metrics) is still to be built.
   audited. Not enabled, because it would change the agent's behaviour; decide before the measured runs.
 - Not done in Steps 0 and 1: host decision (Mac serial vs Linux), skills mount check, parallel workers.
 
+### Step 2 (2026-11-24): done
+
+- Models follow doc Part 3.2: `Stage` (with `learning_dev`), `Configuration`, `Preflight`; `RunRecord` gains
+  `stage`, `configuration`, `repetition` (old `run_number` still loads), `kit_version`,
+  `removed_lesson_id`, `cli_version`, `tokens`, `agent_steps`, `files_read_before_first_edit`,
+  `kit_items_loaded`, `ready`, `ready_reason`, `scorers`, `excluded`. New `Cluster` and `Lesson` models;
+  a lesson may only list files under `companion/`, `knowledge/` or `checks/`.
+- `Task` gains `cluster_id`, `order_in_cluster`, `preflight`, `underspecified`, `image_digest`. They are
+  filled in when a task is read, from `preflight.json`, `images.json` and (later) `clusters.yaml`; the
+  task files are unchanged. `test_cmds` is deliberately not on `Task` (it belongs to the answer-key side).
+- `arm` (which agent CLI) stays; `configuration` says baseline / factory / learning factory. Starting a
+  factory or learning-factory run is refused until the kit mount exists (Step 6).
+- `poc migrate-records` moved all 65 existing records to the new schema (stage validation, configuration
+  baseline, tokens, agent steps, CLI version from the OTel data). Originals are in
+  `runs/_backup_records_0.1/`. `image_digest` and `kit_version` are left empty for old runs, not guessed.
+  17 of the 65 are marked excluded; those already had an exclusion reason.
+- Still to set per run later: `ready`, `ready_reason`, `scorers` (Step 5/6), `files_read_before_first_edit`
+  and `kit_items_loaded` (transcript parser, Steps 3 and 6).
+
 ## 4. Decisions needed
 
 - Which model to pin, and its training cutoff.

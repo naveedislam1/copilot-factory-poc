@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
 
 class Arm(StrEnum):
@@ -10,8 +10,36 @@ class Arm(StrEnum):
     CLAUDE_CODE = "claude_code"
 
 
+class Configuration(StrEnum):
+    """What the agent runs inside. Baseline: issue text only. Factory: kit v0. Learning: kit grows."""
+
+    BASELINE = "baseline"
+    FACTORY = "factory"
+    LEARNING_FACTORY = "learning_factory"
+
+
+class Stage(StrEnum):
+    VALIDATION = "validation"
+    MAIN = "main"
+    ISOLATED = "isolated"
+    CONTROL = "control"
+    REMOVAL_CHECK = "removal_check"
+    LEARNING_DEV = "learning_dev"  # improver reruns while writing a lesson; never counted in a metric
+
+
+class Preflight(StrEnum):
+    OK = "ok"
+    FLAKY = "flaky"
+    EXCLUDED = "excluded"
+
+
 class Task(BaseModel):
-    """Agent-visible fields only. Nothing from the answer key ever goes in here."""
+    """Agent-visible fields only. Nothing from the answer key ever goes in here.
+
+    Not included on purpose: test_cmds (they come from the answer key's side of the dataset).
+    cluster_id, order_in_cluster, preflight, underspecified and image_digest are filled in at read time
+    from clusters.yaml, preflight.json, images.json and the human review; the task files stay unchanged.
+    """
 
     instance_id: str
     repo: str
@@ -19,6 +47,53 @@ class Task(BaseModel):
     base_commit: str
     problem_statement: str
     docker_image: str
+    image_digest: str | None = None
+    cluster_id: str | None = None
+    order_in_cluster: int | None = None
+    preflight: Preflight | None = None
+    underspecified: bool = False
+
+
+class Cluster(BaseModel):
+    cluster_id: str
+    name: str
+    description: str
+    order: int = Field(ge=1)
+    task_ids: list[str]
+
+
+class LessonKind(StrEnum):
+    COMPANION = "companion"
+    KNOWLEDGE = "knowledge"
+    CHECK = "check"
+
+
+class LessonStatus(StrEnum):
+    PROPOSED = "proposed"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class Lesson(BaseModel):
+    """One proposed change to the kit. Only companion/, knowledge/ and checks/ may be touched."""
+
+    lesson_id: str
+    cluster_id: str
+    source_task_ids: list[str]
+    source_run_ids: list[str]
+    kind: LessonKind
+    files: list[str]
+    pr_url: str | None = None
+    status: LessonStatus = LessonStatus.PROPOSED
+    commit_sha: str | None = None
+    kit_version_after: str | None = None
+
+    @model_validator(mode="after")
+    def _only_lesson_folders(self) -> "Lesson":
+        for f in self.files:
+            if f.split("/", 1)[0] not in ("companion", "knowledge", "checks"):
+                raise ValueError(f"a lesson may only touch companion/, knowledge/ or checks/, not {f}")
+        return self
 
 
 class RunStatus(StrEnum):
@@ -30,9 +105,15 @@ class RunStatus(StrEnum):
 
 
 class RunRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     task_id: str
     arm: Arm = Arm.COPILOT
-    run_number: int = Field(default=1, ge=1)
+    configuration: Configuration = Configuration.BASELINE
+    stage: Stage = Stage.VALIDATION
+    repetition: int = Field(default=1, ge=1, validation_alias=AliasChoices("repetition", "run_number"))
+    kit_version: str | None = None
+    removed_lesson_id: str | None = None
 
 
 class Usage(BaseModel):
@@ -52,28 +133,57 @@ class Usage(BaseModel):
 
 
 class RunRecord(BaseModel):
+    """One run. Field names follow the design doc (Part 3.2); `arm` is which agent CLI was used."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
     run_id: str
     task_id: str
     arm: Arm
     model: str
-    run_number: int
+    stage: Stage = Stage.VALIDATION
+    configuration: Configuration = Configuration.BASELINE
+    repetition: int = Field(default=1, ge=1, validation_alias=AliasChoices("repetition", "run_number"))
+    kit_version: str | None = None  # commit sha of the kit mounted for this run; None for the baseline
+    removed_lesson_id: str | None = None
     protocol_version: str = "0.2"
+    cli_version: str | None = None
     status: RunStatus = RunStatus.QUEUED
     started_at: datetime | None = None
     ended_at: datetime | None = None
     minutes: float | None = None
+    tokens: int | None = None  # input_total + output, from usage
+    agent_steps: int | None = None  # tool calls, from usage
+    files_read_before_first_edit: int | None = None  # filled by the transcript parser (probe D)
+    kit_items_loaded: list[str] = Field(default_factory=list)
+    ready: bool | None = None  # the factory's verdict; the baseline has none
+    ready_reason: str | None = None
+    scorers: dict[str, bool | int | float | str | None] = Field(default_factory=dict)
     timed_out: bool = False
     patch_path: str | None = None
     transcript_path: str | None = None
     eval_log_path: str | None = None
     usage: Usage | None = None
     resolved: bool | None = None
+    excluded: bool = False
     exclusion_reason: str | None = None
     host_slept_seconds: float = 0.0  # wall-clock time lost to host sleep during the run
     network_audit: list[str] = Field(default_factory=list)  # repo URLs the agent touched
     image_digest: str | None = None
     failed_stage: str | None = None  # agent | usage | grading: where the failure happened
     error: str | None = None
+
+    def exclude(self, reason: str) -> None:
+        """Mark the run excluded from every metric (assignment is not validated, so set both fields)."""
+        self.exclusion_reason = reason
+        self.excluded = True
+
+    @model_validator(mode="after")
+    def _sync_excluded(self) -> "RunRecord":
+        # An exclusion reason always means excluded; metrics count only excluded == False.
+        if self.exclusion_reason:
+            self.excluded = True
+        return self
 
 
 class PreflightResult(BaseModel):
