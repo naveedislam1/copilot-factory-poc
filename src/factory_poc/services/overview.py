@@ -191,3 +191,95 @@ def system_info(settings: Settings) -> dict[str, Any]:
         "cli_version": settings.copilot_cli_version,
         "token_set": token_set(),
     }
+
+
+_CHECKS = (
+    ("gold", "Real fix applied", "should PASS"),
+    ("noop", "Empty patch applied", "should FAIL"),
+    ("gold_repeat", "Real fix applied again", "should match the first run"),
+)
+
+
+def _check_text(kind: str, resolved: bool | None, ok: bool) -> str:
+    if resolved is None:
+        return "No result: the grader did not run (infrastructure problem, re-run it)"
+    if kind == "noop":
+        return (
+            "Failed, as it should: no fix means no pass"
+            if ok
+            else "PASSED with no fix: the tests prove nothing"
+        )
+    if kind == "gold":
+        return (
+            "Passed, as it should: the real fix is graded as resolved"
+            if ok
+            else "FAILED: the real fix did not pass"
+        )
+    return "Same result as the first run" if ok else "Different from the first run: the tests are unstable"
+
+
+def _verdict_text(status: str, by_kind: dict[str, dict[str, Any]]) -> str:
+    if status == "ok":
+        return "Usable: the tests accept the real fix, reject an empty patch, and give the same answer twice."
+    if status == "flaky":
+        return "Usable but unstable: the same patch gave different answers across two runs."
+    if status == "excluded":
+        if any(r["resolved"] is None for r in by_kind.values()):
+            return "Dropped: the grader could not run (infrastructure problem, not the task). Re-run it."
+        if not by_kind.get("gold", {}).get("ok", True):
+            return "Dropped: the real fix does not pass its own tests, so the task cannot be graded fairly."
+        return "Dropped: the tests pass even with no fix, so they would credit an agent for doing nothing."
+    return "Not checked yet."
+
+
+def preflight_report(settings: Settings) -> dict[str, Any]:
+    """Preflight in plain words: outcomes only, never the grader logs (they hold hidden test names)."""
+    pre = preflight_records(settings)
+    rows = []
+    for t in tasks_overview(settings):
+        entry = pre.get(t["id"])
+        if not entry:
+            rows.append(
+                {
+                    "id": t["id"],
+                    "status": "none",
+                    "checks": [],
+                    "verdict": _verdict_text("none", {}),
+                    "checked_at": None,
+                    "running": t["preflight_running"],
+                    "image": t["image"],
+                }
+            )
+            continue
+        by_kind = {r["kind"]: r for r in entry.get("results", [])}
+        checks = []
+        for kind, label, expect in _CHECKS:
+            r = by_kind.get(kind)
+            checks.append(
+                {
+                    "label": label,
+                    "expect": expect,
+                    "state": "none" if r is None else ("ok" if r["ok"] else "bad"),
+                    "text": "Not run" if r is None else _check_text(kind, r["resolved"], r["ok"]),
+                }
+            )
+        rows.append(
+            {
+                "id": t["id"],
+                "status": entry.get("status", "none"),
+                "checks": checks,
+                "verdict": _verdict_text(entry.get("status", "none"), by_kind),
+                "checked_at": entry.get("checked_at"),
+                "running": t["preflight_running"],
+                "image": t["image"],
+            }
+        )
+    counts = Counter(r["status"] for r in rows)
+    return {
+        "total": len(rows),
+        "ok": counts.get("ok", 0),
+        "flaky": counts.get("flaky", 0),
+        "excluded": counts.get("excluded", 0),
+        "none": counts.get("none", 0),
+        "rows": rows,
+    }

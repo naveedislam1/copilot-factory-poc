@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block body %}
 <h1>Tasks</h1>
+<p class="muted">Preflight results in plain words: <a href="/preflight">Preflight page</a>.</p>
 <p class="muted">Steps run in this order: load tasks, build images, record images, preflight, then runs. Each button starts a background job (see Jobs) and never needs a terminal.</p>
 <div class="bar">
 {% for k in ['load-tasks','build-all','record-images','preflight-all'] %}<button title="{{ kinds[k] }}" onclick="job('{{ k }}')">{{ k.replace('-',' ').capitalize() }}</button>{% endfor %}

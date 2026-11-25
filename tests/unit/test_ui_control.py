@@ -118,3 +118,10 @@ def test_basic_auth_when_configured(monkeypatch):
     assert c.get("/", auth=("u", "wrong")).status_code == 401
     assert c.get("/", auth=("u", "p")).status_code == 200
     config.get_settings.cache_clear()
+
+
+def test_preflight_page_and_api_render(client):
+    r = client.get("/preflight")
+    assert r.status_code == 200
+    body = client.get("/api/preflight").json()
+    assert {"total", "ok", "flaky", "excluded", "none", "rows"} <= body.keys()

@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 
 import typer
 
@@ -176,7 +177,11 @@ def _preflight_one(task_id: str) -> tuple[str, list[PreflightResult]]:
     s = get_settings()
     results = [grader.preflight(s, task_id, k) for k in ("gold", "noop", "gold_repeat")]
     status = grader.classify_preflight(results)
-    entry = {"status": status, "results": [r.model_dump() for r in results]}
+    entry = {
+        "status": status,
+        "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "results": [r.model_dump() for r in results],
+    }
     jsonlock.update(s.root / "experiment" / "preflight.json", lambda d: d.__setitem__(task_id, entry))
     return status, results
 

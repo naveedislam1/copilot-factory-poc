@@ -82,6 +82,11 @@ def tasks(request: Request, settings: SettingsDep) -> HTMLResponse:
     )
 
 
+@router.get("/preflight", response_class=HTMLResponse)
+def preflight_page(request: Request, settings: SettingsDep) -> HTMLResponse:
+    return _page(request, "preflight.html", {"nav": "preflight", "rep": overview.preflight_report(settings)})
+
+
 @router.get("/runs", response_class=HTMLResponse)
 def runs_page(request: Request, settings: SettingsDep) -> HTMLResponse:
     return _page(request, "runs.html", {"nav": "runs", "runs": run_store.list_runs(settings)})

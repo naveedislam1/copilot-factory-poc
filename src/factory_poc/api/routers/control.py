@@ -1,6 +1,7 @@
 """Everything the UI does besides reading: start and stop runs, exclude runs, start setup jobs."""
 
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -147,3 +148,8 @@ def kit_file(path: str, settings: SettingsDep) -> dict[str, str]:
         return {"path": path, "text": overview.kit_file(settings, path)}
     except KeyError:
         raise HTTPException(404, "no such kit file") from None
+
+
+@router.get("/preflight")
+def preflight_report(settings: SettingsDep) -> dict[str, Any]:
+    return overview.preflight_report(settings)
