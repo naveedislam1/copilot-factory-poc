@@ -100,3 +100,21 @@ def test_truncated_image_records_mean_no_verified_images(settings: Settings) -> 
 
     (settings.root / "experiment" / "images.json").write_text("")  # what a full disk leaves behind
     assert images.load_records(settings) == {}
+
+
+def test_basic_auth_when_configured(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from factory_poc import config
+
+    monkeypatch.setenv("POC_UI_USER", "u")
+    monkeypatch.setenv("POC_UI_PASSWORD", "p")
+    config.get_settings.cache_clear()
+    from factory_poc.main import create_app
+
+    c = TestClient(create_app())
+    assert c.get("/").status_code == 401
+    assert c.get("/api/health").status_code == 200
+    assert c.get("/", auth=("u", "wrong")).status_code == 401
+    assert c.get("/", auth=("u", "p")).status_code == 200
+    config.get_settings.cache_clear()

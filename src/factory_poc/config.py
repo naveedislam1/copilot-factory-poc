@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     docker_platform: str = "linux/amd64"
     # Parallel runs, and the per-run container limits from the protocol (4 CPUs, 16 GB). Empty = no limit.
     workers: int = 1
+    # Web UI login (HTTP basic). Both must be set to turn it on; empty = open (local use only).
+    ui_user: str = ""
+    ui_password: str = ""
     run_cpus: str = ""
     run_memory: str = ""
     prompt_wrapper: str = (
