@@ -90,7 +90,9 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
     script = (
         f"cd /testbed && timeout {secs} {_agent_command(settings, record.arm)} "
         "> /out/transcript.txt 2>&1; echo $? > /out/agent_exit_code; "
-        f"git add -A && git diff --cached {task.base_commit} --text > /out/patch_raw.diff"
+        f"git add -A && git diff --cached {task.base_commit} --text > /out/patch_raw.diff; "
+        # The container runs as root; on Linux hosts its files would be unreadable (and undeletable) for us.
+        "chmod -R a+rwX /out"
     )
     name = f"poc-{record.run_id}".replace("_", "-")
     cmd = [
