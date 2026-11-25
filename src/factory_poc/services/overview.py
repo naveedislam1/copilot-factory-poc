@@ -14,7 +14,7 @@ from dotenv import dotenv_values
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import RunStatus
-from factory_poc.services import control, dataset, images, probes, run_store, validation
+from factory_poc.services import control, dataset, images, jobs, probes, run_store, validation
 
 
 def _json(path: Path) -> Any:
@@ -36,6 +36,8 @@ def tasks_overview(settings: Settings) -> list[dict[str, Any]]:
     recs = images.load_records(settings)
     pre = preflight_records(settings)
     runs = run_store.list_runs(settings)
+    busy = {(j.kind, j.arg) for j in jobs.list_jobs(settings) if j.status == "running"}
+    any_all = any(k == "preflight-all" for k, _ in busy)
     rows = []
     for tid in dataset.list_task_ids(settings):
         task = dataset.get_task(settings, tid)
@@ -53,6 +55,7 @@ def tasks_overview(settings: Settings) -> list[dict[str, Any]]:
                 "created_at": task.created_at,
                 "image": "ok" if recs.get(tid, {}).get("ok") else ("bad" if tid in recs else "none"),
                 "preflight": pre.get(tid, {}).get("status", "none"),
+                "preflight_running": any_all or ("preflight", tid) in busy,
                 "runs": len(counted),
                 "resolved": sum(1 for r in counted if r.resolved),
                 "active": active[0].run_id if active else None,

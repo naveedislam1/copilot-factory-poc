@@ -15,12 +15,18 @@
 <td><input type="checkbox" class="c" value="{{ r.id }}" onchange="upd()" {{ 'disabled' if r.image != 'ok' }}></td>
 <td>{{ r.id }}</td><td class="muted">{{ r.repo.split('/')[1] }}</td>
 <td class="{{ 'ok' if r.image=='ok' else ('bad' if r.image=='bad' else 'muted') }}">{{ r.image }}</td>
-<td class="{{ 'ok' if r.preflight=='ok' else ('warn' if r.preflight=='flaky' else ('bad' if r.preflight=='excluded' else 'muted')) }}">{{ r.preflight }}</td>
+<td class="{{ 'ok' if r.preflight=='ok' else ('warn' if r.preflight=='flaky' else ('bad' if r.preflight=='excluded' else 'muted')) }}">{{ r.preflight }}{% if r.preflight_running %} <span class="muted">(running again&hellip;)</span>{% endif %}</td>
 <td>{{ r.runs }}</td><td>{{ r.resolved }}</td>
 <td>{% if r.active %}<a href="/runs/{{ r.active }}" class="warn">running</a>{% elif r.last %}<a href="/runs/{{ r.last }}">open</a>{% else %}-{% endif %}</td>
 <td><button onclick="job('build-image','{{ r.id }}')">Build</button> <button onclick="job('preflight','{{ r.id }}')" {{ 'disabled' if r.image != 'ok' }}>Preflight</button></td></tr>{% endfor %}
 </table></div>
 <script>
+// Refresh the table by itself while any background job is running, so new statuses show up without a manual reload.
+(async function watch(){let busy=false;try{busy=(await api('GET','/api/jobs')).some(j=>j.status==='running')}catch(e){}
+ const was=sessionStorage.getItem('jobsBusy')==='1';
+ if(busy){sessionStorage.setItem('jobsBusy','1');setTimeout(()=>{if(!document.querySelector('.c:checked'))location.reload();else watch()},8000)}
+ else if(was){sessionStorage.removeItem('jobsBusy');location.reload()}
+ else setTimeout(watch,15000)})();
 function upd(){const n=[...document.querySelectorAll('.c:checked')].length;document.getElementById('sel').textContent=n+' selected';document.getElementById('go').disabled=!n}
 function job(kind,arg){act(null,'POST','/api/jobs',{kind,arg:arg||null},d=>'Started '+d.job_id,d=>location.href='/jobs/'+d.job_id)}
 function runSel(){const ids=[...document.querySelectorAll('.c:checked')].map(c=>c.value),reps=+document.getElementById('reps').value;
