@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import typer
 
 from factory_poc.config import get_settings
-from factory_poc.schemas.models import Arm, PreflightResult, Stage
+from factory_poc.schemas.models import Arm, Configuration, PreflightResult, Stage
 from factory_poc.services import dataset, grader, images
 
 app = typer.Typer(no_args_is_help=True, help="Copilot Factory POC runner")
@@ -217,13 +217,22 @@ def preflight_all(repo: str = "patroni/patroni", parallel: int = 2) -> None:
 
 
 @app.command("run")
-def run(task_id: str, arm: Arm = Arm.COPILOT, run_number: int = 1, stage: Stage = Stage.VALIDATION) -> None:
+def run(
+    task_id: str,
+    arm: Arm = Arm.COPILOT,
+    run_number: int = 1,
+    stage: Stage = Stage.VALIDATION,
+    configuration: Configuration = Configuration.BASELINE,
+) -> None:
     """Run synchronously: agent, then grade. Prints the run record."""
     from factory_poc.schemas.models import RunRequest
     from factory_poc.services import pipeline, run_store
 
     s = get_settings()
-    record = pipeline.create_run(s, RunRequest(task_id=task_id, arm=arm, repetition=run_number, stage=stage))
+    record = pipeline.create_run(
+        s,
+        RunRequest(task_id=task_id, arm=arm, repetition=run_number, stage=stage, configuration=configuration),
+    )
     pipeline._executor.shutdown(wait=True)  # noqa: SLF001 - CLI waits for the queued job
     final = run_store.load(s, record.run_id)
     typer.echo(final.model_dump_json(indent=2))
