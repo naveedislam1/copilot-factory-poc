@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     max_ai_credits_per_run: int = 400  # soft cap (CLI minimum is 30); about $4 at ~$0.01 per credit
     # Inferred from plan prices ($19 / 1,900 credits); GitHub does not state a per-credit rate. Confirm it.
     usd_per_credit: float = 0.01
+    # Total spending cap for the whole experiment (AI credits, all stages). 0 = no cap. About $15 at the
+    # inferred rate. A queued or running run without usage yet is reserved at the estimate below.
+    budget_credits_total: int = 1500
+    budget_estimate_per_run: int = 30
     docker_platform: str = "linux/amd64"
     # Parallel runs, and the per-run container limits from the protocol (4 CPUs, 16 GB). Empty = no limit.
     workers: int = 1

@@ -9,7 +9,7 @@ from fastapi.templating import Jinja2Templates
 
 from factory_poc.api.deps import SettingsDep
 from factory_poc.schemas.models import RunRecord, RunStatus
-from factory_poc.services import control, factory_run, jobs, overview, report, run_store
+from factory_poc.services import budget, control, factory_run, jobs, overview, report, run_store
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2] / "web" / "templates"))
@@ -60,6 +60,7 @@ def dashboard(request: Request, settings: SettingsDep) -> HTMLResponse:
         {
             "nav": "dashboard",
             "ready": overview.readiness(settings),
+            "budget": budget.snapshot(settings),
             "exp": overview.experiment(settings),
             "summary": _compare(runs),
             "active": active,
@@ -137,6 +138,7 @@ def experiment(request: Request, settings: SettingsDep) -> HTMLResponse:
         "experiment.html",
         {
             "nav": "experiment",
+            "budget": budget.snapshot(settings),
             "exp": overview.experiment(settings),
             "excluded": overview.excluded_runs(settings),
             "protocol": overview.protocol_text(settings),

@@ -2,6 +2,11 @@
 <h1>Experiment</h1>
 <div class="bar"><button onclick="act(this,'POST','/api/jobs',{kind:'validation-status'},d=>'Started '+d.job_id,d=>location.href='/jobs/'+d.job_id)">Recompute status and probes</button>
 <button class="primary" onclick="if(confirm('Queue the {{ exp.missing_total }} missing baseline runs with {{ exp.model }}?'))act(this,'POST','/api/runs/missing',undefined,d=>d.length+' runs queued',()=>location.href='/runs')">Run missing baseline ({{ exp.missing_total }})</button></div>
+<h2>Budget</h2><div class="card" style="margin-bottom:8px"><b>Spending cap</b>
+{% if budget.enabled %}<p><b>{{ budget.spent }}</b> of <b>{{ "%.0f"|format(budget.total) }}</b> credits spent (about ${{ "%.2f"|format(budget.usd_spent) }} of ${{ "%.0f"|format(budget.usd_total) }}){% if budget.reserved %}, plus {{ budget.reserved }} held for {{ budget.waiting }} queued or running run(s){% endif %}.</p>
+<div class="meter"><i style="width:{{ budget.pct }}%;background:{{ 'var(--bad)' if budget.pct >= 90 else ('var(--warn)' if budget.pct >= 70 else 'var(--ok)') }}"></i></div>
+<p class="muted">{{ budget.remaining }} credits left. New runs are refused when the cap would be passed, and queued runs stop before they start. Change it with POC_BUDGET_CREDITS_TOTAL in .env on the host.</p>
+{% else %}<p class="warn">No spending cap is set (POC_BUDGET_CREDITS_TOTAL=0).</p>{% endif %}</div>
 <h2>Validation decision</h2>
 <div class="stats"><div class="stat">Model <b>{{ exp.model }}</b></div>
 <div class="stat">Baseline <b>{{ exp.rate.resolved }} of {{ exp.rate.runs }}</b>{% if exp.rate.runs %} ({{ "%.0f"|format(100*exp.rate.rate) }}%){% endif %}</div>

@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from factory_poc.api.deps import SettingsDep
 from factory_poc.schemas.models import Configuration, RunRecord, RunRequest, RunStatus, Stage
-from factory_poc.services import control, jobs, overview, pipeline, run_store, validation
+from factory_poc.services import budget, control, jobs, overview, pipeline, run_store, validation
 
 router = APIRouter(tags=["control"])
 
@@ -33,12 +33,18 @@ def _measured(settings: SettingsDep):  # noqa: ANN202 - settings pinned to the p
     return settings.model_copy(update={"copilot_model": settings.pinned_model})
 
 
+@router.get("/budget")
+def get_budget(settings: SettingsDep) -> dict[str, Any]:
+    return budget.snapshot(settings)
+
+
 @router.post("/runs/batch", response_model=list[RunRecord], status_code=202)
 def start_batch(req: BatchRequest, settings: SettingsDep) -> list[RunRecord]:
     """Queue runs with the model pinned in protocol.yaml. `workers` of them run at once; the rest wait."""
     s = _measured(settings)
     out = []
     try:
+        budget.check_can_queue(s, len(req.task_ids) * req.repetitions)  # the whole batch, before queueing any
         for tid in req.task_ids:
             for _ in range(req.repetitions):
                 rep = pipeline.next_repetition(s, tid)
@@ -62,7 +68,12 @@ def start_missing(settings: SettingsDep) -> list[RunRecord]:
     """Queue exactly the baseline runs still missing for two counted repetitions per task."""
     s = _measured(settings)
     out = []
-    for tid, n in validation.missing_runs(s, s.pinned_model).items():
+    missing = validation.missing_runs(s, s.pinned_model)
+    try:
+        budget.check_can_queue(s, sum(missing.values()))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    for tid, n in missing.items():
         for _ in range(n):
             rep = pipeline.next_repetition(s, tid)
             out.append(pipeline.create_run(s, RunRequest(task_id=tid, repetition=rep)))

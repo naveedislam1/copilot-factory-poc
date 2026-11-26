@@ -5,6 +5,11 @@
   <a class="btn" href="/tasks">Pick tasks to run</a><a class="btn" href="/experiment">Decision and probes</a>
 </div>
 <div class="cols">
+<div class="card"><b>Spending cap</b>
+{% if budget.enabled %}<p><b>{{ budget.spent }}</b> of <b>{{ "%.0f"|format(budget.total) }}</b> credits spent (about ${{ "%.2f"|format(budget.usd_spent) }} of ${{ "%.0f"|format(budget.usd_total) }}){% if budget.reserved %}, plus {{ budget.reserved }} held for {{ budget.waiting }} queued or running run(s){% endif %}.</p>
+<div class="meter"><i style="width:{{ budget.pct }}%;background:{{ 'var(--bad)' if budget.pct >= 90 else ('var(--warn)' if budget.pct >= 70 else 'var(--ok)') }}"></i></div>
+<p class="muted">{{ budget.remaining }} credits left. New runs are refused when the cap would be passed, and queued runs stop before they start. Change it with POC_BUDGET_CREDITS_TOTAL in .env on the host.</p>
+{% else %}<p class="warn">No spending cap is set (POC_BUDGET_CREDITS_TOTAL=0).</p>{% endif %}</div>
 <div class="card"><b>Readiness</b>
 <table>{% for r in ready %}<tr><td>{{ r.name }}</td><td style="width:110px"><div class="meter"><i style="width:{{ (100*r.done/r.of) if r.of else 0 }}%"></i></div></td><td class="{{ 'ok' if r.ok else 'warn' }}">{{ r.done }}/{{ r.of }}</td></tr>{% endfor %}</table></div>
 <div class="card"><b>Where the experiment stands</b>

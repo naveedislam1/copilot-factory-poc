@@ -5,7 +5,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 from factory_poc.config import Settings, get_settings
 from factory_poc.schemas.models import Arm, Configuration, RunRecord, RunRequest, RunStatus
-from factory_poc.services import agent_runner, audit, dataset, factory_run, grader, run_store, usage
+from factory_poc.services import agent_runner, audit, budget, dataset, factory_run, grader, run_store, usage
 
 _executor = ThreadPoolExecutor(max_workers=get_settings().workers, thread_name_prefix="poc-run")
 futures: dict[str, Future[None]] = {}  # run_id -> future, so a queued run can be cancelled
@@ -19,6 +19,7 @@ def create_run(settings: Settings, req: RunRequest) -> RunRecord:
         raise ValueError("configuration learning_factory is not runnable yet")
     if req.arm is not Arm.COPILOT and req.configuration is Configuration.FACTORY:
         raise ValueError("the factory driver only supports the copilot arm")
+    budget.check_can_queue(settings)
     model = settings.copilot_model if req.arm is Arm.COPILOT else settings.claude_model
     record = RunRecord(
         run_id=run_store.new_run_id(req.task_id, req.arm.value, req.repetition),
@@ -47,6 +48,9 @@ def _execute(settings: Settings, run_id: str) -> None:
     d = run_store.run_dir(settings, run_id)
     stage = "agent"
     try:
+        stage = "budget"
+        budget.check_can_start(settings)
+        stage = "agent"
         if (d / "stop.requested").exists():  # stopped in the instant between queue and start
             raise RuntimeError("stopped by user before it started")
         task = dataset.get_task(settings, record.task_id)
