@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Copilot Software Factory on Patroni</title>
+<style>
+@page{size:A4;margin:16mm 15mm}
+*{box-sizing:border-box}
+body{font:10.6pt/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#1f2937;margin:0}
+h1{font-size:23pt;margin:0 0 2pt;color:#0f4c5c}
+.sub{font-size:12pt;color:#4b5563;margin:0 0 6pt}
+.meta{font-size:9pt;color:#6b7280;margin-bottom:10pt}
+h2{font-size:14pt;color:#0f4c5c;border-bottom:2px solid #0f4c5c;padding-bottom:2pt;margin:16pt 0 6pt;break-after:avoid}
+h3{font-size:11pt;margin:10pt 0 3pt;color:#0f4c5c;break-after:avoid}
+p{margin:4pt 0}
+ul{margin:3pt 0 3pt 16pt;padding:0}
+li{margin:2pt 0}
+table{border-collapse:collapse;width:100%;margin:6pt 0;font-size:9.6pt;break-inside:avoid}
+th,td{border:1px solid #cbd5e1;padding:4pt 6pt;text-align:left;vertical-align:top}
+th{background:#e6f0f3;color:#0f4c5c}
+.fig{margin:8pt 0;break-inside:avoid}
+.fig svg{width:100%;height:auto;border:1px solid #e2e8f0;border-radius:4px}
+.cap{font-size:8.8pt;color:#475569;margin-top:3pt}
+.note{background:#f1f5f9;border-left:4px solid #0f4c5c;padding:5pt 8pt;margin:6pt 0;font-size:9.8pt;break-inside:avoid}
+.warn{background:#fff7ed;border-left-color:#c9741a}
+.ex{break-inside:avoid;border:1px solid #cbd5e1;border-radius:6px;padding:6pt 10pt;margin:6pt 0 10pt;font-size:9.6pt;background:#fbfdfe}
+.ex h4{margin:0 0 3pt;font-size:10pt;color:#0f4c5c}
+.ex ul{margin:2pt 0 2pt 14pt}
+.sw{display:inline-block;width:10pt;height:10pt;border:2px solid;vertical-align:-1pt;margin-right:3pt;border-radius:2pt}
+.b{color:#1d7a4f;font-weight:600}.d{color:#b45f0b;font-weight:600}
+svg text{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.pb{break-before:page}
+.code{font:8.6pt/1.4 Menlo,Consolas,monospace;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #64748b;border-radius:4px;padding:4pt 8pt;margin:4pt 0;white-space:pre;break-inside:avoid}.code.bad{border-left-color:#b91c1c;background:#fef2f2}.code.good{border-left-color:#1d7a4f;background:#f0fdf4}.cm{color:#64748b}
+.tight{font-size:9pt}.tight td,.tight th{padding:3pt 5pt;line-height:1.4}
+</style></head><body>
+
+<h1>Copilot Software Factory on Patroni</h1>
+<p class="sub">How it works, in plain words</p>
+<p class="meta">Emumba &middot; 25 November 2026</p>
+
+<h2>1. What we are testing</h2>
+<p>GitHub Copilot is an AI that writes code. We want to show that Copilot, when it works inside a structured setup we call the <b>factory</b>, fixes real bugs far more reliably than Copilot on its own, and that the factory <b>gets better over time</b> by learning from its own mistakes. The goal is fixes that a human reviewer would accept about 90% of the time.</p>
+<p>We test it on <b>21 real bug reports</b> from Patroni, a widely used open-source project. For each one, Copilot gets the bug report and the code as it was before the bug was fixed. Its fix is then checked by <b>secret tests</b> written by the people who fixed the bug for real. No person decides the score.</p>
+<div class="note"><b>A general design, tried on Patroni first.</b> The way the factory fixes one bug, and the way it learns across many bugs, works for any software project. Patroni is simply the first project we are trying it on. Only the factory's notes about Patroni are specific to Patroni.</div>
+<h3>Three setups are compared</h3>
+<table>
+<tr><th style="width:22%">Setup</th><th>What it is</th><th style="width:14%">Learns?</th></tr>
+<tr><td><b>Copilot alone</b> (baseline)</td><td>Copilot gets only the bug report.</td><td>No</td></tr>
+<tr><td><b>Factory</b></td><td>Copilot works inside the factory, with our handbook (the Kit) as it is at the start.</td><td>No</td></tr>
+<tr><td><b>Learning factory</b></td><td>The same, but the handbook improves as lessons are approved along the way.</td><td>Yes</td></tr>
+</table>
+<p>The first comparison shows what the factory's structure adds. The second shows what learning adds.</p>
+
+<h2>2. Words used in this document</h2>
+<table>
+<tr><th style="width:22%">Word</th><th>Meaning</th></tr>
+<tr><td>Issue</td><td>One real Patroni bug report.</td></tr>
+<tr><td>Agent</td><td>Copilot, working on its own with nobody at the keyboard.</td></tr>
+<tr><td>Workspace</td><td>A sealed, temporary computer environment. A new one is made for every attempt and deleted afterwards.</td></tr>
+<tr><td>Kit (handbook)</td><td>Our collection of notes and checklists that Copilot reads when they are relevant: how to approach a bug, notes about Patroni, and simple checks. It is the only thing the factory changes about itself.</td></tr>
+<tr><td>Grader</td><td>The independent judge. It runs the secret tests on Copilot's fix and says "fixed" or "not fixed".</td></tr>
+<tr><td>Verdict</td><td>The factory's own opinion of its fix: "ready" or "not ready", with a reason. It does not change the score.</td></tr>
+<tr><td>Inner loop</td><td>How the factory works on <b>one</b> issue.</td></tr>
+<tr><td>Outer loop</td><td>How the factory <b>learns</b> across many issues and improves the Kit.</td></tr>
+<tr><td>Orchestrator</td><td>The manager that runs the experiment: picks the next issue, starts the work, saves progress. It does not fix anything itself.</td></tr>
+</table>
+
+<h2 class="pb">3. The big picture</h2>
+<div class="fig"><svg viewBox="0 0 760 500" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<style>.bx{fill:#fff;stroke-width:2}.bt{stroke:#1d7a4f}.pl{stroke:#c9741a;stroke-dasharray:6 4}.t{font-size:12px;fill:#1f2937}.h{font-size:13px;font-weight:700;fill:#1f2937}.s{font-size:11px;fill:#475569}.ln{stroke:#475569;stroke-width:1.6;fill:none;marker-end:url(#a)}.rg{fill:#f8fafc;stroke-width:2}</style>
+<rect class="bx bt" x="20" y="18" width="170" height="60" rx="8"/><text class="h" x="105" y="42" text-anchor="middle">21 Patroni issues</text><text class="s" x="105" y="60" text-anchor="middle">real bug reports, oldest first</text>
+<rect class="bx bt" x="235" y="18" width="505" height="60" rx="8"/><text class="h" x="487" y="42" text-anchor="middle">Orchestrator (the manager)</text><text class="s" x="487" y="60" text-anchor="middle">takes the next issue &#183; starts the work &#183; saves progress</text>
+
+<path class="ln" d="M190,48 L233,48"/>
+<rect class="rg bt" x="20" y="108" width="720" height="152" rx="10" stroke-dasharray="0"/><text class="h" x="34" y="128" fill="#1d7a4f">INNER LOOP: one issue at a time</text>
+<rect class="bx bt" x="40" y="142" width="430" height="102" rx="8"/><text class="h" x="255" y="162" text-anchor="middle">Agent workspace (new for every run)</text>
+<text class="t" x="56" y="183">&#8226; A copy of Patroni's code from just before the fix</text>
+<text class="t" x="56" y="201">&#8226; Copilot, given its access key only for this run</text>
+<text class="t" x="56" y="219">&#8226; The Kit (our handbook), which it can read but not change</text>
+<text class="s" x="56" y="236">Handbook and fixing steps: designed, not yet built</text>
+<rect class="bx bt" x="520" y="142" width="200" height="102" rx="8"/><text class="h" x="620" y="162" text-anchor="middle">Grader</text>
+<text class="t" x="620" y="184" text-anchor="middle">secret tests decide:</text><text class="t" x="620" y="201" text-anchor="middle">fixed or not fixed</text>
+<text class="s" x="620" y="226" text-anchor="middle">only it sees the answer key</text>
+<path class="ln" d="M470,193 L518,193"/><text class="s" x="494" y="184" text-anchor="middle">change</text>
+<path class="ln" d="M380,78 L380,141"/><text class="s" x="388" y="99">start run</text>
+<rect class="rg pl" x="20" y="290" width="720" height="150" rx="10"/><text class="h" x="34" y="310" fill="#b45f0b">OUTER LOOP: learns from many issues (designed, not yet built)</text>
+<g>
+<rect class="bx pl" x="34" y="328" width="124" height="68" rx="8"/><text class="h" x="96" y="352" text-anchor="middle">Collect</text><text class="s" x="96" y="370" text-anchor="middle">what happened</text><text class="s" x="96" y="383" text-anchor="middle">on past issues</text>
+<rect class="bx pl" x="172" y="328" width="124" height="68" rx="8"/><text class="h" x="234" y="352" text-anchor="middle">Diagnose</text><text class="s" x="234" y="370" text-anchor="middle">common cause,</text><text class="s" x="234" y="383" text-anchor="middle">general lesson</text>
+<rect class="bx pl" x="310" y="328" width="124" height="68" rx="8"/><text class="h" x="372" y="352" text-anchor="middle">Improver</text><text class="s" x="372" y="370" text-anchor="middle">writes one small</text><text class="s" x="372" y="383" text-anchor="middle">Kit improvement</text>
+<rect class="bx pl" x="448" y="328" width="124" height="68" rx="8"/><text class="h" x="510" y="352" text-anchor="middle">Check + test</text><text class="s" x="510" y="370" text-anchor="middle">no answers leaked,</text><text class="s" x="510" y="383" text-anchor="middle">tried again</text>
+<rect class="bx pl" x="586" y="328" width="140" height="68" rx="8"/><text class="h" x="656" y="352" text-anchor="middle">Approval</text><text class="s" x="656" y="370" text-anchor="middle">human merges</text><text class="s" x="656" y="383" text-anchor="middle">or rejects</text>
+<path class="ln" d="M158,362 L170,362"/><path class="ln" d="M296,362 L308,362"/><path class="ln" d="M434,362 L446,362"/><path class="ln" d="M572,362 L584,362"/>
+</g>
+<path class="ln" d="M96,244 L96,326"/><text class="s" x="104" y="278">what happened</text>
+<path class="ln" d="M656,396 L656,424 L28,424 L28,193 L38,193"/><text class="s" x="330" y="436" text-anchor="middle">approved lesson = new Kit version, used for the next issue</text>
+<rect x="20" y="462" width="14" height="14" fill="#fff" stroke="#1d7a4f" stroke-width="2"/><text class="s" x="40" y="474">built and working today</text>
+<rect x="220" y="462" width="14" height="14" fill="#fff" stroke="#c9741a" stroke-width="2" stroke-dasharray="3 2"/><text class="s" x="240" y="474">designed, not yet built</text>
+</svg>
+<div class="cap"><b>Figure 1.</b> The whole system on one page.</div></div>
+<div class="ex"><h4>How to read Figure 1</h4>
+<ul>
+<li><b>Colours.</b> <span class="sw" style="border-color:#1d7a4f"></span>Solid green outline: built and working today. <span class="sw" style="border-color:#c9741a;border-style:dashed"></span>Dashed orange outline: designed, not built yet. Grey arrows show which way work moves.</li>
+<li><b>Top row.</b> Everything starts from the <b>21 Patroni issues</b> (left): real bug reports, taken oldest first. The arrow passes them to the <b>orchestrator</b>, the manager, which takes the next issue, starts the work and saves progress as it goes.</li>
+<li><b>"start run" arrow.</b> For each issue, the orchestrator starts a fresh agent workspace.</li>
+<li><b>Inner loop (green panel).</b> Inside the <b>agent workspace</b>, Copilot gets a copy of Patroni's code from just before the bug was fixed, its access key for this run only, and the Kit, which it can read but not change. The small grey note says the Kit and the fixing steps are designed but not built yet. Today Copilot works with only the bug report.</li>
+<li><b>"change" arrow and Grader.</b> When Copilot finishes, its change goes to the <b>grader</b>, which runs the secret tests and decides "fixed" or "not fixed". Only the grader ever sees the secret tests and the real fix.</li>
+<li><b>Outer loop (orange panel).</b> "What happened" flows down from each attempt. The five boxes, left to right: <b>Collect</b> what happened on past issues; <b>Diagnose</b> the common cause and turn it into a general lesson; the <b>Improver</b> writes one small improvement to the Kit; <b>Check + test</b> makes sure it gives away no answers and tries it again; <b>Approval</b> by a person.</li>
+<li><b>Long arrow back to the workspace.</b> An approved lesson becomes a new version of the Kit, which Copilot uses for the next issue. That closes the loop.</li>
+</ul></div>
+
+<h2 class="pb">4. Fixing one issue: the inner loop</h2>
+<p>The inner loop is how the factory works on a single issue. It has the same 30-minute time limit as Copilot alone. It always ends with two things: Copilot's <b>change</b> and the factory's <b>verdict</b>.</p>
+<div class="fig"><svg viewBox="0 0 760 310" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<style>.k{fill:#fff;stroke:#c9741a;stroke-width:2}.t2{font-size:12px;fill:#1f2937}.h2{font-size:13px;font-weight:700;fill:#1f2937}.n{fill:#c9741a}.nn{font-size:12px;font-weight:700;fill:#fff}.l2{stroke:#475569;stroke-width:1.6;fill:none;marker-end:url(#b)}</style>
+<rect class="k" x="20" y="24" width="215" height="80" rx="8"/><circle class="n" cx="38" cy="42" r="11"/><text class="nn" x="38" y="46.5" text-anchor="middle">1</text><text class="h2" x="58" y="47">Understand</text><text class="t2" x="32" y="68">Read the issue, the Patroni code</text><text class="t2" x="32" y="84">and the Kit's contents; read only</text><text class="t2" x="32" y="100">what is relevant.</text>
+<rect class="k" x="272" y="24" width="215" height="80" rx="8"/><circle class="n" cx="290" cy="42" r="11"/><text class="nn" x="290" y="46.5" text-anchor="middle">2</text><text class="h2" x="310" y="47">Reproduce</text><text class="t2" x="284" y="68">Write a small test that shows</text><text class="t2" x="284" y="84">the problem really happens.</text><text class="t2" x="284" y="100"></text>
+<rect class="k" x="525" y="24" width="215" height="80" rx="8"/><circle class="n" cx="543" cy="42" r="11"/><text class="nn" x="543" y="46.5" text-anchor="middle">3</text><text class="h2" x="563" y="47">Fix</text><text class="t2" x="537" y="68">Change Patroni's code</text><text class="t2" x="537" y="84">so the test now passes.</text>
+<rect class="k" x="525" y="170" width="215" height="80" rx="8"/><circle class="n" cx="543" cy="188" r="11"/><text class="nn" x="543" y="192.5" text-anchor="middle">4</text><text class="h2" x="563" y="193">Check</text><text class="t2" x="537" y="214">Run the new test, the related</text><text class="t2" x="537" y="230">existing tests and the Kit's</text><text class="t2" x="537" y="246">checks.</text>
+<rect class="k" x="272" y="170" width="215" height="80" rx="8"/><circle class="n" cx="290" cy="188" r="11"/><text class="nn" x="290" y="192.5" text-anchor="middle">5</text><text class="h2" x="310" y="193">Review</text><text class="t2" x="284" y="214">A second Copilot, starting fresh,</text><text class="t2" x="284" y="230">reviews the change against</text><text class="t2" x="284" y="246">the problem report.</text>
+<rect class="k" x="20" y="170" width="215" height="80" rx="8"/><circle class="n" cx="38" cy="188" r="11"/><text class="nn" x="38" y="192.5" text-anchor="middle">6</text><text class="h2" x="58" y="193">Verdict</text><text class="t2" x="32" y="214">Say ready or not ready, why,</text><text class="t2" x="32" y="230">and which check failed</text><text class="t2" x="32" y="246">first.</text>
+<path class="l2" d="M235,64 L270,64"/><path class="l2" d="M487,64 L523,64"/><path class="l2" d="M632,104 L632,168"/><path class="l2" d="M525,210 L489,210"/><path class="l2" d="M272,210 L237,210"/>
+<path class="l2" stroke-dasharray="5 4" d="M440,168 L560,106"/><text class="t2" x="462" y="132" text-anchor="end" style="fill:#b91c1c">repair: up to 2 more rounds</text>
+<text class="t2" x="20" y="286" style="font-weight:600">The change and the verdict are handed to the grader.</text>
+</svg>
+<div class="cap"><b>Figure 2.</b> How the factory works on one issue.</div></div>
+<div class="ex"><h4>How to read Figure 2</h4>
+<ul>
+<li><b>Order.</b> Read the top row left to right (1, 2, 3), go down to 4, then read the bottom row right to left (4, 5, 6). The boxes are orange because this part is designed, not built yet.</li>
+<li><b>1 Understand.</b> Copilot reads the bug report, Patroni's code and the Kit's contents page, then reads only the Kit notes that are relevant.</li>
+<li><b>2 Reproduce.</b> Before fixing anything, Copilot writes a small test that shows the bug really happens, the way a careful engineer would.</li>
+<li><b>3 Fix.</b> Copilot changes Patroni's code so that its test now passes.</li>
+<li><b>4 Check.</b> Copilot's new test, the related existing tests, and the Kit's simple checks are run.</li>
+<li><b>5 Review.</b> A second Copilot, starting fresh, looks only at the bug report and the change, and says whether it agrees.</li>
+<li><b>6 Verdict.</b> The factory says "ready" or "not ready", why, and which check failed first.</li>
+<li><b>Red dashed arrow "repair".</b> If a check fails or the reviewer disagrees, Copilot goes back to fixing, at most two more times.</li>
+<li><b>Bottom line.</b> The change goes to the grader. The verdict is only the factory's opinion; the grader decides the real score.</li>
+</ul></div>
+<div class="note warn"><b>Proposal.</b> This part is a proposal awaiting approval. The factory calls a fix "ready" only when the test shows the bug before the fix and not after it, the related tests pass, only the right kind of files changed, the reviewer agrees, and the cause can be stated in a sentence or two.</div>
+<p>Because the factory only puts forward the fixes it calls ready, we can measure it the way a reviewer would: of the fixes it calls ready, how many are really correct.</p>
+
+<h2 class="pb">5. Checking fixes fairly</h2>
+<p>The result only means something if Copilot can never see the answer. The picture shows how we make sure of that.</p>
+<div class="fig"><svg viewBox="0 0 760 340" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<style>.t5{font-size:11.5px;fill:#1f2937}.h5{font-size:13px;font-weight:700;fill:#1f2937}.l5{stroke:#475569;stroke-width:1.6;fill:none;marker-end:url(#e)}.s5{font-size:11px;fill:#475569}</style>
+<rect x="20" y="125" width="180" height="96" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/><text class="h5" x="110" y="150" text-anchor="middle">Original Patroni copy</text><text class="t5" x="110" y="170" text-anchor="middle">from the benchmark;</text><text class="t5" x="110" y="186" text-anchor="middle">its history still</text><text class="t5" x="110" y="202" text-anchor="middle">contains the real fix</text>
+<rect x="250" y="30" width="210" height="96" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/><text class="h5" x="355" y="55" text-anchor="middle">Agent copy (made once)</text><text class="t5" x="355" y="75" text-anchor="middle">history removed, so the</text><text class="t5" x="355" y="91" text-anchor="middle">real fix cannot be found;</text><text class="t5" x="355" y="107" text-anchor="middle">Copilot added</text>
+<rect x="520" y="30" width="220" height="96" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/><text class="h5" x="630" y="55" text-anchor="middle">Agent workspace</text><text class="t5" x="630" y="75" text-anchor="middle">new for every run;</text><text class="t5" x="630" y="91" text-anchor="middle">Copilot works on the issue;</text><text class="t5" x="630" y="107" text-anchor="middle">deleted when it finishes</text>
+<rect x="250" y="220" width="210" height="96" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/><text class="h5" x="355" y="245" text-anchor="middle">Original, untouched</text><text class="t5" x="355" y="265" text-anchor="middle">kept exactly as it was;</text><text class="t5" x="355" y="281" text-anchor="middle">used only for marking</text>
+<rect x="520" y="220" width="220" height="96" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/><text class="h5" x="630" y="245" text-anchor="middle">Marking workspace</text><text class="t5" x="630" y="265" text-anchor="middle">new for every run; Copilot's</text><text class="t5" x="630" y="281" text-anchor="middle">change + the secret tests;</text><text class="t5" x="630" y="297" text-anchor="middle">decides: fixed or not fixed</text>
+<path class="l5" d="M200,150 L248,90"/><path class="l5" d="M200,196 L248,262"/><path class="l5" d="M460,78 L518,78"/><path class="l5" d="M460,268 L518,268"/>
+<path class="l5" d="M630,126 L630,218"/><text class="s5" x="638" y="176">Copilot's change</text>
+<text class="s5" x="20" y="334">Every run's result is saved: fixed or not, cost and time. Workspaces are deleted; both copies are kept for the next run.</text>
+</svg>
+<div class="cap"><b>Figure 3.</b> Two copies of Patroni: one for Copilot to work in, one kept untouched for marking.</div></div>
+<div class="ex"><h4>How to read Figure 3</h4>
+<ul>
+<li><b>Colours.</b> Blue boxes are the original copy of Patroni. Yellow boxes are what Copilot uses. The pink box is where marking happens. Arrows show what is made from what.</li>
+<li><b>Original Patroni copy</b> (left). It comes from the benchmark. It contains the project's full history, and that history includes the real fix, so Copilot must never see this copy.</li>
+<li><b>Agent copy</b> (top centre). We make it once per issue: the history is removed, so the real fix cannot be found, and Copilot is added. We also check that the fix really cannot be found before the copy is allowed to be used.</li>
+<li><b>Agent workspace</b> (top right). For every attempt, a new sealed workspace is made from the agent copy. Copilot works on the issue there. The workspace is deleted when it finishes; only Copilot's change, the conversation log and the cost are kept.</li>
+<li><b>Original, untouched</b> (bottom centre). The original copy is kept exactly as it was and used only for marking, so the marking is honest.</li>
+<li><b>Marking workspace</b> (bottom right). Copilot's change and the secret tests are put into a fresh copy of the original, and the tests decide: fixed or not fixed. This is the only place the secret tests are ever used.</li>
+<li><b>"Copilot's change" arrow.</b> The only thing that travels from Copilot's workspace to the marking workspace is the change itself.</li>
+<li><b>Bottom line.</b> Every attempt's result is saved with its cost and time. Workspaces are deleted; both copies stay for the next attempt.</li>
+</ul></div>
+<h3>Testing the tests first</h3>
+<p>Before any AI is used, we check that each issue is a fair exam. The real fix must pass the secret tests, doing nothing must fail them, and the real fix must pass a second time too. An issue that fails this is dropped, so Copilot is never blamed for a broken exam. <b>All 21 Patroni issues passed.</b></p>
+
+<h2 class="pb">6. How the grader decides "fixed" or "not fixed"</h2>
+<p>Every Patroni issue in the benchmark comes with the tests that Patroni's own developers wrote when they fixed the bug for real. These are the <b>secret tests</b>. The grader uses them like an exam's marking scheme: it never reads Copilot's explanation or its opinion, only the test results.</p>
+<div class="fig">
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<style>.t6{font-size:11.5px;fill:#1f2937}.h6{font-size:13px;font-weight:700;fill:#1f2937}.l6{stroke:#475569;stroke-width:1.6;fill:none;marker-end:url(#g)}.s6{font-size:11px;fill:#475569}</style>
+<rect x="20" y="105" width="125" height="80" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/><text class="h6" x="82" y="132" text-anchor="middle">Copilot's change</text><text class="t6" x="82" y="152" text-anchor="middle">the code change</text><text class="t6" x="82" y="168" text-anchor="middle">only</text>
+<rect x="170" y="95" width="165" height="100" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/><text class="h6" x="252" y="120" text-anchor="middle">Marking workspace</text><text class="t6" x="252" y="140" text-anchor="middle">untouched Patroni copy</text><text class="t6" x="252" y="156" text-anchor="middle">+ Copilot's change</text><text class="t6" x="252" y="172" text-anchor="middle">+ the secret tests</text>
+<rect x="365" y="25" width="170" height="95" rx="8" fill="#fff" stroke="#475569" stroke-width="2"/><text class="h6" x="450" y="50" text-anchor="middle">Group A</text><text class="t6" x="450" y="70" text-anchor="middle">tests written for this bug;</text><text class="t6" x="450" y="86" text-anchor="middle">they failed on the old code</text><text class="t6" x="450" y="106" text-anchor="middle" style="font-weight:700">must now PASS</text>
+<rect x="365" y="170" width="170" height="95" rx="8" fill="#fff" stroke="#475569" stroke-width="2"/><text class="h6" x="450" y="195" text-anchor="middle">Group B</text><text class="t6" x="450" y="215" text-anchor="middle">tests that already worked</text><text class="t6" x="450" y="231" text-anchor="middle">before the change</text><text class="t6" x="450" y="251" text-anchor="middle" style="font-weight:700">must STILL pass</text>
+<polygon points="595,115 635,145 595,175 555,145" fill="#fef9c3" stroke="#a16207" stroke-width="2"/><text class="t6" x="595" y="142" text-anchor="middle" style="font-weight:700">all</text><text class="t6" x="595" y="156" text-anchor="middle" style="font-weight:700">pass?</text>
+<rect x="650" y="40" width="95" height="60" rx="8" fill="#dcfce7" stroke="#1d7a4f" stroke-width="2"/><text class="h6" x="697" y="66" text-anchor="middle">FIXED</text><text class="s6" x="697" y="84" text-anchor="middle">every test passed</text>
+<rect x="650" y="190" width="95" height="60" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/><text class="h6" x="697" y="216" text-anchor="middle">NOT FIXED</text><text class="s6" x="697" y="234" text-anchor="middle">any test failed</text>
+<path class="l6" d="M145,145 L168,145"/><path class="l6" d="M335,130 L363,85"/><path class="l6" d="M335,160 L363,205"/>
+<path class="l6" d="M535,72 L560,72 L582,124"/><path class="l6" d="M535,218 L560,218 L582,166"/>
+<path class="l6" d="M595,115 L595,70 L648,70"/><text class="s6" x="602" y="95">yes</text>
+<path class="l6" d="M595,175 L595,220 L648,220"/><text class="s6" x="602" y="200">no</text>
+<text class="s6" x="20" y="290">The secret tests come from the real fix. Copilot never sees them, and no person decides the result.</text>
+</svg>
+<div class="cap"><b>Figure 4.</b> How the grader marks one attempt.</div></div>
+<div class="ex"><h4>How to read Figure 4</h4>
+<ul>
+<li><b>Copilot's change</b> (yellow, left). Only the code change comes out of Copilot's workspace. If Copilot also edited test files that the secret tests use, those edits are set aside and kept for analysis, so Copilot can never rewrite its own exam.</li>
+<li><b>Marking workspace</b> (pink). A fresh, untouched copy of Patroni from just before the real fix. Copilot's change is put in, then the secret tests are added.</li>
+<li><b>Group A</b> (top). The tests the developers wrote to prove this particular bug. On the old code they fail, which is how they show the bug exists. A correct fix must make every one of them pass.</li>
+<li><b>Group B</b> (bottom). Tests from the rest of the project that already passed before. They must all still pass. This catches a "fix" that solves the bug but breaks something else.</li>
+<li><b>"all pass?" diamond.</b> Both groups are combined. There is no partial credit.</li>
+<li><b>FIXED</b> (green): every test in both groups passed. <b>NOT FIXED</b> (red): even one test failed, or Copilot made no change at all.</li>
+<li><b>Bottom line.</b> The secret tests come from the real fix. Copilot never sees them, and no person decides the result.</li>
+</ul></div>
+<p>The same marking is used in "testing the tests first": with the real fix it must say FIXED, and with no change it must say NOT FIXED. Only issues that pass that check are used.</p>
+<h2 class="pb">7. Learning from mistakes: the outer loop</h2>
+<p>The outer loop is how the factory improves itself. It looks at issues that have already been checked, works out what general lesson would have prevented a type of mistake, and proposes <b>one small improvement to the Kit</b>. A person approves every change.</p>
+<div class="fig"><svg viewBox="0 0 760 360" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker></defs>
+<style>.o{fill:#fff;stroke:#c9741a;stroke-width:2;stroke-dasharray:6 4}.t4{font-size:11.5px;fill:#1f2937}.h4{font-size:13px;font-weight:700;fill:#1f2937}.n4{fill:#c9741a}.nn4{font-size:12px;font-weight:700;fill:#fff}.l4{stroke:#475569;stroke-width:1.6;fill:none;marker-end:url(#d)}.rr{stroke:#b91c1c;stroke-width:1.6;fill:none;stroke-dasharray:5 4;marker-end:url(#r)}.rt{font-size:11px;fill:#b91c1c;font-weight:600}</style>
+<rect class="o" x="20" y="20" width="160" height="92" rx="8"/><circle class="n4" cx="38" cy="38" r="11"/><text class="nn4" x="38" y="42.5" text-anchor="middle">1</text><text class="h4" x="56" y="43">Collect</text><text class="t4" x="30" y="64">What happened on the</text><text class="t4" x="30" y="80">Patroni issues already</text><text class="t4" x="30" y="96">checked in this group</text>
+<rect class="o" x="210" y="20" width="160" height="92" rx="8"/><circle class="n4" cx="228" cy="38" r="11"/><text class="nn4" x="228" y="42.5" text-anchor="middle">2</text><text class="h4" x="246" y="43">Diagnose</text><text class="t4" x="220" y="64">Why did they fail? Group</text><text class="t4" x="220" y="80">the ones with one cause</text>
+<rect class="o" x="400" y="20" width="160" height="92" rx="8"/><circle class="n4" cx="418" cy="38" r="11"/><text class="nn4" x="418" y="42.5" text-anchor="middle">3</text><text class="h4" x="436" y="43">Generalize</text><text class="t4" x="410" y="64">Turn the cause into a</text><text class="t4" x="410" y="80">principle (here about</text><text class="t4" x="410" y="96">Patroni), not one answer</text>
+<rect class="o" x="590" y="20" width="150" height="92" rx="8"/><circle class="n4" cx="608" cy="38" r="11"/><text class="nn4" x="608" y="42.5" text-anchor="middle">4</text><text class="h4" x="626" y="43">Propose</text><text class="t4" x="600" y="64">Improver writes one small</text><text class="t4" x="600" y="80">change to the Kit</text>
+<rect class="o" x="590" y="170" width="150" height="92" rx="8"/><circle class="n4" cx="608" cy="188" r="11"/><text class="nn4" x="608" y="192.5" text-anchor="middle">5</text><text class="h4" x="626" y="193">Guard</text><text class="t4" x="600" y="214">Blocks anything that</text><text class="t4" x="600" y="230">could give away the</text><text class="t4" x="600" y="246">answer to an issue</text>
+<rect class="o" x="400" y="170" width="160" height="92" rx="8"/><circle class="n4" cx="418" cy="188" r="11"/><text class="nn4" x="418" y="192.5" text-anchor="middle">6</text><text class="h4" x="436" y="193">Prove</text><text class="t4" x="410" y="214">Try past issues again</text><text class="t4" x="410" y="230">with the new Kit; these</text><text class="t4" x="410" y="246">tries are not counted</text>
+<rect class="o" x="210" y="170" width="160" height="92" rx="8"/><circle class="n4" cx="228" cy="188" r="11"/><text class="nn4" x="228" y="192.5" text-anchor="middle">7</text><text class="h4" x="246" y="193">Human review</text><text class="t4" x="220" y="214">A person sees the before</text><text class="t4" x="220" y="230">and after results and</text><text class="t4" x="220" y="246">approves or rejects</text>
+<rect x="20" y="170" width="138" height="92" rx="8" fill="#dcfce7" stroke="#1d7a4f" stroke-width="2"/><text class="h4" x="89" y="200" text-anchor="middle">New Kit version</text><text class="t4" x="89" y="222" text-anchor="middle">used for the next</text><text class="t4" x="89" y="238" text-anchor="middle">Patroni issue</text>
+<path class="l4" d="M180,66 L208,66"/><path class="l4" d="M370,66 L398,66"/><path class="l4" d="M560,66 L588,66"/><path class="l4" d="M665,112 L665,168"/><path class="l4" d="M590,216 L562,216"/><path class="l4" d="M400,216 L372,216"/><path class="l4" d="M210,216 L160,216"/><text class="t4" x="163" y="208" style="font-size:10.5px">merged</text>
+<path class="rr" d="M740,232 L752,232 L752,90 L742,90"/><text class="rt" x="672" y="282" text-anchor="middle">blocked: write again</text><path d="M752,232 L752,280" stroke="none"/>
+<path class="rr" d="M470,170 L470,141 L300,141 L300,114"/><text class="rt" x="385" y="134" text-anchor="middle">not better: back to Diagnose</text>
+<path class="rr" d="M290,262 L290,262"/><path class="rr" d="M290,262 L290,292"/><text class="rt" x="290" y="308" text-anchor="middle">rejected: noted, Kit unchanged</text>
+<path class="l4" d="M100,262 L100,330 L28,330 L28,40 L18,40" style="display:none"/>
+<text class="t4" x="20" y="346" style="font-style:italic">The AI may suggest a lesson, but it enters the Kit only with measured results and a person's approval.</text>
+</svg>
+<div class="cap"><b>Figure 5.</b> How a lesson is found, checked and approved.</div></div>
+<div class="ex"><h4>How to read Figure 5</h4>
+<ul>
+<li><b>Order and colours.</b> Read the top row left to right (1 to 4), go down to 5, then the bottom row right to left (5, 6, 7). Orange dashed boxes are designed, not built yet. The green box is the result. Grey arrows are the normal path; red dashed arrows show what happens when a lesson is not good enough.</li>
+<li><b>1 Collect.</b> What happened on the Patroni issues already checked in the current group: the verdicts, which check failed, the reviewer's comments, cost and time, and whether each was fixed. The secret tests are never included.</li>
+<li><b>2 Diagnose.</b> Work out why they failed, and group the ones with the same cause.</li>
+<li><b>3 Generalize.</b> Turn the cause into a principle a new engineer would be taught, never the answer to one particular issue.</li>
+<li><b>4 Propose.</b> The improver, another Copilot, writes one small change to the Kit.</li>
+<li><b>5 Guard.</b> An automatic check blocks anything that could give away an answer. Red arrow "blocked: write again" sends it back to step 4.</li>
+<li><b>6 Prove.</b> Past issues are tried again with the new Kit to see whether it helps and breaks nothing. These tries are never counted in the results. Red arrow "not better" sends it back to step 2.</li>
+<li><b>7 Human review.</b> A person sees the before and after results and approves or rejects. Red arrow "rejected": it is noted and the Kit stays as it was.</li>
+<li><b>"merged" arrow and green box.</b> An approved lesson creates a new version of the Kit, used for the next Patroni issue.</li>
+<li><b>Bottom line.</b> The AI may suggest lessons, but nothing enters the Kit without measured results and a person's approval.</li>
+</ul></div>
+
+<h3>A simple example: the seven steps, side by side</h3>
+<table>
+<tr><th style="width:17%">Step</th><th style="width:42%">Software Factory example</th><th style="width:41%">Teacher example</th></tr>
+<tr><td><b>1. Collect</b></td><td>The Factory checks three issues. Two were not fixed. It collects notes about what went wrong.</td><td>The teacher checks three students' test papers. Two students made mistakes in the same type of question.</td></tr>
+<tr><td><b>2. Find the reason</b><br><span style="color:#6b7280">(Diagnose)</span></td><td>The Factory finds that the agent changed the code without understanding how it works.</td><td>The teacher discovers that both students misunderstood the same basic concept.</td></tr>
+<tr><td><b>3. Learn a lesson</b><br><span style="color:#6b7280">(Generalize)</span></td><td>The Factory creates a general lesson: <i>understand how something works before changing it.</i></td><td>The teacher creates a simple rule: <i>understand the basic concept before solving the question.</i></td></tr>
+<tr><td><b>4. Add the lesson</b><br><span style="color:#6b7280">(Propose)</span></td><td>The Improver adds the lesson to the Factory's knowledge guide (the Kit).</td><td>The teacher adds the explanation to the students' study notes.</td></tr>
+<tr><td><b>5. Check the lesson</b><br><span style="color:#6b7280">(Guard)</span></td><td>An automatic check makes sure the lesson does not contain private issue details or specific answers.</td><td>The teacher checks that the notes explain the concept, not just the answers to those two questions.</td></tr>
+<tr><td><b>6. Test the lesson</b><br><span style="color:#6b7280">(Prove)</span></td><td>The Factory tries the two failed issues again using the new lesson. Both are now fixed, and an already fixed issue still works.</td><td>The teacher gives the students similar questions. Both solve them correctly.</td></tr>
+<tr><td><b>7. Get approval</b><br><span style="color:#6b7280">(Human review)</span></td><td>An engineer reviews and approves the lesson. The Kit is updated and used for future issues.</td><td>The teacher approves the notes and uses the new explanation when teaching the next class.</td></tr>
+</table>
+
+<h3>A software example: login issues</h3>
+<table class="tight">
+<tr><th style="width:17%">Step</th><th>Software Factory example</th></tr>
+<tr><td><b>1. Collect</b></td><td>The Factory checks three login issues. Two failed. It collects the error messages and the notes explaining what went wrong.</td></tr>
+<tr><td><b>2. Find the reason</b><br><span style="color:#6b7280">(Diagnose)</span></td><td>Both failures happened for the same reason: the agent changed the login code without first understanding how password checking works.</td></tr>
+<tr><td><b>3. Learn a lesson</b><br><span style="color:#6b7280">(Generalize)</span></td><td>It writes a general rule: <i>always understand the existing login and password-checking flow before changing it.</i> It does not write the fix for either issue.</td></tr>
+<tr><td><b>4. Add the lesson</b><br><span style="color:#6b7280">(Propose)</span></td><td>The Improver adds this rule to the Factory's knowledge guide (the Kit), as a change a person can review.</td></tr>
+<tr><td><b>5. Check the lesson</b><br><span style="color:#6b7280">(Guard)</span></td><td>An automatic check makes sure the lesson contains no issue numbers, no secret test names and no copied code from the real fixes.</td></tr>
+<tr><td><b>6. Test the lesson</b><br><span style="color:#6b7280">(Prove)</span></td><td>The Factory tries the two failed login issues again with the updated Kit. Both are now fixed, and a login issue that was already fixed still works. These tries are not counted in the results.</td></tr>
+<tr><td><b>7. Get approval</b><br><span style="color:#6b7280">(Human review)</span></td><td>An engineer reviews and approves the lesson. The Kit is updated, and every future login issue can use this knowledge.</td></tr>
+</table>
+<div class="ex"><h4>Another simple way to see it</h4>
+<p>Think of a developer who keeps making the same mistake:</p>
+<ul>
+<li><b>First attempt:</b> changes the login code and breaks password checking.</li>
+<li><b>Second attempt:</b> makes a similar mistake on another login issue.</li>
+<li><b>The Factory learns:</b> understand the complete login flow before changing it.</li>
+<li><b>Next attempt:</b> the agent reads this lesson before making changes, and avoids the same mistake.</li>
+</ul></div>
+<div class="note"><b>The main idea.</b> The Factory does not just fix one problem. It learns from repeated mistakes, so that future tasks are solved better, without ever being given the answers.</div>
+
+<h2 class="pb">8. When does learning happen?</h2>
+<div class="fig"><svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<style>.t3{font-size:12px;fill:#1f2937}.h3{font-size:13px;font-weight:700;fill:#1f2937}.s3{font-size:11px;fill:#475569}.l3{stroke:#475569;stroke-width:1.6;fill:none;marker-end:url(#c)}</style>
+<text class="s3" x="20" y="18">Issues are worked on one after another, oldest first. Made-up example with four issues.</text>
+<rect x="20" y="30" width="165" height="60" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/><text class="h3" x="102" y="55" text-anchor="middle">Issue 1</text><text class="t3" x="102" y="75" text-anchor="middle">not fixed</text>
+<rect x="205" y="30" width="165" height="60" rx="8" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/><text class="h3" x="287" y="55" text-anchor="middle">Issue 2</text><text class="t3" x="287" y="75" text-anchor="middle">not fixed</text>
+<rect x="390" y="30" width="165" height="60" rx="8" fill="#dcfce7" stroke="#1d7a4f" stroke-width="2"/><text class="h3" x="472" y="55" text-anchor="middle">Issue 3</text><text class="t3" x="472" y="75" text-anchor="middle">fixed and ready</text>
+<rect x="575" y="30" width="165" height="60" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/><text class="h3" x="657" y="55" text-anchor="middle">Issue 4</text><text class="t3" x="657" y="75" text-anchor="middle">uses the newest Kit</text>
+<path class="l3" d="M185,60 L203,60"/><path class="l3" d="M370,60 L388,60"/><path class="l3" d="M555,60 L573,60"/>
+<rect x="30" y="112" width="145" height="34" rx="17" fill="#ffedd5" stroke="#c9741a" stroke-width="2"/><text class="h3" x="102" y="134" text-anchor="middle">learning starts</text>
+<rect x="215" y="112" width="145" height="34" rx="17" fill="#ffedd5" stroke="#c9741a" stroke-width="2"/><text class="h3" x="287" y="134" text-anchor="middle">learning starts</text>
+<rect x="400" y="112" width="145" height="34" rx="17" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/><text class="t3" x="472" y="134" text-anchor="middle">no lesson needed</text>
+<rect x="585" y="112" width="145" height="34" rx="17" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/><text class="t3" x="657" y="134" text-anchor="middle">depends on its result</text>
+<path class="l3" d="M102,90 L102,110"/><path class="l3" d="M287,90 L287,110"/><path class="l3" d="M472,90 L472,110"/><path class="l3" d="M657,90 L657,110"/>
+<text class="h3" x="20" y="185">Kit version used</text>
+<rect x="20" y="195" width="353" height="44" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/><text class="h3" x="196" y="222" text-anchor="middle">Kit v0 (start)</text>
+<rect x="373" y="195" width="367" height="44" fill="#dcfce7" stroke="#1d7a4f" stroke-width="2"/><text class="h3" x="556" y="222" text-anchor="middle">Kit v1 (after the approved lesson)</text>
+<path class="l3" d="M287,146 L373,193" stroke-dasharray="5 4"/>
+<text class="s3" x="380" y="262">Lesson passed the checks and a person approved it: Kit v1</text>
+<text class="s3" x="20" y="288">The factory waits for that decision before it starts the next issue. Test tries of a lesson are never counted.</text>
+<text class="s3" x="20" y="306">Lessons come only from issues already checked, never from later ones.</text>
+</svg>
+<div class="cap"><b>Figure 6.</b> Learning reacts to results. A failed issue starts learning; a fixed one does not.</div></div>
+<div class="ex"><h4>How to read Figure 6</h4>
+<ul>
+<li><b>Top line.</b> Issues are worked on one after another, oldest first. The four issues are a made-up example.</li>
+<li><b>Issue boxes.</b> <span class="sw" style="border-color:#b91c1c;background:#fee2e2"></span>Red: not fixed (Issues 1 and 2). <span class="sw" style="border-color:#1d7a4f;background:#dcfce7"></span>Green: fixed and marked ready (Issue 3). <span class="sw" style="border-color:#64748b;background:#f1f5f9"></span>Grey: not worked on yet (Issue 4).</li>
+<li><b>Ovals under each issue.</b> Orange "learning starts": the issue was not fixed, so the factory looks for a lesson. Grey "no lesson needed": it was fixed, so nothing happens. Grey "depends on its result": Issue 4 has not run yet.</li>
+<li><b>Kit version bar.</b> Blue "Kit v0" is the starting handbook, used for Issues 1 and 2. Green "Kit v1" is the improved handbook, used from Issue 3 on.</li>
+<li><b>Dashed arrow.</b> The lesson found after Issue 2 passed the checks and a person approved it, which created Kit v1. In this example, the lesson after Issue 1 was rejected, so Issue 2 still used v0.</li>
+<li><b>Notes at the bottom.</b> The factory waits for the person's decision before the next issue. Lessons only ever come from issues already checked, never from later ones.</li>
+</ul></div>
+<h3>The rules in short</h3>
+<ul>
+<li><b>Who starts it:</b> an engineer, with one button on the web page. After that the orchestrator runs everything.</li>
+<li><b>What starts learning:</b> an issue that was not fixed, or was fixed but not marked ready.</li>
+<li><b>What does not:</b> an issue that was fixed and marked ready.</li>
+<li><b>When it pauses:</b> while a person decides on a proposed lesson.</li>
+<li><b>When it stops:</b> after the last issue, when the budget is used up, or when an engineer stops it. Progress is saved, so nothing is lost if the computer restarts.</li>
+</ul>
+
+<h2 class="pb">9. What the agent gets for each new issue</h2>
+<p>Every issue is worked on from scratch, in a new workspace. Copilot does not remember earlier issues. <b>The only way learning reaches Copilot is through the Kit.</b></p>
+<table>
+<tr><th style="width:50%">Always given to the agent</th><th>Never given to the agent</th></tr>
+<tr><td><ul>
+<li>The bug report for this issue</li>
+<li>A fresh copy of Patroni from just before this issue's real fix</li>
+<li>The Kit, at its latest approved version, including every lesson approved so far</li>
+<li>The same time limit (30 minutes) and budget as every other attempt</li></ul></td>
+<td><ul>
+<li>Fixes or conversations from earlier issues</li>
+<li>Whether earlier issues were fixed</li>
+<li>The secret tests or the real fix of any issue</li>
+<li>Anything about issues later in the order</li></ul></td></tr>
+</table>
+<h3>How the Kit changes from one issue to the next (made-up example)</h3>
+<table>
+<tr><th style="width:12%">Issue</th><th style="width:18%">Kit it used</th><th style="width:22%">Result</th><th>What happened next</th></tr>
+<tr><td>Issue 1</td><td>v0 (start)</td><td>Not fixed</td><td>A lesson was proposed; the person rejected it. The Kit stays v0.</td></tr>
+<tr><td>Issue 2</td><td>v0</td><td>Not fixed</td><td>A lesson was proposed, passed the checks, and was approved. The Kit becomes <b>v1</b>.</td></tr>
+<tr><td>Issue 3</td><td>v1</td><td>Fixed and ready</td><td>Nothing to learn. The Kit stays v1.</td></tr>
+<tr><td>Issue 4</td><td>v1</td><td>Fixed, but not ready</td><td>The factory doubted its own fix, so it still looks for a lesson. Approved: the Kit becomes <b>v2</b>.</td></tr>
+<tr><td>Issue 5</td><td>v2</td><td>&hellip;</td><td>Uses every lesson approved so far.</td></tr>
+</table>
+<p>So after an issue is fixed, the next issue gets the same Kit. After a lesson is approved, every later issue gets the improved Kit. The Kit only grows through approved, general lessons; it never holds the answer to a specific issue. For comparison, the plain <b>factory</b> setup always uses Kit v0, and <b>Copilot alone</b> gets no Kit at all.</p>
+<h2 class="pb">10. How the inner loop and the outer loop work together</h2>
+<p>The two loops take turns. They never run at the same time, and they never talk to each other directly: the <b>orchestrator</b> hands the work from one to the other.</p>
+<div class="fig">
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<style>.t7{font-size:11.5px;fill:#1f2937}.h7{font-size:12.5px;font-weight:700;fill:#1f2937}.l7{stroke:#475569;stroke-width:1.6;fill:none;marker-end:url(#h)}.s7{font-size:11px;fill:#475569}.ln7{font-size:12px;font-weight:700}</style>
+<rect x="10" y="20" width="740" height="85" fill="#f0fdf4"/><text class="ln7" x="20" y="55" fill="#1d7a4f">Inner loop</text><text class="s7" x="20" y="72">fixes one issue</text>
+<rect x="10" y="110" width="740" height="85" fill="#f1f5f9"/><text class="ln7" x="20" y="145" fill="#334155">Orchestrator</text><text class="s7" x="20" y="162">hands work over</text>
+<rect x="10" y="200" width="740" height="85" fill="#fff7ed"/><text class="ln7" x="20" y="235" fill="#b45f0b">Outer loop</text><text class="s7" x="20" y="252">learns</text>
+<rect x="125" y="33" width="140" height="60" rx="8" fill="#fff" stroke="#1d7a4f" stroke-width="2"/><text class="h7" x="195" y="54" text-anchor="middle">Issue N</text><text class="t7" x="195" y="70" text-anchor="middle">fix attempts with</text><text class="t7" x="195" y="85" text-anchor="middle">the current Kit</text>
+<rect x="285" y="123" width="140" height="60" rx="8" fill="#fff" stroke="#334155" stroke-width="2"/><text class="h7" x="355" y="144" text-anchor="middle">Grade + decide</text><text class="t7" x="355" y="160" text-anchor="middle">fixed and ready?</text>
+<rect x="445" y="213" width="140" height="60" rx="8" fill="#fff" stroke="#c9741a" stroke-width="2"/><text class="h7" x="515" y="234" text-anchor="middle">Find a lesson</text><text class="t7" x="515" y="250" text-anchor="middle">check, test, and</text><text class="t7" x="515" y="265" text-anchor="middle">a person approves</text>
+<rect x="605" y="123" width="140" height="60" rx="8" fill="#fff" stroke="#334155" stroke-width="2"/><text class="h7" x="675" y="144" text-anchor="middle">Update the Kit</text><text class="t7" x="675" y="160" text-anchor="middle">to the new version</text>
+<rect x="605" y="33" width="140" height="60" rx="8" fill="#fff" stroke="#1d7a4f" stroke-width="2"/><text class="h7" x="675" y="54" text-anchor="middle">Issue N+1</text><text class="t7" x="675" y="70" text-anchor="middle">starts with the</text><text class="t7" x="675" y="85" text-anchor="middle">newest Kit</text>
+<path class="l7" d="M265,63 L300,121"/><text class="s7" x="290" y="98">what happened</text>
+<path class="l7" d="M425,163 L470,211"/><text class="s7" x="446" y="200" text-anchor="end">not fixed / not ready</text>
+<path class="l7" d="M585,233 L630,185"/><text class="s7" x="612" y="214">approved</text>
+<path class="l7" d="M675,123 L675,95"/>
+<path class="l7" d="M425,138 L520,70 L603,63"/><text class="s7" x="470" y="52">fixed and ready: same Kit</text>
+<text class="s7" x="20" y="306">Inner loop to outer loop: only "what happened" and fixed / not fixed. Outer loop to inner loop: only a new Kit version.</text>
+<text class="s7" x="20" y="322">If a lesson is rejected, the Kit stays the same and Issue N+1 still starts, with the current Kit.</text>
+</svg>
+<div class="cap"><b>Figure 7.</b> The hand-over between the two loops for one issue. Time runs from left to right.</div></div>
+<div class="ex"><h4>How to read Figure 7</h4>
+<ul>
+<li><b>Three bands.</b> Green top band: the inner loop. Grey middle band: the orchestrator. Orange bottom band: the outer loop. Time runs from left to right.</li>
+<li><b>Issue N</b> (green band). The inner loop works on one issue with the current Kit: Copilot tries to fix it, checks its work and gives a verdict.</li>
+<li><b>"what happened" arrow.</b> The inner loop finishes and hands over its change, its verdict and its notes. Nothing else.</li>
+<li><b>Grade + decide</b> (grey band). The orchestrator sends the change to the grader and reads the result. It asks one question: was the issue fixed and marked ready?</li>
+<li><b>"fixed and ready: same Kit" arrow</b> (straight up to Issue N+1). If yes, there is nothing to learn, and the next issue starts with the same Kit.</li>
+<li><b>"not fixed / not ready" arrow</b> (down to the orange band). If not, the orchestrator starts the outer loop.</li>
+<li><b>Find a lesson</b> (orange band). The outer loop studies what happened, writes one general lesson, checks that it gives away no answer, tests it, and waits for a person to approve or reject it.</li>
+<li><b>"approved" arrow and Update the Kit</b> (grey band). The orchestrator records the new Kit version.</li>
+<li><b>Issue N+1</b> (green band, right). The next issue starts with the newest Kit. Then the same pattern repeats for every issue until the last one.</li>
+<li><b>Notes at the bottom.</b> The only thing going from the inner loop to the outer loop is what happened and whether it was fixed. The only thing going back is a new Kit version. If a lesson is rejected, the Kit stays the same and the next issue still starts.</li>
+</ul></div>
+<h3>In short</h3>
+<ul>
+<li><b>Inner loop</b> = fixes one issue. It knows nothing about the outer loop; it simply reads whatever Kit it is given.</li>
+<li><b>Outer loop</b> = improves the Kit. It never touches Patroni's code or Copilot's workspace.</li>
+<li><b>Orchestrator</b> = decides when each one runs, and makes sure the next issue never starts before learning from the previous one is finished.</li>
+</ul>
+<h2>11. Keeping access keys safe</h2>
+<p>Copilot needs an access key. The key is kept in one protected place and handed to each workspace only while it runs. It is never stored in a copy of Patroni, in code or in logs. A separate key, used only by the improver and never by the agent, is needed to propose changes to the Kit, so a coding agent can never change the handbook by itself.</p>
+
+<h2>12. What counts in the results</h2>
+<p>Every attempt by Copilot alone, the factory and the learning factory counts. Extra tries used to test a proposed lesson do <b>not</b> count, so learning cannot inflate the score. Attempts spoiled by an outside problem, such as the computer going to sleep or Copilot looking up the real fix online, are removed and reported. We measure how often each setup fixes the bug, how often the factory's "ready" verdict is right, whether learning keeps improving results over time, and the cost.</p>
+
+</body></html>
