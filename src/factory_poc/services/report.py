@@ -184,7 +184,7 @@ def build(record: RunRecord, run_dir: Path) -> dict[str, Any]:
 
     steps: list[dict[str, Any]] = [
         {"kind": "prepare", "title": "The issue is handed over", "who": "Script",
-         "what": "A clean copy of the project at the moment the bug was reported is started in an isolated box with no internet access to answers.",
+         "what": "A clean copy of the project at the moment the bug was reported is started in an isolated container.",
          "secs": None, "credits": None, "result": "Started", "tone": "ok"}
     ]  # fmt: skip
     if factory:
@@ -226,7 +226,7 @@ def build(record: RunRecord, run_dir: Path) -> dict[str, Any]:
                 continue
             st = g["status"]
             checks.append({"key": key, "title": title, "plain": plain, "status": st,
-                           "tone": "ok" if st in ("pass", "na") else "bad", "detail": (g.get("detail") or "")[:300]})  # fmt: skip
+                           "tone": "ok" if st in ("pass", "na") else "bad", "detail": "" if key in ("G5", "G6") else (g.get("detail") or "")[:300]})  # fmt: skip
 
     return {
         "headline": headline, "tone": tone, "sentence": sentence, "factory": factory, "steps": steps, "checks": checks,
