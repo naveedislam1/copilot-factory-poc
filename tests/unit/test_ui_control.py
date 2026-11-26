@@ -180,3 +180,20 @@ def test_run_report_explains_steps_checks_and_grading(client: TestClient, settin
     assert "The slot was dropped too early." in html and "The grader" in html
     assert client.get("/runs/r2").status_code == 200 and "/runs/r2/report" in client.get("/runs/r2").text
     assert client.get("/runs/nope/report").status_code == 404
+
+
+def test_runbook_page_and_mode_selector(client: TestClient) -> None:
+    html = client.get("/runbook").text
+    assert "Start a run" in html and "Plain-language report" in html and "Recording the demo video" in html
+    assert 'href="/runbook"' in html  # in the navigation
+    tasks = client.get("/tasks").text
+    assert "Factory practice run" in tasks and "learning_dev" in tasks
+
+
+def test_batch_accepts_configuration_and_stage(client: TestClient) -> None:
+    r = client.post(
+        "/api/runs/batch", json={"task_ids": ["nope"], "configuration": "factory", "stage": "learning_dev"}
+    )
+    assert r.status_code == 404  # unknown task, but the new fields were accepted
+    bad = client.post("/api/runs/batch", json={"task_ids": ["x"], "configuration": "bogus"})
+    assert bad.status_code == 422

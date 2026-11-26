@@ -1,0 +1,78 @@
+{% extends "base.html" %}{% block body %}
+<style>
+.rb ol{padding-left:22px}.rb li{margin:6px 0}.rb .card{margin:10px 0}.rb h2{margin-top:26px}
+.rb .say{border-left:4px solid var(--accent);padding:6px 12px;margin:6px 0;background:var(--card);border-radius:0 8px 8px 0}
+.rb kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:12.5px;background:var(--card)}
+</style>
+<div class="rb">
+<h1>Runbook: start a run, read the report, record the demo</h1>
+<p class="muted">Everything here is done from this website. No terminal is needed.</p>
+
+<h2>What this tool does</h2>
+<p>A real bug report is given to an AI coding agent. Two ways are compared:</p>
+<ul>
+<li><b>Baseline</b>: the plain agent tries to fix the bug.</li>
+<li><b>Factory</b>: the same agent inside a fixed process. It writes a test that shows the bug, fixes it, runs the related tests,
+a second AI reviews the work, and it repairs problems (at most twice) before giving a verdict: ready or not ready.</li></ul>
+<p>Afterwards a separate <b>grader</b> runs hidden tests the AI never sees. That is the real score.</p>
+
+<h2>A. Start a run</h2>
+<ol>
+<li>Open <a href="/tasks">Tasks</a>.</li>
+<li>Tick one task. Good first choice: <b>patroni__patroni-3370</b> (small and quick).</li>
+<li>In <b>mode</b> choose <b>Factory practice run (not counted)</b>. Practice runs never count toward any result.
+Choose <b>Baseline</b> only for the real measured runs.</li>
+<li>Leave <b>repetitions</b> at 1 and press <b>Run selected</b>, then confirm.</li>
+<li>You land on <a href="/runs">Runs</a>. The new run shows as running.</li></ol>
+<div class="card"><b>Cost and time:</b> a factory run costs about 20 to 65 credits (about $0.20 to $0.65) and usually takes 5 to 15 minutes
+including grading. Hard limits: 250 credits per run and 30 minutes.</div>
+
+<h2>B. Follow it and read the result</h2>
+<ol>
+<li>On <a href="/runs">Runs</a>, click the newest run. While it works the status says running. You can stop it with <b>Stop this run</b>.</li>
+<li>When it is done, click <b>Plain-language report</b> at the top of the run page.</li>
+<li>Read it from top to bottom:
+<ul>
+<li><b>Banner</b>: the outcome in plain words (for example &ldquo;Said ready, but wrong&rdquo;).</li>
+<li><b>Numbers</b>: minutes, credits, AI calls, repair rounds, files changed.</li>
+<li><b>Step by step</b>: what each step did, who did it (AI, script or hidden tests), how long and what it cost.</li>
+<li><b>The six checks</b>: each with the reason it passed or failed.</li>
+<li><b>What the AI concluded</b>: why the bug happened, and the second AI&rsquo;s review.</li>
+<li><b>The grader</b>: whether the hidden tests pass.</li></ul></li>
+<li>Press <b>Save as PDF / print</b> on the report to make a file for the manager.</li></ol>
+
+<h2>C. What the outcomes mean</h2>
+<table>
+<tr><th>Banner</th><th>Meaning</th></tr>
+<tr><td>Ready, and correct</td><td>The factory approved the patch and the hidden tests agree.</td></tr>
+<tr><td>Said ready, but wrong</td><td>The factory approved it, but the hidden tests fail. This is the mistake we are measuring.</td></tr>
+<tr><td>Not ready, and not correct</td><td>It was held back, and it was indeed wrong.</td></tr>
+<tr><td>Not ready, but it was correct</td><td>It was held back although it would have passed.</td></tr>
+<tr><td>The run did not finish</td><td>An error. Open the technical run page for the reason.</td></tr></table>
+
+<h2>D. Housekeeping</h2>
+<ul>
+<li><b>A bad run</b> (broken setup, not a real result): open it and press <b>Exclude run</b> with a reason, so it never counts.</li>
+<li><b>The knowledge the agent can use</b>: see the <a href="/kit">Kit</a> page.</li>
+<li><b>Setup jobs</b> (build images, preflight): buttons on <a href="/tasks">Tasks</a>; progress on <a href="/jobs">Jobs</a>.</li></ul>
+
+<h2>E. Recording the demo video (about 5 minutes)</h2>
+<p>Use the Mac screen recorder: press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd>, choose <b>Record Selected Portion</b>
+(or the whole screen), turn on the microphone in Options, press Record. Press the stop button in the menu bar to finish.
+Log in before you start so the password is never on screen. Start a run a few minutes <i>before</i> recording
+so a finished one is ready to show.</p>
+<ol>
+<li><b>Intro (30 s)</b> &mdash; open <a href="/tasks">Tasks</a>.
+<div class="say">&ldquo;These are real bug reports from the Patroni project. We give one to an AI agent and measure whether its fix is truly correct.&rdquo;</div></li>
+<li><b>Two ways (30 s)</b>
+<div class="say">&ldquo;Baseline is the plain agent. The factory wraps the same agent in a process: reproduce, fix, check, second-AI review, repair, verdict.&rdquo;</div></li>
+<li><b>Start a run (45 s)</b> &mdash; tick a task, choose the Factory practice mode, press Run selected.
+<div class="say">&ldquo;It costs about twenty to sixty cents and takes a few minutes. Practice runs never count toward results.&rdquo;</div></li>
+<li><b>The report (2 min)</b> &mdash; open the finished run, then <b>Plain-language report</b>. Scroll slowly: banner, numbers, steps, six checks, root cause, reviewer.
+<div class="say">&ldquo;Every check is measured by a script, not by the AI, so the AI cannot declare itself done.&rdquo;</div></li>
+<li><b>The grader (45 s)</b> &mdash; scroll to the grader section.
+<div class="say">&ldquo;The AI never sees these tests. They are the real score. The factory&rsquo;s verdict is only a claim; the grader says if the claim was right.&rdquo;</div></li>
+<li><b>Kit and next steps (30 s)</b> &mdash; open <a href="/kit">Kit</a>.
+<div class="say">&ldquo;This is the knowledge the agent can use. Next we build the outer loop, which learns from failures and adds lessons here.&rdquo;</div></li></ol>
+<p class="muted">Save the recording and trim it with QuickTime (Edit, Trim) if needed.</p>
+</div>{% endblock %}

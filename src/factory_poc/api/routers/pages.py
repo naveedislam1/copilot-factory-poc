@@ -125,6 +125,11 @@ def run_report(request: Request, run_id: str, settings: SettingsDep) -> HTMLResp
     return _page(request, "report.html", {"nav": "runs", "r": record, "rp": rp})
 
 
+@router.get("/runbook", response_class=HTMLResponse)
+def runbook(request: Request) -> HTMLResponse:
+    return _page(request, "runbook.html", {"nav": "runbook"})
+
+
 @router.get("/experiment", response_class=HTMLResponse)
 def experiment(request: Request, settings: SettingsDep) -> HTMLResponse:
     return _page(

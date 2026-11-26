@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from factory_poc.api.deps import SettingsDep
-from factory_poc.schemas.models import RunRecord, RunRequest, RunStatus
+from factory_poc.schemas.models import Configuration, RunRecord, RunRequest, RunStatus, Stage
 from factory_poc.services import control, jobs, overview, pipeline, run_store, validation
 
 router = APIRouter(tags=["control"])
@@ -16,6 +16,8 @@ router = APIRouter(tags=["control"])
 class BatchRequest(BaseModel):
     task_ids: list[str] = Field(min_length=1, max_length=60)
     repetitions: int = Field(default=1, ge=1, le=5)
+    configuration: Configuration = Configuration.BASELINE
+    stage: Stage = Stage.VALIDATION
 
 
 class ReasonRequest(BaseModel):
@@ -40,7 +42,14 @@ def start_batch(req: BatchRequest, settings: SettingsDep) -> list[RunRecord]:
         for tid in req.task_ids:
             for _ in range(req.repetitions):
                 rep = pipeline.next_repetition(s, tid)
-                out.append(pipeline.create_run(s, RunRequest(task_id=tid, repetition=rep)))
+                out.append(
+                    pipeline.create_run(
+                        s,
+                        RunRequest(
+                            task_id=tid, repetition=rep, configuration=req.configuration, stage=req.stage
+                        ),
+                    )
+                )
     except KeyError as exc:
         raise HTTPException(404, f"unknown task {exc}") from None
     except ValueError as exc:

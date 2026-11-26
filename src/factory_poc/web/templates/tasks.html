@@ -7,6 +7,7 @@
 </div>
 <div class="bar">
 <button class="primary" id="go" onclick="runSel()" disabled>Run selected</button>
+<label>mode <select id="mode"><option value="baseline">Baseline (plain agent, counted)</option><option value="factory">Factory practice run (not counted)</option></select></label>
 <label>repetitions <input type="number" id="reps" value="1" min="1" max="5" style="width:60px"></label>
 <span class="muted" id="sel">0 selected</span><span class="muted">&middot; model <b>{{ 'pinned in protocol.yaml' }}</b></span>
 </div>
@@ -32,6 +33,7 @@ function upd(){const n=[...document.querySelectorAll('.c:checked')].length;docum
 function job(kind,arg){act(null,'POST','/api/jobs',{kind,arg:arg||null},d=>'Started '+d.job_id,d=>location.href='/jobs/'+d.job_id)}
 function runSel(){const ids=[...document.querySelectorAll('.c:checked')].map(c=>c.value),reps=+document.getElementById('reps').value;
  if(!confirm('Queue '+ids.length*reps+' run(s)? Each run uses Copilot credits (about $0.50 to $4) and up to 30 minutes.'))return;
- act(document.getElementById('go'),'POST','/api/runs/batch',{task_ids:ids,repetitions:reps},d=>d.length+' runs queued',()=>location.href='/runs')}
+ const f=document.getElementById('mode').value==='factory';
+ act(document.getElementById('go'),'POST','/api/runs/batch',{task_ids:ids,repetitions:reps,configuration:f?'factory':'baseline',stage:f?'learning_dev':'validation'},d=>d.length+' runs queued',()=>location.href='/runs')}
 </script>
 {% endblock %}
