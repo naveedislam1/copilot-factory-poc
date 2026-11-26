@@ -1,6 +1,6 @@
 # Inner loop design (Step 5): proposal
 
-Status: **proposal for approval**. Nothing here is built yet. It answers the open questions in the
+Status: **built, not yet run against a real task** (2026-11-26). The driver, gates, evidence, budgets and run-page view are in the code and covered by tests with a fake Copilot. Still open: the prototype on 3 Patroni tasks (section 9), the transcript parser for `files_read_before_first_edit`, and the UI precision/coverage view. It answers the open questions in the
 design document, Part 1.6, and lists what Step 6 has to build. Decisions that are yours to make are
 marked **Decision**.
 
@@ -93,7 +93,7 @@ One file per run, `evidence.json`, plus the run's scratch files. It never contai
   "repair_rounds": 1,
   "review": {"approved": false, "reasons": ["..."]},
   "root_cause": "...",
-  "agent_test_output_tail": "...",     # the agent's own test runs only, last 60 lines
+  "test_output_tail": "...",           # the driver's own test runs (G1, G2), last 60 lines
   "patch_summary": {"files": [...], "lines_added": 12, "lines_removed": 3},
   "kit_items_loaded": ["companion/patroni.md"],
   "scorers": {...},
@@ -118,7 +118,7 @@ ever used, report those results separately.
 2. Kit mount read-only at `/kit` at a recorded commit; record `kit_version` and check it matches.
 3. Gate runner (G1 to G4) and `verdict.json` / `evidence.json` writers.
 4. Transcript parser for `files_read_before_first_edit` and `kit_items_loaded`.
-5. A per-call credit cap (the factory makes 3 to 5 Copilot calls, so the single `--max-ai-credits`
+5. A per-call credit cap (the factory makes 2 to 6 Copilot calls, so the single `--max-ai-credits`
    becomes a per-call cap plus a run total).
 6. `create_run` accepts `configuration=factory` (today it refuses).
 7. UI: run page shows gates, reviewer text, repair rounds and the verdict; Experiment page shows
@@ -126,16 +126,32 @@ ever used, report those results separately.
 
 ## 9. Prototype plan (before Step 6 is final)
 
-Practice tasks: the 18 **sqllineage** tasks (created 2024-01 to 2025-03). They are not the 21 benchmark
-tasks. Mechanics only; their results never count toward any metric (stage `learning_dev`).
+Decision (yours): the prototype runs on **Patroni**, not on sqllineage. The driver is then tested on the
+same kind of code the experiment uses.
 
-1. Take 3 sqllineage tasks. Run the driver by hand in their images.
+Risk to manage: Patroni's 21 tasks are also the benchmark. If we tune the driver by watching how it does on
+a task, that task's factory score is no longer a fair test. Rules to keep it honest:
+
+1. Use only 3 Patroni tasks. Prefer the two that are already excluded for infrastructure faults
+   (patroni-3310 and patroni-3370 repetition 1, if you confirm the exclusion) plus one more.
+2. Prototype runs use stage `learning_dev`. They never count toward any metric.
+3. Tune only the mechanics (gates fire correctly, phase budgets, cost). Never tune the prompts or the
+   ready rule on whether the hidden tests passed; use the known-bad and known-good patches instead.
+4. After the prototype, freeze the driver and record its hash in `protocol.yaml`. In the main experiment
+   the 3 prototype tasks are still run fresh; report their results separately as "seen during
+   prototyping", so they can be left out of the headline numbers if needed.
+5. Keep the 18 sqllineage tasks as a spare practice set if a gate needs more testing.
+
+Steps:
+
+1. Run the driver by hand in the images of the 3 chosen Patroni tasks.
 2. Check each gate fires correctly on a known-bad patch and a known-good one.
 3. Check the whole loop fits in 30 minutes and measure its credit cost.
 4. Adjust phase budgets, then freeze the driver and record its hash in `protocol.yaml`.
 
-Cost estimate: a baseline run is about 13 credits (about $0.13). A factory run makes 3 to 5 calls, so
-expect 40 to 70 credits per run. Set the spending cap after these first measured runs.
+Cost estimate: a baseline run is about 13 credits (about $0.13). A factory run makes 2 to 6 calls
+(implement, review, and up to two repair rounds each followed by a review), so expect about 30 to 80
+credits per run. Set the spending cap after these first measured runs.
 
 ## 10. Decisions needed from you
 

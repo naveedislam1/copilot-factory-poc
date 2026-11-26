@@ -1,0 +1,209 @@
+"""The inner-loop driver, tested end to end with a fake `copilot` in a throw-away git repository."""
+
+import json
+import os
+import stat
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
+import pytest
+
+from factory_poc.driver import driver as d
+from factory_poc.schemas.models import RunRecord
+from factory_poc.services import factory_run
+
+KIT = Path(__file__).resolve().parents[2] / "kit"
+
+FAKE_COPILOT = """#!{python}
+import json, os, sys
+from pathlib import Path
+a = sys.argv
+prompt = a[a.index("-p") + 1]
+usage = a[a.index("--usage-output-file") + 1]
+scenario = os.environ["FAKE_SCENARIO"]
+repo, scratch = Path(os.environ["FAKE_REPO"]), Path(os.environ["FAKE_SCRATCH"])
+def good_fix():
+    (repo / "patroni/foo.py").write_text("def half(x):\\n    return x / 2\\n")
+def add_test():
+    (repo / "tests/test_foo.py").write_text(
+        "from patroni.foo import half\\n\\n\\ndef test_half():\\n    assert half(4) == 2\\n\\n\\n"
+        "def test_half_odd():\\n    assert half(5) == 2.5\\n")
+def root_cause():
+    (scratch / "root_cause.md").write_text("Integer division dropped the fraction, so odd numbers fail.")
+if prompt.startswith("REVIEW TASK"):
+    ok = (repo / "tests/test_foo.py").read_text().count("def test_") > 1
+    why = "has a real test" if ok else "no test"
+    (scratch / "review.json").write_text(json.dumps({{"approved": ok, "reasons": [why]}}))
+    if scenario == "reviewer_edits":
+        (repo / "patroni/foo.py").write_text("tampered")
+elif prompt.startswith("REPAIR TASK"):
+    if scenario == "needs_repair":
+        add_test()
+else:
+    if scenario == "good":
+        add_test(); good_fix(); root_cause()
+    elif scenario in ("needs_repair", "reviewer_edits"):
+        good_fix(); root_cause()
+Path(usage).write_text(json.dumps({{"totalNanoAiu": int(float(os.environ.get("FAKE_CREDITS", 10)) * 1e9),
+    "tokenDetails": {{"output": {{"tokenCount": 5}}}}}}))
+print("fake copilot done; loaded /kit/companion/patroni.md")
+"""
+
+
+def git(cwd: Path, *args: str) -> str:
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t"}  # fmt: skip
+    return subprocess.run(
+        ["git", *args], cwd=cwd, capture_output=True, text=True, check=True, env=env
+    ).stdout.strip()
+
+
+@pytest.fixture
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> d.Config:
+    repo, out = tmp_path / "testbed", tmp_path / "out"
+    (repo / "patroni").mkdir(parents=True)
+    (repo / "tests").mkdir()
+    out.mkdir()
+    (repo / "patroni/__init__.py").write_text("")
+    (repo / "patroni/foo.py").write_text("def half(x):\n    return x // 2\n")
+    (repo / "tests/test_foo.py").write_text(
+        "from patroni.foo import half\n\n\ndef test_half():\n    assert half(4) == 2\n"
+    )
+    git(repo, "init", "-q")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    base = git(repo, "rev-parse", "HEAD")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "copilot"
+    fake.write_text(FAKE_COPILOT.format(python=sys.executable))
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    # In the real images Patroni is installed; here the kit's bare `pytest` needs the repo on the path.
+    monkeypatch.setenv("PYTHONPATH", str(repo))
+    monkeypatch.setenv("FAKE_REPO", str(repo))
+    monkeypatch.setenv("FAKE_SCRATCH", str(out / "scratch"))
+    return d.Config(repo=repo, out=out, kit=KIT, base_commit=base, model="m", kit_version="k1",
+                    run_id="r", task_id="t",
+                    copilot=str(fake), total_secs=900)  # fmt: skip
+
+
+def run(cfg: d.Config, scenario: str, monkeypatch: pytest.MonkeyPatch, credits: float = 10) -> dict:
+    monkeypatch.setenv("FAKE_SCENARIO", scenario)
+    monkeypatch.setenv("FAKE_CREDITS", str(credits))
+    return d.Driver(cfg, "half(5) returns 2 instead of 2.5").run()
+
+
+def test_good_run_is_ready_with_no_repairs(world, monkeypatch):
+    ev = run(world, "good", monkeypatch)
+    assert ev["verdict"]["ready"] is True and ev["verdict"]["ready_basis"] == "proven"
+    assert ev["repair_rounds"] == 0 and ev["first_failed_gate"] is None
+    assert {g: ev["gates"][g]["status"] for g in ("G1", "G2", "G3", "G5", "G6")} == dict.fromkeys(
+        ("G1", "G2", "G3", "G5", "G6"), "pass"
+    )
+    assert ev["scorers"]["repro_failed_before"] is True and ev["scorers"]["repro_passed_after"] is True
+    assert ev["resolved"] is None  # the harness fills this after grading, never the driver
+    assert "x / 2" in (world.out / "patch_raw.diff").read_text()
+    assert ev["cost"]["calls"] == 2 and ev["cost"]["credits"] == 20
+    assert ev["kit_items_loaded"] == ["companion/patroni.md"]
+    assert json.loads((world.out / "usage.json").read_text())["totalNanoAiu"] == 20 * 1e9
+    assert "===== implement =====" in (world.out / "transcript.txt").read_text()
+
+
+def test_missing_test_fails_g1_then_repair_fixes_it(world, monkeypatch):
+    ev = run(world, "needs_repair", monkeypatch)
+    assert ev["first_failed_gate"] == "G1" and ev["repair_rounds"] == 1
+    assert ev["verdict"]["ready"] is True
+    assert ev["scorers"]["reviewer_objected"] is True
+    assert [h["failed"] for h in ev["history"]][0] == ["G1", "G5"]
+
+
+def test_never_fixed_stops_after_two_repairs_and_is_not_ready(world, monkeypatch):
+    ev = run(world, "nothing", monkeypatch)
+    assert ev["verdict"]["ready"] is False and ev["repair_rounds"] == 2
+    assert "G1" in ev["verdict"]["reason"]
+    assert ev["cost"]["calls"] == 1 + 3 + 2  # implement, 3 reviews, 2 repairs
+    assert (world.out / "patch_raw.diff").read_text() == ""
+
+
+def test_credit_budget_stops_further_calls(world, monkeypatch):
+    world.credits_total = 100
+    ev = run(world, "nothing", monkeypatch, credits=40)
+    assert ev["verdict"]["ready"] is False
+    assert ev["cost"]["calls"] == 2  # implement and one review; a repair would get under the 30 minimum
+    assert ev["cost"]["credits"] == 80
+
+
+def test_reviewer_cannot_change_the_code_under_review(world, monkeypatch):
+    run(world, "reviewer_edits", monkeypatch)
+    assert (world.repo / "patroni/foo.py").read_text() != "tampered"
+
+
+def test_unreproducible_bug_can_be_ready_but_is_labelled_reasoned(world, monkeypatch):
+    world.scratch.mkdir(parents=True, exist_ok=True)
+    (world.scratch / "cannot_reproduce.md").write_text("needs a running PostgreSQL")
+    monkeypatch.setenv("FAKE_SCENARIO", "needs_repair")
+    (world.repo / "patroni/foo.py").write_text("def half(x):\n    return x / 2\n")
+    (world.repo / "tests/test_foo.py").write_text(
+        (world.repo / "tests/test_foo.py").read_text() + "\n\ndef test_odd():\n    assert half(5) == 2.5\n"
+    )
+    (world.scratch / "root_cause.md").write_text("Integer division dropped the fraction here.")
+    gates, _ = d.measure(world)
+    assert gates["G1"]["status"] == "na" and gates["G1"]["basis"] == "reasoned"
+    assert d.failed_gates({**gates, "G5": {"status": "pass", "detail": ""}}) == []
+
+
+def test_helpers():
+    assert (
+        d.is_test_file("tests/test_x.py")
+        and d.is_test_file("pkg/test_y.py")
+        and not d.is_test_file("patroni/x.py")
+    )
+    merged = d.merge_usage([{"totalNanoAiu": 1, "a": {"n": 2}}, {"totalNanoAiu": 3, "a": {"n": 4}}])
+    assert merged == {"totalNanoAiu": 4, "a": {"n": 6}}
+    assert d.failed_gates({"G1": {"status": "fail"}, "G2": {"status": "pass"}}) == ["G1", "G3", "G5", "G6"]
+
+
+def test_root_cause_gate_needs_a_real_sentence(world):
+    world.scratch.mkdir(parents=True, exist_ok=True)
+    assert d.gate_root_cause(world)["status"] == "fail"
+    (world.scratch / "root_cause.md").write_text("ok")
+    assert d.gate_root_cause(world)["status"] == "fail"
+    (world.scratch / "root_cause.md").write_text("The slot was dropped before the replica caught up.")
+    assert d.gate_root_cause(world)["status"] == "pass"
+
+
+def test_apply_evidence_and_ready_but_failed(tmp_path):
+    ev = {"verdict": {"ready": True, "reason": "all checks passed"}, "scorers": {"repair_rounds": 0},
+          "kit_items_loaded": ["companion/patroni.md"], "resolved": None}  # fmt: skip
+    (tmp_path / "evidence.json").write_text(json.dumps(ev))
+    rec = RunRecord(run_id="r", task_id="t", arm="copilot", model="m")
+    factory_run.apply_evidence(rec, tmp_path)
+    assert rec.ready is True and rec.kit_items_loaded == ["companion/patroni.md"]
+    rec.resolved = False
+    factory_run.record_grade(rec, tmp_path)
+    assert rec.scorers["ready_but_failed"] is True
+    assert json.loads((tmp_path / "evidence.json").read_text())["resolved"] is False
+    empty = RunRecord(run_id="r2", task_id="t", arm="copilot", model="m")
+    factory_run.apply_evidence(empty, tmp_path / "nope")
+    assert empty.ready is False and "no evidence" in empty.ready_reason
+
+
+def test_kit_commit_requires_a_clean_kit(tmp_path):
+    from factory_poc.services import agent_runner
+
+    k = tmp_path / "kit"
+    k.mkdir()
+    git(k, "init", "-q")
+    (k / "INDEX.md").write_text("x")
+    git(k, "add", "-A")
+    git(k, "commit", "-qm", "v0")
+    assert agent_runner.kit_commit(k) == git(k, "rev-parse", "HEAD")
+    (k / "INDEX.md").write_text("changed")
+    with pytest.raises(RuntimeError, match="uncommitted"):
+        agent_runner.kit_commit(k)
+
+
+def test_textwrap_unused():  # keeps the import list honest for linters
+    assert textwrap.dedent(" a") == "a"

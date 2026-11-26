@@ -1,5 +1,6 @@
 """UI control: jobs are whitelisted, stop and exclude work, the kit viewer stays inside the kit."""
 
+import json
 import time
 from pathlib import Path
 
@@ -125,3 +126,20 @@ def test_preflight_page_and_api_render(client):
     assert r.status_code == 200
     body = client.get("/api/preflight").json()
     assert {"total", "ok", "flaky", "excluded", "none", "rows"} <= body.keys()
+
+
+def test_run_page_shows_factory_checks(client: TestClient, settings: Settings) -> None:
+    _record(settings, "r1", RunStatus.DONE)
+    ev = {
+        "gates": {
+            "G1": {"status": "fail", "detail": "no test was added"},
+            "G5": {"status": "pass", "detail": "ok"},
+        },
+        "repair_rounds": 1,
+        "cost": {"calls": 3, "credits": 42},
+        "root_cause": "The slot was dropped too early.",
+        "review": {"approved": False, "reasons": ["hides the error"]},
+    }
+    (run_store.run_dir(settings, "r1") / "evidence.json").write_text(json.dumps(ev))
+    html = client.get("/runs/r1").text
+    assert "Factory checks" in html and "no test was added" in html and "hides the error" in html

@@ -5,7 +5,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 from factory_poc.config import Settings, get_settings
 from factory_poc.schemas.models import Arm, Configuration, RunRecord, RunRequest, RunStatus
-from factory_poc.services import agent_runner, audit, dataset, grader, run_store, usage
+from factory_poc.services import agent_runner, audit, dataset, factory_run, grader, run_store, usage
 
 _executor = ThreadPoolExecutor(max_workers=get_settings().workers, thread_name_prefix="poc-run")
 futures: dict[str, Future[None]] = {}  # run_id -> future, so a queued run can be cancelled
@@ -13,10 +13,12 @@ futures: dict[str, Future[None]] = {}  # run_id -> future, so a queued run can b
 
 def create_run(settings: Settings, req: RunRequest) -> RunRecord:
     dataset.get_task(settings, req.task_id)  # raises KeyError if unknown
-    if req.configuration is not Configuration.BASELINE:
-        # The factory configuration needs the kit mount and driver (plan Step 6); refuse rather than
-        # silently running a baseline under a factory label.
-        raise ValueError(f"configuration {req.configuration.value} is not runnable yet")
+    if req.configuration is Configuration.LEARNING_FACTORY:
+        # Needs the improver and the approval gate (plan Steps 7 and 8); refuse rather than silently
+        # running a fixed kit under a learning label.
+        raise ValueError("configuration learning_factory is not runnable yet")
+    if req.arm is not Arm.COPILOT and req.configuration is Configuration.FACTORY:
+        raise ValueError("the factory driver only supports the copilot arm")
     model = settings.copilot_model if req.arm is Arm.COPILOT else settings.claude_model
     record = RunRecord(
         run_id=run_store.new_run_id(req.task_id, req.arm.value, req.repetition),
@@ -49,6 +51,8 @@ def _execute(settings: Settings, run_id: str) -> None:
             raise RuntimeError("stopped by user before it started")
         task = dataset.get_task(settings, record.task_id)
         record = agent_runner.run_agent(settings, task, record)
+        if record.configuration is Configuration.FACTORY:
+            factory_run.apply_evidence(record, d)
         stage = "audit"
         record.network_audit = audit.audit_run(d, task.repo)
         if record.network_audit:
@@ -68,6 +72,8 @@ def _execute(settings: Settings, run_id: str) -> None:
         raw = agent_runner.read_raw_patch(settings, run_id)
         record.resolved, record.eval_log_path = grader.grade_agent_patch(settings, record.task_id, d, raw)
         record.patch_path = str(d / "patch.diff")
+        if record.configuration is Configuration.FACTORY:
+            factory_run.record_grade(record, d)
         record.status = RunStatus.DONE
     except Exception as exc:  # noqa: BLE001 - record the exact failure on the run, never crash the worker
         record.status = RunStatus.CANCELLED if (d / "stop.requested").exists() else RunStatus.FAILED

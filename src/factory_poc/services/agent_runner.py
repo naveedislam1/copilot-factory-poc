@@ -10,7 +10,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 from factory_poc.config import Settings
-from factory_poc.schemas.models import Arm, RunRecord, RunStatus, Task
+from factory_poc.schemas.models import Arm, Configuration, RunRecord, RunStatus, Task
 from factory_poc.services import images, run_store
 from factory_poc.services.images import image_tag
 
@@ -69,6 +69,51 @@ def _agent_command(settings: Settings, arm: Arm) -> str:
     )
 
 
+def kit_commit(kit_dir: Path) -> str:
+    """The commit of the kit that will be mounted. Refuses a kit with uncommitted edits (not reproducible)."""
+
+    def git(*a: str) -> str:
+        r = subprocess.run(["git", "-C", str(kit_dir), *a], capture_output=True, text=True, check=False)  # noqa: S603, S607
+        if r.returncode != 0:
+            raise RuntimeError(f"kit at {kit_dir} is not a git repository: {r.stderr.strip()[:200]}")
+        return r.stdout.strip()
+
+    if git("status", "--porcelain"):
+        raise RuntimeError(
+            f"kit at {kit_dir} has uncommitted changes; commit them so the run is reproducible"
+        )
+    return git("rev-parse", "HEAD")
+
+
+def _factory_mounts(
+    settings: Settings, task: Task, record: RunRecord, out: Path
+) -> tuple[list[str], list[str]]:
+    """Mounts and env for a factory run: the kit and the driver, read-only. Never the answer key."""
+    commit = kit_commit(settings.kit_dir)
+    if record.kit_version and record.kit_version != commit:
+        raise RuntimeError(f"requested kit {record.kit_version[:10]} but the mounted kit is {commit[:10]}")
+    record.kit_version = commit
+    (out / "problem_statement.txt").write_text(task.problem_statement)
+    s = settings
+    env = {
+        "DRIVER_BASE_COMMIT": task.base_commit, "DRIVER_MODEL": record.model, "DRIVER_KIT_VERSION": commit,
+        "DRIVER_RUN_ID": record.run_id, "DRIVER_TASK_ID": record.task_id,
+        "DRIVER_CLUSTER_ID": task.cluster_id or "",
+        "DRIVER_TOTAL_SECS": str(s.agent_timeout_min * 60 - 60),
+        "DRIVER_IMPLEMENT_SECS": str(int(s.factory_min_implement * 60)),
+        "DRIVER_REVIEW_SECS": str(int(s.factory_min_review * 60)),
+        "DRIVER_REPAIR_SECS": str(int(s.factory_min_repair * 60)),
+        "DRIVER_CREDITS_TOTAL": str(s.factory_credits_total),
+        "DRIVER_CREDITS_IMPLEMENT": str(s.factory_credits_implement),
+        "DRIVER_CREDITS_REVIEW": str(s.factory_credits_review),
+        "DRIVER_CREDITS_REPAIR": str(s.factory_credits_repair),
+        "DRIVER_MAX_REPAIRS": str(s.factory_max_repairs),
+    }  # fmt: skip
+    mounts = ["-v", f"{s.kit_dir.resolve()}:/kit:ro", "-v", f"{s.driver_dir}:/driver:ro"]
+    env_args = [a for k, v in env.items() for a in ("-e", f"{k}={v}")]
+    return mounts, env_args
+
+
 def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
     token_var = TOKEN_ENV[record.arm]
     # Shell environment wins; otherwise read it from the gitignored .env file.
@@ -86,11 +131,24 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
     (out / "prompt.txt").write_text(settings.prompt_wrapper.format(problem_statement=task.problem_statement))
 
     secs = settings.agent_timeout_min * 60
-    # The patch is taken inside the container, so new files are included (git add -A).
+    factory = record.configuration is not Configuration.BASELINE
+    mounts: list[str] = []
+    env_args: list[str] = []
+    if factory:
+        mounts, env_args = _factory_mounts(settings, task, record, out)
+        # The driver writes the merged transcript itself, so the shell must not also write to it.
+        run_part = (
+            f'PY=$(command -v python3 || command -v python); timeout {secs} "$PY" /driver/driver.py '
+            "> /out/driver_stdout.txt 2>&1"
+        )
+    else:
+        run_part = f"timeout {secs} {_agent_command(settings, record.arm)} > /out/transcript.txt 2>&1"
+    # The patch is taken inside the container, so new files are included (git add -A). The factory
+    # driver writes its own patch_raw.diff; the fallback covers a driver that died early.
     script = (
-        f"cd /testbed && timeout {secs} {_agent_command(settings, record.arm)} "
-        "> /out/transcript.txt 2>&1; echo $? > /out/agent_exit_code; "
-        f"git add -A && git diff --cached {task.base_commit} --text > /out/patch_raw.diff; "
+        f"cd /testbed && {run_part}; echo $? > /out/agent_exit_code; "
+        "[ -f /out/patch_raw.diff ] || "
+        f"(git add -A && git diff --cached {task.base_commit} --text > /out/patch_raw.diff); "
         # The container runs as root; on Linux hosts its files would be unreadable (and undeletable) for us.
         "chmod -R a+rwX /out"
     )
@@ -115,6 +173,8 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
         "COPILOT_OTEL_FILE_EXPORTER_PATH=/out/otel.jsonl",
         "-v",
         f"{out}:/out",
+        *mounts,
+        *env_args,
         "-w",
         "/testbed",
         tag,

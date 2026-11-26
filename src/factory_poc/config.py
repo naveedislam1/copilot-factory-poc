@@ -30,6 +30,16 @@ class Settings(BaseSettings):
     # Web UI login (HTTP basic). Both must be set to turn it on; empty = open (local use only).
     ui_user: str = ""
     ui_password: str = ""
+    # Factory (inner loop) budgets. Time is shared inside agent_timeout_min; credits are capped per call
+    # and per run (the CLI refuses a per-call cap below 30).
+    factory_min_implement: float = 18
+    factory_min_review: float = 4
+    factory_min_repair: float = 7
+    factory_credits_implement: int = 100
+    factory_credits_review: int = 40
+    factory_credits_repair: int = 40
+    factory_credits_total: int = 250
+    factory_max_repairs: int = 2
     run_cpus: str = ""
     run_memory: str = ""
     prompt_wrapper: str = (
@@ -64,6 +74,10 @@ class Settings(BaseSettings):
     @property
     def kit_dir(self) -> Path:
         return self.root / "kit"
+
+    @property
+    def driver_dir(self) -> Path:
+        return Path(__file__).resolve().parent / "driver"
 
     @property
     def harness_dir(self) -> Path:
