@@ -1,0 +1,77 @@
+{% extends "base.html" %}{% block body %}
+<style>
+.rp .hero{border-radius:12px;padding:18px 22px;margin:8px 0 18px;border:1px solid var(--line);border-left:8px solid var(--muted);background:var(--card)}
+.rp .hero.ok{border-left-color:var(--ok)}.rp .hero.bad{border-left-color:var(--bad)}.rp .hero.warn{border-left-color:var(--warn)}
+.rp .hero h1{margin:0 0 4px;font-size:26px}.rp .hero p{margin:0;font-size:16px}
+.rp .flow{position:relative;margin:10px 0 0 14px;padding-left:26px;border-left:3px solid var(--line)}
+.rp .step{position:relative;background:var(--card);border-radius:10px;padding:12px 16px;margin:0 0 12px;break-inside:avoid}
+.rp .step:before{content:"";position:absolute;left:-37px;top:18px;width:16px;height:16px;border-radius:50%;background:var(--muted);border:3px solid var(--bg)}
+.rp .step.ok:before{background:var(--ok)}.rp .step.bad:before{background:var(--bad)}.rp .step.warn:before{background:var(--warn)}
+.rp .step h3{margin:0;font-size:16px}.rp .step .what{margin:3px 0 6px;color:var(--muted);font-size:14px}
+.rp .tag{font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:1px 8px;border-radius:10px;border:1px solid var(--line);margin-left:8px;color:var(--muted);font-weight:500}
+.rp .row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:14px}
+.rp .bar{height:8px;border-radius:4px;background:var(--line);width:160px;overflow:hidden}.rp .bar i{display:block;height:100%;background:var(--accent)}
+.rp .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.rp .chk{background:var(--card);border-radius:10px;padding:12px 16px;border-top:4px solid var(--muted);break-inside:avoid}
+.rp .chk.ok{border-top-color:var(--ok)}.rp .chk.bad{border-top-color:var(--bad)}
+.rp .chk h3{margin:0 0 2px;font-size:15px}.rp .chk p{margin:2px 0;font-size:13.5px;color:var(--muted)}
+.rp .big{font-size:26px;font-weight:700;display:block}.rp .stat small{color:var(--muted)}
+.rp dl{margin:0}.rp dt{font-weight:600;margin-top:10px}.rp dd{margin:2px 0 0;color:var(--muted)}
+.rp blockquote{margin:6px 0;padding:8px 14px;border-left:4px solid var(--line);background:var(--card);border-radius:0 8px 8px 0}
+@media print{nav,.noprint,#toast{display:none!important}body{font-size:12.5px}main{padding:0}}
+</style>
+<div class="rp">
+<p class="noprint"><a href="/runs/{{ r.run_id }}">&larr; technical run page</a> &middot; <a href="#" onclick="window.print();return false">Save as PDF / print</a></p>
+<p class="muted">Run report &middot; {{ r.task_id }} &middot; {{ 'Software factory' if rp.factory else 'Plain AI agent (baseline)' }} &middot; {{ r.run_id }}</p>
+<div class="hero {{ rp.tone }}"><h1>{{ rp.headline }}</h1><p>{{ rp.sentence }}</p></div>
+
+<div class="stats">
+<div class="stat"><span class="big">{{ rp.cost.minutes if rp.cost.minutes is not none else '-' }}</span><small>minutes of AI work</small></div>
+<div class="stat"><span class="big">{{ rp.cost.credits if rp.cost.credits is not none else '-' }}</span><small>AI credits (about ${{ "%.2f"|format((rp.cost.credits or 0) / 100) }})</small></div>
+<div class="stat"><span class="big">{{ rp.cost.calls if rp.cost.calls else '-' }}</span><small>AI calls</small></div>
+{% if rp.factory %}<div class="stat"><span class="big">{{ rp.repair_rounds }}</span><small>repair rounds</small></div>{% endif %}
+{% if rp.patch.files %}<div class="stat"><span class="big">{{ rp.patch.files|length }}</span><small>files changed (+{{ rp.patch.lines_added }} / -{{ rp.patch.lines_removed }} lines)</small></div>{% endif %}
+</div>
+
+{% if rp.problem %}<h2>1. The problem the AI was given</h2><blockquote>{{ rp.problem }}{% if rp.problem|length >= 900 %}&hellip;{% endif %}</blockquote>{% endif %}
+
+<h2>2. What happened, step by step</h2>
+<p class="muted">Steps marked <b>AI</b> are done by the AI. Steps marked <b>Script</b> are plain programs that cannot be talked into a favourable answer.</p>
+<div class="flow">
+{% for s in rp.steps %}<div class="step {{ s.tone }}">
+<h3>{{ loop.index }}. {{ s.title }}<span class="tag">{{ s.who }}</span></h3>
+<div class="what">{{ s.what }}</div>
+<div class="row"><b class="{{ s.tone }}">{{ s.result }}</b>
+{% if s.secs is not none %}<span>{{ s.secs_text }}</span><span class="bar"><i style="width:{{ s.pct }}%"></i></span>{% endif %}
+{% if s.credits is not none %}<span>{{ s.credits }} credits</span>{% endif %}</div></div>{% endfor %}
+</div>
+
+{% if rp.checks %}<h2>3. The six checks</h2>
+<p class="muted">Each check is measured by a script from the files and test results. The AI cannot declare a check passed.</p>
+<div class="checks">{% for c in rp.checks %}<div class="chk {{ c.tone }}">
+<h3>{{ c.key }} &middot; {{ c.title }} &mdash; <span class="{{ c.tone }}">{{ 'passed' if c.status == 'pass' else ('not applicable' if c.status == 'na' else 'failed') }}</span></h3>
+<p>{{ c.plain }}</p>{% if c.detail %}<p><i>Evidence:</i> {{ c.detail[:200] }}</p>{% endif %}</div>{% endfor %}</div>
+<p class="muted">The patch is called <b>ready</b> only if G1, G2, G3, G5 and G6 all hold. G4 is advisory.{% if rp.ready_basis == 'reasoned' %} Here G1 was argued, not proven by a test.{% endif %}</p>
+{% endif %}
+
+{% if rp.root_cause or rp.review.reasons %}<h2>4. What the AI concluded</h2>
+{% if rp.root_cause %}<p><b>Why the bug happened (the agent's own words):</b></p><blockquote>{{ rp.root_cause }}</blockquote>{% endif %}
+{% if rp.review.reasons %}<p><b>The second AI's review &mdash; {{ 'approved' if rp.review.approved else 'rejected' }}:</b></p>{% for t in rp.review.reasons %}<blockquote>{{ t }}</blockquote>{% endfor %}{% endif %}
+{% endif %}
+
+<h2>{{ 5 if rp.root_cause or rp.review.reasons else 4 }}. The grader</h2>
+<p>After the AI has finished, a <b>separate grader</b> runs a set of hidden tests the AI has never seen. This is the real score: it says whether the bug is truly fixed.
+The factory's own verdict is only a <i>claim</i>; the grader decides whether the claim was right.</p>
+<p><b class="{{ 'ok' if r.resolved else ('bad' if r.resolved is false else 'muted') }}">{{ 'Hidden tests pass: the bug is fixed.' if r.resolved else ('Hidden tests fail: the bug is not fixed.' if r.resolved is false else 'Not graded yet.') }}</b></p>
+
+<h2>Words used in this report</h2>
+<dl>
+<dt>Issue</dt><dd>A real bug report taken from an open-source project, written by its users.</dd>
+<dt>AI agent / AI call</dt><dd>The coding assistant (GitHub Copilot) that reads the project and edits files. Each time it is started is one call.</dd>
+<dt>Software factory</dt><dd>A fixed process around the agent: fix, check, review, repair. The aim is to catch weak patches before a person sees them.</dd>
+<dt>Baseline</dt><dd>The plain agent with no factory process. It is what the factory is compared against.</dd>
+<dt>Hidden tests</dt><dd>Tests written by the project's own developers for this bug. The AI never sees them. They are the only real measure of success.</dd>
+<dt>Credits</dt><dd>What the AI service charges. About 100 credits is one US dollar.</dd>
+<dt>Ready / not ready</dt><dd>The factory's own claim that a patch is good enough to hand to a person.</dd>
+</dl>
+</div>{% endblock %}

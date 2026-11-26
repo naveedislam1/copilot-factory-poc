@@ -143,3 +143,40 @@ def test_run_page_shows_factory_checks(client: TestClient, settings: Settings) -
     (run_store.run_dir(settings, "r1") / "evidence.json").write_text(json.dumps(ev))
     html = client.get("/runs/r1").text
     assert "Factory checks" in html and "no test was added" in html and "hides the error" in html
+
+
+def test_run_report_explains_steps_checks_and_grading(client: TestClient, settings: Settings) -> None:
+    r = RunRecord(
+        run_id="r2",
+        task_id="t",
+        arm="copilot",
+        model="m",
+        status=RunStatus.DONE,
+        configuration="factory",
+        resolved=False,
+    )
+    run_store.save(settings, r)
+    d = run_store.run_dir(settings, "r2")
+    ev = {
+        "verdict": {"ready": True, "reason": "all key checks hold", "ready_basis": "proven"},
+        "gates": {"G1": {"status": "pass", "detail": "ok"}, "G5": {"status": "pass", "detail": "ok"}},
+        "repair_rounds": 1,
+        "cost": {"calls": 3, "credits": 42, "minutes": 4.2},
+        "root_cause": "The slot was dropped too early.",
+        "review": {"approved": True, "reasons": ["small and sound"]},
+        "patch_summary": {"files": ["a.py"], "lines_added": 3, "lines_removed": 1},
+        "problem_statement": "Sync standby is chosen wrongly.",
+    }
+    (d / "evidence.json").write_text(json.dumps(ev))
+    events = [
+        {"t": 60, "phase": "implement", "rc": 0, "secs": 60.0, "credits": 15.0},
+        {"t": 61, "phase": "gates", "round": 0, "failed": ["G5"]},
+        {"t": 80, "phase": "repair-1", "rc": 0, "secs": 19.0, "credits": 6.0},
+    ]
+    (d / "driver_events.json").write_text(json.dumps(events))
+    html = client.get("/runs/r2/report").text
+    assert "Said ready, but wrong" in html  # factory said ready, hidden tests failed
+    assert "AI repairs what was found" in html and "The six checks" in html
+    assert "The slot was dropped too early." in html and "The grader" in html
+    assert client.get("/runs/r2").status_code == 200 and "/runs/r2/report" in client.get("/runs/r2").text
+    assert client.get("/runs/nope/report").status_code == 404
