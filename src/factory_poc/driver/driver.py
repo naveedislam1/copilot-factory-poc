@@ -374,6 +374,7 @@ class Driver:
         usage.unlink(missing_ok=True)
         cmd = [
             cfg.copilot, "-p", prompt, "--model", cfg.model, "--allow-all-tools", "--no-ask-user",
+            "--add-dir", str(cfg.out), "--add-dir", "/kit",
             "--no-auto-update", "--disable-builtin-mcps", "--log-dir", str(cfg.out / "copilot-logs"),
             "--log-level", "debug", "--usage-output-file", str(usage), "--max-ai-credits", str(cap_now),
         ]  # fmt: skip
