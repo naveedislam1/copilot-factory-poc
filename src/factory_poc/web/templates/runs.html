@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block body %}
 <h1>Runs</h1>
-<div class="bar"><label>Show <select id="f" onchange="flt()"><option value="">all</option><option>queued</option><option>running</option><option>grading</option><option>done</option><option>failed</option><option>cancelled</option></select></label>
+<div class="bar"><label>Show <select id="f" onchange="flt()"><option value="" selected>hide failed and stopped</option><option value="all">all</option><option>queued</option><option>running</option><option>grading</option><option>done</option><option>failed</option><option>cancelled</option></select></label>
 <span class="muted">{{ runs|length }} runs</span></div>
 <div class="scroll"><table id="t">
 <tr><th>Run</th><th>Task</th><th>Model</th><th>Config</th><th>Status</th><th>Result</th><th>Min</th><th>USD est.</th><th></th></tr>
@@ -11,6 +11,7 @@
 <td>{{ r.minutes if r.minutes is not none else '-' }}</td><td>{{ ('$%.2f'|format(r.usage.usd_estimate)) if r.usage else '-' }}</td>
 <td>{% if r.status.value in ('queued','running','grading') %}<button class="danger" onclick="act(this,'POST','/api/runs/{{ r.run_id }}/stop',undefined,'Stop requested')">Stop</button>{% endif %}</td></tr>{% endfor %}
 </table></div>
-<script>function flt(){const v=document.getElementById('f').value;document.querySelectorAll('#t tr[data-s]').forEach(tr=>tr.style.display=(!v||tr.dataset.s===v)?'':'none')}</script>
+<script>function flt(){const v=document.getElementById('f').value;document.querySelectorAll('#t tr[data-s]').forEach(tr=>tr.style.display=(v==='all'||(!v&&!['failed','cancelled'].includes(tr.dataset.s))||tr.dataset.s===v)?'':'none')}</script>
+<script>flt()</script>
 {% if runs|selectattr('status.value','in',['queued','running','grading'])|list %}<meta http-equiv="refresh" content="20">{% endif %}
 {% endblock %}
