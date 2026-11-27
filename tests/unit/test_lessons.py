@@ -1,0 +1,253 @@
+# ruff: noqa: E501
+"""Step 8: evidence, the leak guard, the improver flow and the approval gate (fake improver, real git)."""
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from factory_poc.api.deps import get_settings
+from factory_poc.config import Settings
+from factory_poc.main import create_app
+from factory_poc.schemas.models import LessonStatus, RunRecord, RunStatus, Stage, Task
+from factory_poc.services import budget, clustering, evidence, guard, kitstore, lessons, run_store
+
+COPIED = "self.dcs.touch_member(data, permanent=True) and then reset the leader timeline"  # 30+ chars
+
+
+def _key(i: int) -> dict[str, object]:
+    return {
+        "instance_id": f"patroni__patroni-{i}",
+        "issue_numbers": [f"{i}"],
+        "pull_number": 9000 + i,
+        "FAIL_TO_PASS": [f"tests/test_ha.py::TestHa::test_quorum_switchover_{i}"],
+        "PASS_TO_PASS": ["tests/test_ha.py::TestHa::test_existing"],
+        "patch": f"--- a/x\n+++ b/x\n+    {COPIED} {i}\n",
+        "test_patch": "",
+    }
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    root = tmp_path
+    (root / "experiment").mkdir()
+    (root / "experiment" / "protocol.yaml").write_text("model:\n  copilot: pinned-model\n")
+    (root / "tasks").mkdir()
+    (root / "answer-key").mkdir()
+    for i in (1, 2, 3, 4):
+        t = Task(
+            instance_id=f"patroni__patroni-{i}", repo="patroni/patroni", created_at=f"2025-0{i}-01T00:00:00Z",
+            base_commit="abc", problem_statement=f"# Issue {i}\nsomething is wrong with part {i}", docker_image="img",
+        )  # fmt: skip
+        (root / "tasks" / f"{t.instance_id}.json").write_text(t.model_dump_json())
+        (root / "answer-key" / f"{t.instance_id}.json").write_text(json.dumps(_key(i)))
+    kit = root / "kit"
+    (kit / "knowledge").mkdir(parents=True)
+    (kit / "skills").mkdir()
+    (kit / "INDEX.md").write_text("# index\n")
+    (kit / "knowledge" / "slots.md").write_text("# slots\nline one\n")
+    (kit / "skills" / "ready.md").write_text("ready\n")
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "v0"], ["tag", "v0"]):
+        kitstore.git(kit, *args)
+    s = Settings(root=root)
+    answer = json.dumps(
+        {"clusters": [
+            {"name": "A", "task_ids": ["patroni__patroni-1", "patroni__patroni-2"]},
+            {"name": "B", "task_ids": ["patroni__patroni-3", "patroni__patroni-4"]},
+        ]}
+    )  # fmt: skip
+    clustering.write_draft(s, clustering.parse_draft(answer, clustering.patroni_tasks(s)), "ai")
+    clustering.freeze(s)
+    return s
+
+
+def _run(s: Settings, rid: str, task: int, resolved: bool, **kw: object) -> None:
+    r = RunRecord(
+        run_id=rid, task_id=f"patroni__patroni-{task}", arm="copilot", model="m", status=kw.get("status", RunStatus.DONE),
+        configuration="factory", stage=kw.get("stage", Stage.MAIN), resolved=resolved, ready=True,
+    )  # fmt: skip
+    if kw.get("excluded"):
+        r.exclude("test")
+    run_store.save(s, r)
+    ev = {
+        "verdict": {"ready": True, "reason": "all checks passed", "ready_basis": "proven"},
+        "gates": {"G1": {"status": "pass", "detail": "ok"}},
+        "problem_statement": f"issue text {task}", "root_cause": "it was wrong",
+        "review": {"approved": True, "reasons": ["fine"]}, "patch_summary": {"files": ["a.py"]},
+        "kit_items_loaded": [], "test_output_tail": "5 passed",
+    }  # fmt: skip
+    (run_store.run_dir(s, rid) / "evidence.json").write_text(json.dumps(ev))
+
+
+def _fake_improver(
+    edit: dict[str, str], credits: float = 12.5, summary: str = "Check slots first\nThe agent skipped it."
+):
+    def run(_s: Settings, out: Path, work: Path, _token: str, _model: str) -> float:
+        for name, text in edit.items():
+            p = work / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        if summary:
+            (out / "summary.txt").write_text(summary)
+        return credits
+
+    return run
+
+
+# ---------------- guard ----------------
+
+
+def test_guard_passes_clean_text_and_names_only_the_rule_that_fired(settings: Settings) -> None:
+    assert guard.check(settings, "When you change slot handling, also check the replica side.").ok
+    cases = {
+        "names a benchmark task": "this happened in patroni__patroni-2 once",
+        "names a benchmark task ": "see patroni-3 for an example",
+        "refers to a benchmark issue or pull request number": "as in issue #4 and pull/9001",
+        "contains the name of a hidden test": "run test_quorum_switchover_1 after changes",
+        "contains 30 or more characters copied from a real fix": f"Use: {COPIED} 2 here",
+    }
+    for reason, text in cases.items():
+        result = guard.check(settings, text)
+        assert not result.ok and reason.strip() in result.reasons, (text, result)
+        assert all(COPIED not in r and "9001" not in r for r in result.reasons)  # never echoes the answer
+
+
+def test_guard_reads_test_lists_given_as_text(settings: Settings) -> None:
+    key = _key(2)
+    key["FAIL_TO_PASS"] = json.dumps(["tests/a.py::T::test_something_specific"])
+    (settings.root / "answer-key" / "patroni__patroni-2.json").write_text(json.dumps(key))
+    assert not guard.check(settings, "mentions test_something_specific by name").ok
+
+
+# ---------------- evidence ----------------
+
+
+def test_evidence_is_failures_up_to_the_task_in_the_cluster_only(settings: Settings) -> None:
+    _run(settings, "r1", 1, False)
+    _run(settings, "r2", 2, False)
+    _run(settings, "r3", 1, True)  # solved: not evidence
+    _run(settings, "r4", 3, False)  # other cluster
+    _run(settings, "r5", 1, False, excluded=True)
+    _run(settings, "r6", 1, False, stage=Stage.LEARNING_DEV)  # practice stage is not read by default
+    got = evidence.evidence_for(settings, "c1", "patroni__patroni-1")
+    assert [e["run_id"] for e in got] == ["r1"]  # task 2 comes after task 1: not learned from yet
+    got = evidence.evidence_for(settings, "c1", "patroni__patroni-2")
+    assert [e["run_id"] for e in got] == ["r1", "r2"]
+    assert [
+        e["run_id"]
+        for e in evidence.evidence_for(settings, "c1", "patroni__patroni-1", (Stage.LEARNING_DEV,))
+    ] == ["r6"]
+
+
+def test_evidence_needs_frozen_clusters_and_refuses_the_answer_key(settings: Settings) -> None:
+    clustering.frozen_path(settings).unlink()
+    with pytest.raises(ValueError, match="not frozen"):
+        evidence.evidence_for(settings, "c1", "patroni__patroni-1")
+    with pytest.raises(evidence.EvidenceFirewall):
+        evidence._read_evidence(settings, "../../answer-key/patroni__patroni-1")  # noqa: SLF001
+
+
+def test_evidence_text_hides_task_ids(settings: Settings) -> None:
+    _run(settings, "r1", 1, False)
+    text = lessons.evidence_text(evidence.evidence_for(settings, "c1", "patroni__patroni-1"))
+    assert "Run 1" in text and "patroni__patroni" not in text and "issue text 1" in text
+
+
+# ---------------- propose, approve, reject ----------------
+
+
+def _propose(settings: Settings, monkeypatch: pytest.MonkeyPatch, edit: dict[str, str], **kw: object):
+    _run(settings, "r1", 1, False)
+    monkeypatch.setattr(lessons, "_run_improver", _fake_improver(edit, **kw))
+    return lessons.propose(settings, "c1", "patroni__patroni-1", "tok")
+
+
+def test_a_good_lesson_waits_for_approval_and_leaves_the_live_kit_untouched(
+    settings: Settings, monkeypatch
+) -> None:
+    lesson = _propose(
+        settings, monkeypatch, {"knowledge/slots.md": "# slots\nline one\nCheck replica slots too.\n"}
+    )
+    assert lesson.status is LessonStatus.PROPOSED and lesson.title == "Check slots first"
+    assert lesson.files == ["knowledge/slots.md"] and "Check replica slots too." in lesson.diff
+    assert lesson.credits == 12.5 and lesson.source_run_ids == ["r1"]
+    assert kitstore.is_clean(settings) and kitstore.current_branch(settings) == "main"
+    assert "Check replica slots too." not in (settings.root / "kit" / "knowledge" / "slots.md").read_text()
+
+
+def test_approving_merges_tags_the_next_version_and_cleans_up(settings: Settings, monkeypatch) -> None:
+    lesson = _propose(
+        settings, monkeypatch, {"knowledge/slots.md": "# slots\nline one\nCheck replica slots too.\n"}
+    )
+    done = lessons.approve(settings, lesson.lesson_id)
+    assert done.status is LessonStatus.APPROVED and done.kit_version_after == "v1" and done.commit_sha
+    assert "Check replica slots too." in (settings.root / "kit" / "knowledge" / "slots.md").read_text()
+    assert kitstore.is_clean(settings) and "lesson/L001" not in kitstore.git(settings.root / "kit", "branch")
+    with pytest.raises(ValueError, match="only a proposed"):
+        lessons.approve(settings, lesson.lesson_id)
+
+
+def test_approval_is_refused_while_a_run_is_active(settings: Settings, monkeypatch) -> None:
+    lesson = _propose(settings, monkeypatch, {"knowledge/slots.md": "# slots\nmore\n"})
+    run_store.save(
+        settings, RunRecord(run_id="live", task_id="t", arm="copilot", model="m", status=RunStatus.RUNNING)
+    )
+    with pytest.raises(ValueError, match="run is active"):
+        lessons.approve(settings, lesson.lesson_id)
+    assert lessons.load(settings, lesson.lesson_id).status is LessonStatus.PROPOSED
+
+
+def test_rejecting_deletes_the_branch_and_keeps_the_reason(settings: Settings, monkeypatch) -> None:
+    lesson = _propose(settings, monkeypatch, {"knowledge/slots.md": "# slots\nmore\n"})
+    out = lessons.reject(settings, lesson.lesson_id, "too vague")
+    assert out.status is LessonStatus.REJECTED and out.rejected_reason == "too vague" and out.branch is None
+    assert "lesson/L001" not in kitstore.git(settings.root / "kit", "branch")
+    assert kitstore.next_version(settings) == "v1"  # nothing was tagged
+
+
+@pytest.mark.parametrize(
+    ("edit", "reason"),
+    [
+        ({"knowledge/slots.md": "# slots\nHappened in patroni__patroni-3 before.\n"}, "guard"),
+        ({"knowledge/slots.md": f"# slots\n{COPIED} 1\n"}, "guard"),
+        ({"skills/ready.md": "ready, but changed\n"}, "outside companion/"),
+        ({"knowledge/a.md": "a\n", "knowledge/b.md": "b\n", "knowledge/c.md": "c\n"}, "too large"),
+        ({"knowledge/slots.md": "# slots\n" + "\n".join(f"line {i}" for i in range(60))}, "too large"),
+        ({}, "no change"),
+    ],
+)
+def test_bad_lessons_are_rejected_by_the_harness_and_leave_nothing_behind(
+    settings: Settings, monkeypatch, edit, reason
+) -> None:
+    lesson = _propose(settings, monkeypatch, edit)
+    assert lesson.status is LessonStatus.REJECTED and reason in lesson.rejected_reason and lesson.diff == ""
+    assert COPIED not in lesson.rejected_reason
+    assert kitstore.is_clean(settings) and "lesson/L001" not in kitstore.git(settings.root / "kit", "branch")
+    assert kitstore.next_version(settings) == "v1"
+
+
+def test_no_failures_means_nothing_to_learn(settings: Settings, monkeypatch) -> None:
+    _run(settings, "r1", 1, True)
+    monkeypatch.setattr(lessons, "_run_improver", _fake_improver({}))
+    assert lessons.propose(settings, "c1", "patroni__patroni-1", "tok") is None
+
+
+def test_lesson_credits_count_in_the_budget(settings: Settings, monkeypatch) -> None:
+    _propose(settings, monkeypatch, {"knowledge/slots.md": "# slots\nmore\n"}, credits=20.0)
+    assert budget.snapshot(settings)["spent"] == 20.0
+
+
+def test_api_and_page(settings: Settings, monkeypatch) -> None:
+    _propose(settings, monkeypatch, {"knowledge/slots.md": "# slots\nCheck replica slots too.\n"})
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    c = TestClient(app)
+    page = c.get("/lessons").text
+    assert "Check slots first" in page and "Approve" in page and "Check replica slots too." in page
+    assert c.post("/api/lessons/L009/approve").status_code == 404
+    assert c.post("/api/lessons/L001/approve").status_code == 200
+    assert c.post("/api/lessons/L001/approve").status_code == 409
+    assert (
+        "approved" in c.get("/lessons").text and c.get("/api/lessons").json()[0]["kit_version_after"] == "v1"
+    )

@@ -6,6 +6,7 @@ SRC = Path(__file__).resolve().parents[2] / "src" / "factory_poc"
 ALLOWED = {
     "services/dataset.py",  # splits the dataset, defines read_answer_key
     "services/grader.py",  # official grading
+    "services/guard.py",  # compares lessons with the answer key; reports only which rule fired
     "services/validation.py",  # scores probes and baseline runs
     "config.py",  # defines answer_key_dir
 }

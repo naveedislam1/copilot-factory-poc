@@ -87,6 +87,14 @@ class Lesson(BaseModel):
     status: LessonStatus = LessonStatus.PROPOSED
     commit_sha: str | None = None
     kit_version_after: str | None = None
+    title: str = ""
+    summary: str = ""
+    branch: str | None = None
+    diff: str = ""
+    credits: float = 0.0  # what the improver call cost; counted in the experiment budget
+    rejected_reason: str | None = None
+    created_at: str | None = None
+    practice: bool = False  # made from draft clusters or practice runs: never part of the experiment
 
     @model_validator(mode="after")
     def _only_lesson_folders(self) -> "Lesson":

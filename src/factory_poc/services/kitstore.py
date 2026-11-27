@@ -1,0 +1,114 @@
+"""Git operations on the kit repository. The live kit folder stays clean and on main.
+
+A lesson is prepared in a separate worktree on its own branch, so a factory run mounting the live kit never
+sees a half-made change. Approving a lesson fast-forwards main to the branch and tags the next version.
+"""
+
+import re
+import subprocess
+from pathlib import Path
+
+from factory_poc.config import Settings
+
+IDENTITY = [
+    "-c",
+    "user.name=factory-improver",
+    "-c",
+    "user.email=improver@factory.invalid",
+    "-c",
+    "safe.directory=*",
+]
+LESSON_FOLDERS = ("companion", "knowledge", "checks")
+
+
+class KitError(RuntimeError):
+    pass
+
+
+def kit_dir(settings: Settings) -> Path:
+    return settings.root / "kit"
+
+
+def git(repo: Path, *args: str, check: bool = True) -> str:
+    proc = subprocess.run(
+        ["git", *IDENTITY, "-C", str(repo), *args], capture_output=True, text=True, check=False
+    )
+    if check and proc.returncode != 0:
+        raise KitError(f"git {' '.join(args)} failed: {(proc.stderr or proc.stdout).strip()[:300]}")
+    return proc.stdout
+
+
+def current_branch(settings: Settings) -> str:
+    return git(kit_dir(settings), "branch", "--show-current").strip()
+
+
+def is_clean(settings: Settings) -> bool:
+    return git(kit_dir(settings), "status", "--porcelain").strip() == ""
+
+
+def next_version(settings: Settings) -> str:
+    nums = [
+        int(m.group(1)) for t in git(kit_dir(settings), "tag").split() if (m := re.fullmatch(r"v(\d+)", t))
+    ]
+    return f"v{max(nums, default=-1) + 1}"
+
+
+def head_commit(settings: Settings) -> str:
+    return git(kit_dir(settings), "rev-parse", "HEAD").strip()
+
+
+def start_branch(settings: Settings, branch: str, work: Path) -> None:
+    """Create `branch` from main in a fresh worktree at `work`."""
+    if not is_clean(settings) or current_branch(settings) != "main":
+        raise KitError("the live kit must be clean and on main before a lesson is prepared")
+    git(kit_dir(settings), "worktree", "add", "-b", branch, str(work), "main")
+
+
+def changed_files(work: Path) -> list[str]:
+    git(work, "add", "-A")
+    return [ln for ln in git(work, "diff", "--cached", "--name-only").splitlines() if ln]
+
+
+def added_text(work: Path) -> str:
+    """The lines a lesson adds (staged diff against main), without the diff markers."""
+    git(work, "add", "-A")
+    diff = git(work, "diff", "--cached", "--unified=0")
+    return "\n".join(ln[1:] for ln in diff.splitlines() if ln.startswith("+") and not ln.startswith("+++"))
+
+
+def lines_changed(work: Path) -> int:
+    git(work, "add", "-A")
+    stat = git(work, "diff", "--cached", "--numstat")
+    return sum(int(a) + int(d) for a, d, _ in (ln.split("\t") for ln in stat.splitlines() if ln) if a != "-")
+
+
+def commit(work: Path, message: str) -> str:
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", message)
+    return git(work, "rev-parse", "HEAD").strip()
+
+
+def branch_diff(settings: Settings, branch: str) -> str:
+    return git(kit_dir(settings), "diff", f"main..{branch}")
+
+
+def branch_added_text(settings: Settings, branch: str) -> str:
+    diff = git(kit_dir(settings), "diff", "--unified=0", f"main..{branch}")
+    return "\n".join(ln[1:] for ln in diff.splitlines() if ln.startswith("+") and not ln.startswith("+++"))
+
+
+def merge_and_tag(settings: Settings, branch: str) -> tuple[str, str]:
+    """Fast-forward main to `branch` and tag the next version. Returns (commit, version)."""
+    if not is_clean(settings) or current_branch(settings) != "main":
+        raise KitError("the live kit must be clean and on main to approve a lesson")
+    git(kit_dir(settings), "merge", "--ff-only", branch)
+    version = next_version(settings)
+    git(kit_dir(settings), "tag", version)
+    return head_commit(settings), version
+
+
+def discard(settings: Settings, branch: str, work: Path) -> None:
+    """Remove a lesson's worktree and branch (after a rejection, a guard failure or a merge)."""
+    git(kit_dir(settings), "worktree", "remove", "--force", str(work), check=False)
+    git(kit_dir(settings), "branch", "-D", branch, check=False)
+    git(kit_dir(settings), "worktree", "prune", check=False)

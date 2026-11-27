@@ -9,7 +9,7 @@ if the cap has been reached in the meantime. A cap of 0 turns the check off.
 from typing import Any
 
 from factory_poc.config import Settings
-from factory_poc.services import control, run_store
+from factory_poc.services import control, lessons, run_store
 
 
 class BudgetExceeded(ValueError):
@@ -18,7 +18,9 @@ class BudgetExceeded(ValueError):
 
 def snapshot(settings: Settings) -> dict[str, Any]:
     runs = run_store.list_runs(settings)
-    spent = sum(r.usage.ai_credits for r in runs if r.usage)
+    spent = sum(r.usage.ai_credits for r in runs if r.usage) + sum(
+        x.credits for x in lessons.list_lessons(settings)
+    )
     waiting = sum(1 for r in runs if r.status in control.ACTIVE and not r.usage)
     reserved = waiting * settings.budget_estimate_per_run
     total = float(settings.budget_credits_total)

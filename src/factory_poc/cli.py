@@ -171,6 +171,37 @@ def cluster_draft() -> None:
         typer.echo(f"{c.cluster_id} {c.name}: {len(c.task_ids)} tasks")
 
 
+@app.command("lesson-propose")
+def lesson_propose(
+    cluster_id: str,
+    up_to_task_id: str,
+    stage: Stage = Stage.MAIN,
+    from_draft: bool = False,
+) -> None:
+    """Make one lesson (a proposed change to the kit) from the failed factory runs in a cluster so far.
+
+    The lesson waits on the Lessons page for a person to approve or reject it. --from-draft and a stage other
+    than main are for practice only: the lesson is marked practice.
+    """
+    import os
+
+    from dotenv import dotenv_values
+
+    from factory_poc.services import lessons
+
+    s = get_settings()
+    token = os.environ.get("COPILOT_GITHUB_TOKEN") or dotenv_values(s.root / ".env").get(
+        "COPILOT_GITHUB_TOKEN"
+    )
+    if not token:
+        raise typer.BadParameter("COPILOT_GITHUB_TOKEN is not set in the environment or in .env")
+    lesson = lessons.propose(s, cluster_id, up_to_task_id, token, stages=(stage,), allow_draft=from_draft)
+    if lesson is None:
+        typer.echo("nothing to learn from: no failed factory runs in this cluster yet")
+        return
+    typer.echo(f"{lesson.lesson_id} {lesson.status.value}: {lesson.title or lesson.rejected_reason}")
+
+
 @app.command("audit-run")
 def audit_run(run_id: str) -> None:
     """Search one finished run for URLs into the upstream repository."""

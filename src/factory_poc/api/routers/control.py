@@ -13,6 +13,8 @@ from factory_poc.services import (
     clustering,
     control,
     jobs,
+    kitstore,
+    lessons,
     overview,
     pipeline,
     precision,
@@ -78,6 +80,34 @@ def post_clusters_freeze(settings: SettingsDep) -> dict[str, Any]:
         return clustering.freeze(settings)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
+
+
+class RejectRequest(BaseModel):
+    reason: str = ""
+
+
+@router.get("/lessons")
+def get_lessons(settings: SettingsDep) -> list[dict[str, Any]]:
+    return [x.model_dump() for x in lessons.list_lessons(settings)]
+
+
+def _lesson_action(fn: Any, *args: Any) -> dict[str, Any]:
+    try:
+        return fn(*args).model_dump()  # type: ignore[no-any-return]
+    except KeyError:
+        raise HTTPException(404, "unknown lesson") from None
+    except (ValueError, kitstore.KitError) as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@router.post("/lessons/{lesson_id}/approve")
+def approve_lesson(lesson_id: str, settings: SettingsDep) -> dict[str, Any]:
+    return _lesson_action(lessons.approve, settings, lesson_id)
+
+
+@router.post("/lessons/{lesson_id}/reject")
+def reject_lesson(lesson_id: str, req: RejectRequest, settings: SettingsDep) -> dict[str, Any]:
+    return _lesson_action(lessons.reject, settings, lesson_id, req.reason)
 
 
 @router.get("/budget")

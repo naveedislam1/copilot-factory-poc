@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block body %}
+<style>
+.ls .card{margin:12px 0}.ls h3{margin:0 0 2px;font-size:16px}.ls pre{max-height:320px}
+.ls .tag{font-size:12px;padding:1px 9px;border-radius:10px;border:1px solid var(--line);margin-left:6px}
+</style>
+<div class="ls">
+<h1>Lessons</h1>
+<p>A lesson is one small change to the kit, written by the AI after studying failed fixes. Nothing reaches the kit until a person approves it here.</p>
+{% for l in lessons %}<div class="card">
+<h3>{{ l.lesson_id }} &middot; {{ l.title or 'No title' }}
+<span class="tag {{ 'ok' if l.status == 'approved' else ('bad' if l.status == 'rejected' else 'warn') }}">{{ l.status }}</span>
+{% if l.practice %}<span class="tag muted">practice</span>{% endif %}</h3>
+<p class="muted">Cluster {{ l.cluster_id }} &middot; learned from {{ l.source_run_ids|length }} failed run(s) &middot; {{ l.credits }} credits{% if l.kit_version_after %} &middot; now kit <b>{{ l.kit_version_after }}</b>{% endif %}</p>
+{% if l.summary %}<p>{{ l.summary }}</p>{% endif %}
+{% if l.rejected_reason %}<p class="bad">Rejected: {{ l.rejected_reason }}</p>{% endif %}
+{% if l.files %}<p class="muted">Changes: {{ l.files|join(', ') }}</p>{% endif %}
+{% if l.diff %}<details open><summary>The change</summary><pre>{{ l.diff }}</pre></details>{% endif %}
+{% if l.status == 'proposed' %}<div class="bar">
+<button class="primary" onclick="if(confirm('Approve {{ l.lesson_id }}? It is added to the kit and a new kit version is created.'))act(this,'POST','/api/lessons/{{ l.lesson_id }}/approve',undefined,'Approved')">Approve</button>
+<button class="danger" onclick="const r=prompt('Why reject it? (optional)');if(r!==null)act(this,'POST','/api/lessons/{{ l.lesson_id }}/reject',{reason:r},'Rejected')">Reject</button></div>{% endif %}
+</div>{% else %}<p class="muted">No lessons yet. The improver makes them after factory runs fail in a cluster.</p>{% endfor %}
+</div>{% endblock %}
