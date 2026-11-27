@@ -17,6 +17,7 @@ from factory_poc.services import (
     jobs,
     lessons,
     metrics,
+    orchestrator,
     overview,
     precision,
     report,
@@ -165,7 +166,24 @@ def clusters_page(request: Request, settings: SettingsDep) -> HTMLResponse:
 @router.get("/lessons", response_class=HTMLResponse)
 def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
     items = [x.model_dump() for x in reversed(lessons.list_lessons(settings))]
-    return _page(request, "lessons.html", {"nav": "lessons", "lessons": items})
+    learn = {}
+    for practice in (True, False):
+        try:
+            learn[practice] = orchestrator.status(settings, practice)
+        except ValueError as exc:
+            learn[practice] = {"error": str(exc)}
+    running = [j for j in jobs.list_jobs(settings) if j.kind.startswith("learn") and jobs.is_running(j)]
+    return _page(
+        request,
+        "lessons.html",
+        {
+            "nav": "lessons",
+            "lessons": items,
+            "learn": learn,
+            "frozen": clustering.read_frozen(settings) is not None,
+            "learn_job": running[0] if running else None,
+        },
+    )
 
 
 @router.get("/results", response_class=HTMLResponse)

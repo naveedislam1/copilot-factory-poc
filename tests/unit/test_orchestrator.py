@@ -136,3 +136,18 @@ def test_blocks_without_frozen_clusters(tmp_path: Path) -> None:
     (tmp_path / "experiment").mkdir()
     with pytest.raises(ValueError, match="not frozen"):
         orchestrator.next_action(Settings(root=tmp_path))
+
+
+def test_lessons_page_shows_the_learning_panel_and_jobs_exist(settings: Settings) -> None:  # noqa: F811
+    from fastapi.testclient import TestClient
+
+    from factory_poc.api.deps import get_settings
+    from factory_poc.main import create_app
+    from factory_poc.services import jobs
+
+    assert {"learn", "learn-practice"} <= set(jobs.KINDS)
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    page = TestClient(app).get("/lessons")
+    assert page.status_code == 200 and "Learning run" in page.text and "Start / continue" in page.text
+    assert "Next: test task 1" in page.text

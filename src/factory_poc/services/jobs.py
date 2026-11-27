@@ -45,6 +45,16 @@ KINDS: dict[str, tuple[list[str], bool, str]] = {
         False,
         "Draft task clusters with the model from the issue text only (a few Copilot credits)",
     ),
+    "learn-practice": (
+        ["learn", "--practice"],
+        False,
+        "Learning factory on the draft clusters: practice only, nothing counts (uses Copilot credits)",
+    ),
+    "learn": (
+        ["learn"],
+        False,
+        "Learning factory on the frozen clusters: the real experiment (uses Copilot credits)",
+    ),
     "probe-ab": (["probe-ab"], True, "Memorization probes A and B for one task (uses Copilot credits)"),
 }
 

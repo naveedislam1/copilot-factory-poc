@@ -6,6 +6,23 @@
 <div class="ls">
 <h1>Lessons</h1>
 <p>A lesson is one small change to the kit, written by the AI after studying failed fixes. Nothing reaches the kit until a person approves it here.</p>
+{% set practice = not frozen %}{% set L = learn[practice] %}
+<div class="card"><h3>Learning run {% if practice %}<span class="tag muted">practice: clusters not frozen</span>{% else %}<span class="tag ok">real: frozen clusters</span>{% endif %}</h3>
+{% if L.error %}<p class="muted">{{ L.error }}. Create and freeze the groups on the <a href="/clusters">Clusters</a> page first.</p>
+{% else %}{% set n = L.next %}
+<p><b>{% if n.kind == 'run' %}Next: test task {{ n.task_id.split('-')[-1] }} with the current kit.
+{% elif n.kind == 'propose' %}Next: write a lesson from task {{ n.task_id.split('-')[-1] }}.
+{% elif n.kind == 'wait_approval' %}<span class="warn">Waiting for you: approve or reject {{ n.lesson_id }} below, then press Continue.</span>
+{% elif n.kind == 'wait_run' %}A run is in progress.
+{% elif n.kind == 'blocked' %}<span class="bad">Stopped: {{ n.note }}</span>
+{% else %}<span class="ok">Finished: every task has been tested.</span>{% endif %}</b></p>
+{% if learn_job %}<p>Running now: <a href="/jobs/{{ learn_job.job_id }}">{{ learn_job.job_id }}</a></p>{% endif %}
+<div class="bar">
+<button class="primary" {% if learn_job or n.kind in ('wait_approval','finished','blocked') %}disabled{% endif %} onclick="if(confirm('{{ 'Practice' if practice else 'Real' }} learning run: it tests tasks one at a time and writes a lesson after each wrong fix. It uses Copilot credits and stops when a lesson needs your approval. Start or continue?'))act(this,'POST','/api/jobs',{kind:'{{ 'learn-practice' if practice else 'learn' }}'},d=>'Started',d=>location.href='/jobs/'+d.job_id)">Start / continue</button></div>
+<table style="margin-top:8px"><tr><th>Group</th><th>Task</th><th>Fix was</th><th>Kit</th><th>Lesson</th></tr>
+{% for r in L.tasks %}<tr><td>{{ r.cluster }}</td><td><code>{{ r.task_id.split('-')[-1] }}</code></td>
+<td>{% if r.result == 'correct' %}<span class="ok">correct</span>{% elif r.result == 'wrong' %}<span class="bad">wrong</span>{% else %}<span class="muted">not tested</span>{% endif %}</td>
+<td class="muted">{{ r.kit or '' }}</td><td>{{ r.lessons|join(', ') }}</td></tr>{% endfor %}</table>{% endif %}</div>
 {% for l in lessons %}<div class="card">
 <h3>{{ l.lesson_id }} &middot; {{ l.title or 'No title' }}
 <span class="tag {{ 'ok' if l.status == 'approved' else ('bad' if l.status == 'rejected' else 'warn') }}">{{ l.status }}</span>
