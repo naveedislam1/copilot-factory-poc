@@ -58,6 +58,12 @@
 {% for k in ['baseline','factory','learning'] %}<td class="c">{% if r[k] is none %}-{% else %}{{ "%.0f"|format(100*r[k]) }}%{% endif %}</td>{% endfor %}
 <td>{{ r.structure }}</td><td>{{ r.learning_category }}{% if r.attribution %}<br><span class="muted">{{ r.attribution }}</span>{% endif %}</td><td>{{ r.lesson_after or '' }}</td></tr>{% endfor %}</table>
 
+<h2>Did a lesson cause the gain?</h2>
+{% if removal %}<p>{{ removal|length }} check(s) needed. Each reruns a task on a kit with one lesson taken out: if the fix then fails, the lesson is credited.</p>
+<ul>{% for c in removal %}<li><code>{{ c.task_id.split('-')[-1] }}</code> without {{ c.lesson_id }}</li>{% endfor %}</ul>
+<button class="primary" onclick="if(confirm('Run {{ removal|length }} removal check(s)? Each uses Copilot credits.'))act(this,'POST','/api/jobs',{kind:'removal-checks'},d=>'Started',d=>location.href='/jobs/'+d.job_id)">Run removal checks</button>
+{% else %}<p class="muted">None needed now. A check becomes needed when the learning factory fixes a task the plain factory did not, with a lesson in the kit.</p>{% endif %}
+
 <h2>Lessons</h2>
 {% if m.lessons %}<table><tr><th>Lesson</th><th>From task</th><th>Status</th><th>Kit after</th><th>What it says</th></tr>
 {% for x in m.lessons %}<tr><td>{{ x.lesson_id }}</td><td><code>{{ (x.trigger_task_id or '').split('-')[-1] }}</code></td><td>{{ x.status }}</td><td>{{ x.kit_version_after or '' }}</td><td>{{ x.title }}</td></tr>{% endfor %}</table>

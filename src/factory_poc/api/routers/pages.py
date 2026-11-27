@@ -20,6 +20,7 @@ from factory_poc.services import (
     orchestrator,
     overview,
     precision,
+    removal,
     report,
     run_store,
 )
@@ -188,7 +189,11 @@ def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
 
 @router.get("/results", response_class=HTMLResponse)
 def results(request: Request, settings: SettingsDep) -> HTMLResponse:
-    return _page(request, "results.html", {"nav": "results", "m": metrics.compute(settings)})
+    return _page(
+        request,
+        "results.html",
+        {"nav": "results", "m": metrics.compute(settings), "removal": removal.candidates(settings)},
+    )
 
 
 @router.get("/runbook", response_class=HTMLResponse)

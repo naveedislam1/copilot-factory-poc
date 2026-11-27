@@ -55,6 +55,11 @@ KINDS: dict[str, tuple[list[str], bool, str]] = {
         False,
         "Learning factory on the frozen clusters: the real experiment (uses Copilot credits)",
     ),
+    "removal-checks": (
+        ["removal-checks", "--run"],
+        False,
+        "Rerun gained tasks on a kit without one lesson, to see if the lesson caused the gain (uses credits)",
+    ),
     "probe-ab": (["probe-ab"], True, "Memorization probes A and B for one task (uses Copilot credits)"),
 }
 

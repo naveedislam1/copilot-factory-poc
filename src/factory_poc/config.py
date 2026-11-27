@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     # inferred rate. A queued or running run without usage yet is reserved at the estimate below.
     budget_credits_total: int = 1500
     budget_estimate_per_run: int = 30
+    kit_override: Path | None = None  # set only for a removal check: a clone of the kit without one lesson
     docker_platform: str = "linux/amd64"
     # Parallel runs, and the per-run container limits from the protocol (4 CPUs, 16 GB). Empty = no limit.
     workers: int = 1
@@ -77,7 +78,8 @@ class Settings(BaseSettings):
 
     @property
     def kit_dir(self) -> Path:
-        return self.root / "kit"
+        """The kit mounted into runs: the live kit, or a clone with one lesson taken out (removal check)."""
+        return self.kit_override or self.root / "kit"
 
     @property
     def driver_dir(self) -> Path:

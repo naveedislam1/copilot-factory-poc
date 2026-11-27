@@ -61,16 +61,20 @@ def _order(settings: Settings) -> list[tuple[str, str | None]]:
     return [(t.instance_id, None) for t in clustering.patroni_tasks(settings)]
 
 
-def _attribution(settings: Settings, task_id: str, cluster: str | None, runs: list[RunRecord]) -> str:
-    """Why a learning gain may be credited to a lesson. Honest labels, never a causal claim without a check."""
-    earlier = [
-        x for x in lessons.list_lessons(settings)
+def lessons_in_kit(settings: Settings, task_id: str, cluster: str | None) -> list[str]:
+    """Approved real lessons from this task's cluster that were in the kit before the task was tested."""
+    return [
+        x.lesson_id for x in lessons.list_lessons(settings)
         if x.status is LessonStatus.APPROVED and not x.practice and x.cluster_id == cluster
         and x.trigger_task_id != task_id
     ]  # fmt: skip
-    if not earlier:
+
+
+def _attribution(settings: Settings, task_id: str, cluster: str | None, runs: list[RunRecord]) -> str:
+    """Why a learning gain may be credited to a lesson. Honest labels, never a causal claim without a check."""
+    ids = lessons_in_kit(settings, task_id, cluster)
+    if not ids:
         return "no lesson from this cluster was in the kit: not attributable (chance or other kit changes)"
-    ids = [x.lesson_id for x in earlier]
     checks = [
         r
         for r in runs

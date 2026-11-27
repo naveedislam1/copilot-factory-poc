@@ -233,6 +233,24 @@ def learn(practice: bool = False, status_only: bool = False) -> None:
     typer.echo(f"stopped: {act.kind}. {act.note}")
 
 
+@app.command("removal-checks")
+def removal_checks(run: bool = False) -> None:
+    """List the removal checks still needed (a learning gain, with a lesson in the kit); --run does them.
+
+    Each check runs the task on a kit with one lesson taken out, to see if the lesson caused the gain.
+    """
+    from factory_poc.services import removal
+
+    s = get_settings()
+    todo = removal.candidates(s)
+    typer.echo(f"{len(todo)} removal check(s) needed")
+    for c in todo:
+        typer.echo(f"{c['task_id']} without {c['lesson_id']}")
+        if run:
+            r = removal.run_check(s, c["task_id"], c["lesson_id"])
+            typer.echo(f"  {r.run_id}: {r.status.value}, resolved={r.resolved}")
+
+
 @app.command("audit-run")
 def audit_run(run_id: str) -> None:
     """Search one finished run for URLs into the upstream repository."""
