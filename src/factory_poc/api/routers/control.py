@@ -86,6 +86,16 @@ class RejectRequest(BaseModel):
     reason: str = ""
 
 
+@router.get("/learning")
+def get_learning(settings: SettingsDep, practice: bool = False) -> dict[str, Any]:
+    from factory_poc.services import orchestrator
+
+    try:
+        return orchestrator.status(settings, practice)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
 @router.get("/lessons")
 def get_lessons(settings: SettingsDep) -> list[dict[str, Any]]:
     return [x.model_dump() for x in lessons.list_lessons(settings)]

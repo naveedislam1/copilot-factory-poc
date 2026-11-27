@@ -1,0 +1,138 @@
+# ruff: noqa: E501
+"""Step 9: the learning orchestrator, with fake runs and a fake improver (real git, real files)."""
+
+from pathlib import Path
+
+import pytest
+from test_lessons import settings as settings  # noqa: F401  (shared fixture)
+
+from factory_poc.config import Settings
+from factory_poc.schemas.models import (
+    Configuration,
+    Lesson,
+    LessonKind,
+    LessonStatus,
+    RunRecord,
+    RunStatus,
+    Stage,
+)
+from factory_poc.services import kitstore, lessons, orchestrator, run_store
+
+
+def _fake_runs(results: dict[int, bool]):
+    """A start_run that records a finished run at once. results: task number -> resolved."""
+    made: list[tuple[str, str]] = []
+
+    def start(s: Settings, task_id: str, practice: bool) -> RunRecord:
+        n = int(task_id.rsplit("-", 1)[1])
+        learned = orchestrator.kit_has_learned(s)
+        r = RunRecord(
+            run_id=f"r{len(made) + 1:02d}", task_id=task_id, arm="copilot", model="m", status=RunStatus.DONE,
+            configuration=Configuration.LEARNING_FACTORY if learned else Configuration.FACTORY,
+            stage=orchestrator.stage_for(practice), resolved=results[n], kit_version=kitstore.head_commit(s),
+        )  # fmt: skip
+        run_store.save(s, r)
+        made.append((task_id, r.configuration.value))
+        return r
+
+    start.made = made  # type: ignore[attr-defined]
+    return start
+
+
+def _fake_propose(settings: Settings, cluster_id: str, up_to: str, token: str, **kw: object) -> Lesson:
+    lesson = Lesson(lesson_id=lessons.next_id(settings), cluster_id=cluster_id, source_task_ids=[up_to],
+                    source_run_ids=[], kind=LessonKind.KNOWLEDGE, files=[], branch=None, trigger_task_id=up_to,
+                    title="t", practice=bool(kw.get("allow_draft")))  # fmt: skip
+    lessons.save(settings, lesson)
+    return lesson
+
+
+def test_runs_tasks_in_order_and_stops_for_approval_after_a_wrong_fix(settings: Settings) -> None:  # noqa: F811
+    start = _fake_runs({1: True, 2: False, 3: True, 4: True})
+    act = orchestrator.drive(
+        settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
+    )
+    assert [t for t, _ in start.made] == ["patroni__patroni-1", "patroni__patroni-2"]
+    assert act.kind == "wait_approval" and act.lesson_id == "L001"
+
+
+def test_resumes_after_approval_and_uses_the_learning_configuration(settings: Settings) -> None:  # noqa: F811
+    start = _fake_runs({1: True, 2: False, 3: True, 4: True})
+    orchestrator.drive(settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose)
+    les = lessons.load(settings, "L001")
+    les.status = LessonStatus.APPROVED  # as if a person approved it
+    lessons.save(settings, les)
+    act = orchestrator.drive(
+        settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
+    )
+    assert act.kind == "finished"
+    assert start.made[2:] == [
+        ("patroni__patroni-3", "learning_factory"),
+        ("patroni__patroni-4", "learning_factory"),
+    ]
+    assert start.made[0][1] == "factory"  # before any lesson the kit is v0
+
+
+def test_never_repeats_a_finished_step_and_reuses_existing_factory_runs(settings: Settings) -> None:  # noqa: F811
+    first = _fake_runs({1: True, 2: True, 3: True, 4: True})
+    orchestrator.drive(settings, "tok", poll=0, log=lambda _m: None, start_run=first, propose=_fake_propose)
+    again = _fake_runs({1: True, 2: True, 3: True, 4: True})
+    act = orchestrator.drive(
+        settings, "tok", poll=0, log=lambda _m: None, start_run=again, propose=_fake_propose
+    )
+    assert act.kind == "finished" and again.made == [] and len(first.made) == 4
+
+
+def test_a_rejected_lesson_is_not_asked_for_again(settings: Settings) -> None:  # noqa: F811
+    start = _fake_runs({1: False, 2: True, 3: True, 4: True})
+    orchestrator.drive(settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose)
+    lessons.reject  # noqa: B018
+    les = lessons.load(settings, "L001")
+    les.status, les.rejected_reason = LessonStatus.REJECTED, "no"
+    lessons.save(settings, les)
+    act = orchestrator.drive(
+        settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
+    )
+    assert act.kind == "finished" and len(lessons.list_lessons(settings)) == 1
+    assert not orchestrator.kit_has_learned(settings)  # a rejected lesson changes nothing
+
+
+def test_stops_when_a_task_keeps_failing_to_run(settings: Settings) -> None:  # noqa: F811
+    for i in (1, 2):
+        run_store.save(settings, RunRecord(run_id=f"b{i}", task_id="patroni__patroni-1", arm="copilot", model="m",
+                                           status=RunStatus.FAILED, configuration=Configuration.FACTORY, stage=Stage.MAIN))  # fmt: skip
+    act = orchestrator.next_action(settings)
+    assert act.kind == "blocked" and act.task_id == "patroni__patroni-1"
+
+
+def test_waits_while_a_run_is_active(settings: Settings) -> None:  # noqa: F811
+    run_store.save(settings, RunRecord(run_id="a1", task_id="patroni__patroni-1", arm="copilot", model="m",
+                                       status=RunStatus.RUNNING, configuration=Configuration.FACTORY, stage=Stage.MAIN))  # fmt: skip
+    assert orchestrator.next_action(settings).kind == "wait_run"
+
+
+def test_practice_uses_the_learning_dev_stage_and_marks_lessons(settings: Settings) -> None:  # noqa: F811
+    start = _fake_runs({1: False, 2: True, 3: True, 4: True})
+    orchestrator.drive(
+        settings, "tok", practice=True, poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
+    )
+    assert run_store.load(settings, "r01").stage is Stage.LEARNING_DEV
+    assert lessons.load(settings, "L001").practice is True
+    st = orchestrator.status(settings, practice=True)
+    assert st["tasks"][0]["result"] == "wrong" and st["tasks"][0]["lessons"] == ["L001"]
+
+
+def test_the_api_refuses_to_start_learning_runs_directly(settings: Settings) -> None:  # noqa: F811
+    from factory_poc.schemas.models import RunRequest
+    from factory_poc.services import pipeline
+
+    with pytest.raises(ValueError, match="orchestrator"):
+        pipeline.create_run(
+            settings, RunRequest(task_id="patroni__patroni-1", configuration=Configuration.LEARNING_FACTORY)
+        )
+
+
+def test_blocks_without_frozen_clusters(tmp_path: Path) -> None:
+    (tmp_path / "experiment").mkdir()
+    with pytest.raises(ValueError, match="not frozen"):
+        orchestrator.next_action(Settings(root=tmp_path))

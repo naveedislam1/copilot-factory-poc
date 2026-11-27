@@ -202,6 +202,37 @@ def lesson_propose(
     typer.echo(f"{lesson.lesson_id} {lesson.status.value}: {lesson.title or lesson.rejected_reason}")
 
 
+@app.command("learn")
+def learn(practice: bool = False, status_only: bool = False) -> None:
+    """Run the learning factory: test each task in cluster order, propose a lesson after each wrong fix.
+
+    Stops when a lesson needs approval (Lessons page); run it again afterwards to carry on. --practice uses
+    the draft clusters and the learning_dev stage; nothing it does counts toward a result.
+    """
+    import os
+
+    from dotenv import dotenv_values
+
+    from factory_poc.services import orchestrator
+
+    s = get_settings()
+    if status_only:
+        for r in orchestrator.status(s, practice)["tasks"]:
+            typer.echo(
+                f"{r['cluster'][:34]:34} {r['task_id']:26} {r['result'] or '-':8} "
+                f"{r['kit'] or '':9} {','.join(r['lessons'])}"
+            )
+        typer.echo(str(orchestrator.next_action(s, practice)))
+        return
+    token = os.environ.get("COPILOT_GITHUB_TOKEN") or dotenv_values(s.root / ".env").get(
+        "COPILOT_GITHUB_TOKEN"
+    )
+    if not token:
+        raise typer.BadParameter("COPILOT_GITHUB_TOKEN is not set in the environment or in .env")
+    act = orchestrator.drive(s, token, practice, log=typer.echo)
+    typer.echo(f"stopped: {act.kind}. {act.note}")
+
+
 @app.command("audit-run")
 def audit_run(run_id: str) -> None:
     """Search one finished run for URLs into the upstream repository."""

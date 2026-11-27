@@ -147,6 +147,7 @@ def propose(
         files=[],
         branch=branch,
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        trigger_task_id=up_to_task_id,
         practice=allow_draft or stages != (Stage.MAIN,),
     )
     lesson.credits = _run_improver(settings, out, work, token, model or settings.pinned_model)

@@ -81,7 +81,7 @@ def test_cluster_requires_a_positive_order() -> None:
         Cluster(cluster_id="C1", name="x", description="y", order=0, task_ids=[])
 
 
-def test_learning_factory_is_refused_until_the_improver_exists(tmp_path: Path) -> None:
+def test_learning_factory_is_refused_outside_the_orchestrator(tmp_path: Path) -> None:
     (tmp_path / "tasks").mkdir()
     (tmp_path / "tasks" / "t.json").write_text(
         json.dumps(
@@ -96,7 +96,7 @@ def test_learning_factory_is_refused_until_the_improver_exists(tmp_path: Path) -
         )
     )
     s = Settings(root=tmp_path)
-    with pytest.raises(ValueError, match="not runnable yet"):
+    with pytest.raises(ValueError, match="only by the learning orchestrator"):
         pipeline.create_run(s, RunRequest(task_id="t", configuration=Configuration.LEARNING_FACTORY))
 
 

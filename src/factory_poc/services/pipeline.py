@@ -22,13 +22,12 @@ _executor = ThreadPoolExecutor(max_workers=get_settings().workers, thread_name_p
 futures: dict[str, Future[None]] = {}  # run_id -> future, so a queued run can be cancelled
 
 
-def create_run(settings: Settings, req: RunRequest) -> RunRecord:
+def create_run(settings: Settings, req: RunRequest, learning: bool = False) -> RunRecord:
     dataset.get_task(settings, req.task_id)  # raises KeyError if unknown
-    if req.configuration is Configuration.LEARNING_FACTORY:
-        # Needs the improver and the approval gate (plan Steps 7 and 8); refuse rather than silently
-        # running a fixed kit under a learning label.
-        raise ValueError("configuration learning_factory is not runnable yet")
-    if req.arm is not Arm.COPILOT and req.configuration is Configuration.FACTORY:
+    if req.configuration is Configuration.LEARNING_FACTORY and not learning:
+        # Only the learning orchestrator may start these: it is what keeps the order and the approvals.
+        raise ValueError("configuration learning_factory is started only by the learning orchestrator")
+    if req.arm is not Arm.COPILOT and req.configuration is not Configuration.BASELINE:
         raise ValueError("the factory driver only supports the copilot arm")
     budget.check_can_queue(settings)
     model = settings.copilot_model if req.arm is Arm.COPILOT else settings.claude_model
@@ -76,7 +75,7 @@ def _execute(settings: Settings, run_id: str) -> None:
         task = dataset.get_task(settings, record.task_id)
         record = agent_runner.run_agent(settings, task, record)
         record_reading(record, d)
-        if record.configuration is Configuration.FACTORY:
+        if record.configuration is not Configuration.BASELINE:
             factory_run.apply_evidence(record, d)
             if record.files_read_before_first_edit is not None:
                 record.scorers["files_read_before_first_edit"] = record.files_read_before_first_edit
@@ -99,7 +98,7 @@ def _execute(settings: Settings, run_id: str) -> None:
         raw = agent_runner.read_raw_patch(settings, run_id)
         record.resolved, record.eval_log_path = grader.grade_agent_patch(settings, record.task_id, d, raw)
         record.patch_path = str(d / "patch.diff")
-        if record.configuration is Configuration.FACTORY:
+        if record.configuration is not Configuration.BASELINE:
             factory_run.record_grade(record, d)
         record.status = RunStatus.DONE
     except Exception as exc:  # noqa: BLE001 - record the exact failure on the run, never crash the worker

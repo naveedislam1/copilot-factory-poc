@@ -94,6 +94,7 @@ class Lesson(BaseModel):
     credits: float = 0.0  # what the improver call cost; counted in the experiment budget
     rejected_reason: str | None = None
     created_at: str | None = None
+    trigger_task_id: str | None = None  # the failed task that started this lesson (learning orchestrator)
     practice: bool = False  # made from draft clusters or practice runs: never part of the experiment
 
     @model_validator(mode="after")
