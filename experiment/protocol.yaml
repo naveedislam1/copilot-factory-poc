@@ -1,5 +1,5 @@
 # Everything here must not change during a measurement. Changing anything = new protocol version.
-protocol_version: "0.2"
+protocol_version: "0.3"   # 0.3: factory driver frozen (2026-11-27)
 dataset:
   name: SWE-bench-Live/SWE-bench-Live
   split: full
@@ -24,3 +24,17 @@ tasks_first_poc: [patroni__patroni-3207]
 image_digests: {}                 # filled by the image build step
 egress_allowlist: TODO            # hosts observed through the logging proxy
 decision_rule: {baseline_resolve_rate_proceed: 0.5, baseline_resolve_rate_switch: 0.7}
+factory:
+  # The inner-loop driver is frozen. Changing it means a new protocol version and new sha256 here.
+  # tests/unit/test_driver.py fails if the file no longer matches.
+  driver:
+    path: src/factory_poc/driver/driver.py
+    sha256: 193335a16a50fab39e5f7cc17b93f152eaa9f5e2f71224ec4c04e7a98ef2105e
+    frozen_on: "2026-11-27"
+  budgets:                          # defaults in config.py; per Copilot call and per run
+    minutes: {implement: 18, review: 4, repair: 7}
+    credits: {implement: 100, review: 40, repair: 40, run_total: 250}
+    max_repairs: 2
+  # Used while building the driver (practice runs, stage learning_dev, never counted). Report these tasks
+  # separately as "seen during prototyping" so they can be left out of headline numbers.
+  prototype_tasks_seen: [patroni__patroni-3370, patroni__patroni-3310, patroni__patroni-3207]

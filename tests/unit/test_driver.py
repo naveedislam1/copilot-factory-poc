@@ -207,3 +207,16 @@ def test_kit_commit_requires_a_clean_kit(tmp_path):
 
 def test_textwrap_unused():  # keeps the import list honest for linters
     assert textwrap.dedent(" a") == "a"
+
+
+def test_driver_matches_the_frozen_hash_in_the_protocol() -> None:
+    """The driver is frozen for the measured experiment: editing it needs a new protocol version."""
+    import hashlib
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[2]
+    proto = yaml.safe_load((root / "experiment" / "protocol.yaml").read_text())
+    frozen = proto["factory"]["driver"]
+    actual = hashlib.sha256((root / frozen["path"]).read_bytes()).hexdigest()
+    assert actual == frozen["sha256"], "driver.py changed: bump protocol_version and update the sha256"
