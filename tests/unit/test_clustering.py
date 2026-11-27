@@ -144,7 +144,7 @@ def test_api_edit_then_freeze_and_page(client: TestClient, settings: Settings) -
     tasks = clustering.patroni_tasks(settings)
     clustering.write_draft(settings, clustering.parse_draft(ANSWER, tasks), "ai")
     page = client.get("/clusters").text
-    assert "A group" in page and "Freeze clusters" in page
+    assert "A group" in page and "Freeze" in page and "Save" in page
     moved = {
         "clusters": [
             {
@@ -160,5 +160,5 @@ def test_api_edit_then_freeze_and_page(client: TestClient, settings: Settings) -
     assert client.post("/api/clusters/freeze").status_code == 409  # never frozen twice
     assert client.put("/api/clusters/draft", json=moved).status_code == 409
     html = client.get("/clusters").text
-    assert "Frozen" in html and "file matches its fingerprint" in html
+    assert "Frozen" in html and "unchanged" in html
     assert client.get("/api/clusters").json()["frozen"]["clusters"][1]["task_ids"] == ["patroni__patroni-4"]
