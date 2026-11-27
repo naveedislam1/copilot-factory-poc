@@ -2,7 +2,9 @@
 """Step 10: the experiment's results, computed from run records only.
 
 Deterministic: the same files always give the same numbers (no clock, no randomness, sorted everywhere).
-Only counted runs are used: stage main, finished, graded, not excluded. Practice (learning_dev), validation,
+Only counted runs are used: stage main, finished, graded, not excluded. One addition: baseline runs made in the
+validation stage with the pinned model are counted too. They are the same plain-agent condition, and the plan
+tops the baseline up to 3 repetitions rather than redoing it. Practice (learning_dev), validation,
 removal-check and cancelled runs never enter a pass rate. The only answer-key information used is the boolean
 `resolved` each run already carries.
 
@@ -31,10 +33,19 @@ def _category(before: float | None, after: float | None) -> str:
 
 
 def _counted(settings: Settings) -> list[RunRecord]:
+    def in_experiment(r: RunRecord) -> bool:
+        if r.stage is Stage.MAIN:
+            return True
+        return (
+            r.stage is Stage.VALIDATION
+            and r.configuration is Configuration.BASELINE
+            and r.model == settings.pinned_model
+        )
+
     return [
         r
         for r in run_store.list_runs(settings)
-        if r.stage is Stage.MAIN and r.status is RunStatus.DONE and r.resolved is not None and not r.excluded
+        if in_experiment(r) and r.status is RunStatus.DONE and r.resolved is not None and not r.excluded
     ]
 
 

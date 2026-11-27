@@ -121,3 +121,12 @@ def test_identical_output_on_rerun_and_page_and_api(settings: Settings) -> None:
     page = c.get("/results")
     assert page.status_code == 200 and "Learning curve" in page.text and "<polyline" in page.text
     assert "How many problems were fixed" in page.text and "Task by task: what was fixed" in page.text
+
+
+def test_pinned_model_baseline_from_validation_counts_but_other_models_do_not(settings: Settings) -> None:  # noqa: F811
+    pinned = settings.pinned_model
+    for rid, model, ok in (("v1", pinned, True), ("v2", "some-other-model", True)):
+        rec = RunRecord(run_id=rid, task_id="patroni__patroni-1", arm="copilot", model=model, configuration=B,
+                        stage=Stage.VALIDATION, status=RunStatus.DONE, resolved=ok)  # fmt: skip
+        run_store.save(settings, rec)
+    assert metrics.compute(settings)["summary"]["baseline"]["runs"] == 1
