@@ -15,6 +15,7 @@ from factory_poc.services import (
     jobs,
     kitstore,
     lessons,
+    metrics,
     overview,
     pipeline,
     precision,
@@ -43,6 +44,11 @@ class JobRequest(BaseModel):
 
 def _measured(settings: SettingsDep):  # noqa: ANN202 - settings pinned to the protocol model
     return settings.model_copy(update={"copilot_model": settings.pinned_model})
+
+
+@router.get("/metrics")
+def get_metrics(settings: SettingsDep) -> dict[str, Any]:
+    return metrics.compute(settings)
 
 
 @router.get("/precision")

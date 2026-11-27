@@ -16,6 +16,7 @@ from factory_poc.services import (
     factory_run,
     jobs,
     lessons,
+    metrics,
     overview,
     precision,
     report,
@@ -165,6 +166,11 @@ def clusters_page(request: Request, settings: SettingsDep) -> HTMLResponse:
 def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
     items = [x.model_dump() for x in reversed(lessons.list_lessons(settings))]
     return _page(request, "lessons.html", {"nav": "lessons", "lessons": items})
+
+
+@router.get("/results", response_class=HTMLResponse)
+def results(request: Request, settings: SettingsDep) -> HTMLResponse:
+    return _page(request, "results.html", {"nav": "results", "m": metrics.compute(settings)})
 
 
 @router.get("/runbook", response_class=HTMLResponse)

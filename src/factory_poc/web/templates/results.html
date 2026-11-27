@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% block body %}
+<style>.rs td,.rs th{font-size:14px}.rs .c{text-align:center}.rs svg{width:100%;max-width:640px;height:auto;background:var(--card);border-radius:8px}</style>
+<div class="rs">
+<h1>Results</h1>
+<p>Only counted runs (stage main, finished, graded, not excluded). Practice runs never appear here.</p>
+
+<h2>Pass rate by setup</h2>
+<table><tr><th>Setup</th><th>Runs</th><th>Fixed (hidden tests pass)</th><th>Average per task</th><th>Credits</th><th>Credits per run</th></tr>
+{% for key,label in [('baseline','Baseline: plain agent'),('factory','Factory: fixed process, kit v0'),('learning_factory','Learning factory: the kit grows')] %}{% set s = m.summary[key] %}
+<tr><td>{{ label }}</td><td>{{ s.runs }}</td><td>{% if s.runs %}<b>{{ s.resolve_rate_pct }}%</b>{% else %}-{% endif %}</td>
+<td>{% if s.mean_task_pass_fraction is not none %}{{ "%.0f"|format(100*s.mean_task_pass_fraction) }}%{% else %}-{% endif %}</td><td>{{ s.credits }}</td><td>{{ s.credits_per_run if s.credits_per_run is not none else '-' }}</td></tr>{% endfor %}</table>
+<p class="muted">Lesson-writing cost (improver calls): {{ m.lesson_credits }} credits.</p>
+
+<h2>What changed, task by task</h2>
+<div class="cols">
+{% for key,label,q in [('structure','Factory vs baseline','Did the fixed process help?'),('learning','Learning factory vs factory','Did learning from earlier failures help?')] %}
+<div class="card"><b>{{ label }}</b><br><span class="muted">{{ q }}</span>
+<p><span class="ok">{{ m.gains[key].gain }} better</span> &middot; {{ m.gains[key].unchanged }} same &middot; <span class="bad">{{ m.gains[key].regression }} worse</span> &middot; <span class="muted">{{ m.gains[key]['not comparable'] }} not comparable yet</span></p></div>{% endfor %}</div>
+
+<h2>Factory precision and coverage (counted)</h2>
+<table><tr><th>Setup</th><th>Runs</th><th>Precision</th><th>Coverage</th></tr>
+{% for key,label in [('factory','Factory'),('learning_factory','Learning factory')] %}{% set b = m.precision[key] %}
+<tr><td>{{ label }}</td><td>{{ b.runs }}</td><td>{% if b.precision.of %}{{ b.precision.n }} of {{ b.precision.of }}{% else %}-{% endif %}</td><td>{% if b.coverage.of %}{{ b.coverage.n }} of {{ b.coverage.of }}{% else %}-{% endif %}</td></tr>{% endfor %}</table>
+
+<h2>Learning curve</h2>
+{% set pts = m.curve|selectattr('learning_cum_pct','ne',none)|list %}
+{% if pts %}{% set n = m.curve|length %}
+<svg viewBox="0 0 640 220"><line x1="40" y1="190" x2="620" y2="190" stroke="currentColor" opacity=".3"/><line x1="40" y1="10" x2="40" y2="190" stroke="currentColor" opacity=".3"/>
+<text x="4" y="14" font-size="11" fill="currentColor">100%</text><text x="14" y="193" font-size="11" fill="currentColor">0%</text>
+{% for ser,col in [('factory_cum_pct','#888'),('learning_cum_pct','#2a7')] %}
+<polyline fill="none" stroke="{{ col }}" stroke-width="2.5" points="{% for p in m.curve if p[ser] is not none %}{{ 40 + (580*(p.n-1)/(n-1 if n>1 else 1)) }},{{ 190-1.8*p[ser] }} {% endfor %}"/>{% endfor %}
+{% for p in m.curve if p.lessons_in_kit and (loop.index0==0 or m.curve[loop.index0-1].lessons_in_kit != p.lessons_in_kit) %}<line x1="{{ 40 + (580*(p.n-1)/(n-1 if n>1 else 1)) }}" y1="10" x2="{{ 40 + (580*(p.n-1)/(n-1 if n>1 else 1)) }}" y2="190" stroke="#c80" stroke-dasharray="3 3"/>{% endfor %}</svg>
+<p class="muted">Share of tasks fixed so far, in learning order. Grey: factory (kit v0). Green: learning factory. Dashed orange: a lesson joined the kit.</p>
+{% else %}<p class="muted">No learning-factory runs yet.</p>{% endif %}
+
+<h2>One row per task</h2>
+<table><tr><th>Task</th><th class="c">Baseline</th><th class="c">Factory</th><th class="c">Learning</th><th>Factory vs baseline</th><th>Learning vs factory</th><th>Lesson written after</th></tr>
+{% for r in m.tasks %}<tr><td><code>{{ r.task_id.split('-')[-1] }}</code></td>
+{% for k in ['baseline','factory','learning'] %}<td class="c">{% if r[k] is none %}-{% else %}{{ "%.0f"|format(100*r[k]) }}%{% endif %}</td>{% endfor %}
+<td>{{ r.structure }}</td><td>{{ r.learning_category }}{% if r.attribution %}<br><span class="muted">{{ r.attribution }}</span>{% endif %}</td><td>{{ r.lesson_after or '' }}</td></tr>{% endfor %}</table>
+
+<h2>Lessons</h2>
+{% if m.lessons %}<table><tr><th>Lesson</th><th>From task</th><th>Status</th><th>Kit after</th><th>What it says</th></tr>
+{% for x in m.lessons %}<tr><td>{{ x.lesson_id }}</td><td><code>{{ (x.trigger_task_id or '').split('-')[-1] }}</code></td><td>{{ x.status }}</td><td>{{ x.kit_version_after or '' }}</td><td>{{ x.title }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No lessons yet.</p>{% endif %}
+
+<h2>Excluded runs</h2>
+{% if m.excluded_runs %}<table>{% for e in m.excluded_runs %}<tr><td><code>{{ e.run_id }}</code></td><td>{{ e.reason }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">None.</p>{% endif %}
+</div>{% endblock %}
