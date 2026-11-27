@@ -1,0 +1,62 @@
+{% extends "base.html" %}{% block body %}
+<style>
+.cl h3{margin:0 0 4px;font-size:16px}.cl .card{margin:10px 0}.cl table td{font-size:13.5px}
+.cl input[type=text]{width:100%}.cl .t{color:var(--muted)}.cl select{max-width:230px}
+</style>
+<div class="cl">
+<h1>Clusters</h1>
+<p>A <b>cluster</b> is a group of similar bug reports: the same area of the program or the same kind of problem.
+The learning factory works through the clusters oldest first, so what it learns from one cluster can help the next.</p>
+<p class="muted">How it works: (1) an AI drafts the groups from the issue text only (it never sees answers or hidden tests),
+(2) you review and edit them here, (3) you freeze them. A frozen set is saved with a fingerprint and cannot be changed.</p>
+
+{% if frozen %}
+<div class="card"><b class="ok">Frozen</b> on {{ frozen.frozen_on }} &middot; fingerprint <code>{{ frozen.content_sha256[:16] }}</code> &middot;
+{% if frozen.intact %}<span class="ok">file matches its fingerprint</span>{% else %}<b class="bad">file has been changed since it was frozen</b>{% endif %}</div>
+{% for c in clusters %}<div class="card"><h3>{{ c.order }}. {{ c.name }} <span class="muted">({{ c.task_ids|length }} tasks)</span></h3>
+<p class="muted">{{ c.description }}</p>
+<table>{% for tid in c.task_ids %}<tr><td style="width:90px" class="t">{{ tasks[tid].date }}</td><td style="width:230px"><code>{{ tid.split('__')[1] }}</code></td><td>{{ tasks[tid].title }}</td></tr>{% endfor %}</table></div>{% endfor %}
+
+{% elif not draft %}
+<div class="card"><p>No draft yet. The AI will read the {{ n_tasks }} Patroni issue texts and propose 4 to 7 groups. It takes a minute or two and
+costs a few Copilot credits.</p>
+<button class="primary" onclick="act(this,'POST','/api/jobs',{kind:'cluster-draft'},d=>'Started '+d.job_id,d=>location.href='/jobs/'+d.job_id)">Draft clusters with AI</button></div>
+
+{% else %}
+<div class="bar">
+<button class="primary" id="save" onclick="save()">Save edits</button>
+<button id="freeze" onclick="freezeIt()">Freeze clusters&hellip;</button>
+<button onclick="addCluster()">Add a cluster</button>
+<button class="danger" onclick="if(confirm('Ask the AI for a new draft? This replaces the current draft, including your edits.'))act(this,'POST','/api/jobs',{kind:'cluster-draft'},d=>'Started '+d.job_id,d=>location.href='/jobs/'+d.job_id)">Draft again</button>
+<span class="muted">Drafted by {{ draft.source }}{% if draft.model %} ({{ draft.model }}){% endif %} on {{ draft.drafted_at }}</span>
+</div>
+<div id="problems" class="warn"></div>
+<div id="app"></div>
+<script>
+let cl={{ clusters|tojson }};const T={{ tasks|tojson }};let dirty=false;
+function qa(s){return esc(s).replace(/"/g,'&quot;')}
+function problems(){const p=[];const placed=cl.reduce((n,c)=>n+c.task_ids.length,0);
+ if(placed!==Object.keys(T).length)p.push('every task must be in exactly one cluster');
+ if(cl.filter(c=>c.task_ids.length).length<2)p.push('at least 2 clusters are needed');
+ if(cl.some(c=>c.name==='Unsorted'&&c.task_ids.length))p.push('empty the "Unsorted" cluster by moving its tasks');
+ if(new Set(cl.map(c=>c.name.trim())).size!==cl.length)p.push('cluster names must be different');return p}
+function render(){
+ const app=document.getElementById('app');
+ app.innerHTML=cl.map((c,i)=>`<div class="card"><h3>${i+1}. <span class="muted">cluster ${i+1} &middot; ${c.task_ids.length} tasks</span></h3>
+ <input type="text" value="${qa(c.name)}" oninput="cl[${i}].name=this.value;touch()" placeholder="name">
+ <input type="text" style="margin-top:4px" value="${qa(c.description)}" oninput="cl[${i}].description=this.value;touch()" placeholder="one-sentence description">
+ <table>${c.task_ids.map(t=>`<tr><td class="t" style="width:90px">${T[t].date}</td><td style="width:230px"><code>${esc(t.split('__')[1])}</code></td><td>${esc(T[t].title)}</td>
+ <td style="width:240px"><select onchange="move('${t}',+this.value)">${cl.map((d,j)=>`<option value="${j}" ${j===i?'selected':''}>${esc(d.name||'(unnamed)')}</option>`).join('')}</select></td></tr>`).join('')}</table></div>`).join('');
+ const p=problems();document.getElementById('problems').innerHTML=p.length?'To freeze: '+p.map(esc).join('; ')+'.':'';
+ document.getElementById('freeze').disabled=p.length>0||dirty}
+function touch(){dirty=true;document.getElementById('freeze').disabled=true;const p=problems();document.getElementById('problems').innerHTML=p.length?'To freeze: '+p.map(esc).join('; ')+'.':'Save your edits, then freeze.'}
+function move(t,to){cl.forEach(c=>c.task_ids=c.task_ids.filter(x=>x!==t));cl[to].task_ids.push(t);dirty=true;render();document.getElementById('problems').innerHTML+=' Save your edits, then freeze.'}
+function addCluster(){cl.push({name:'New cluster '+(cl.length+1),description:'',task_ids:[]});dirty=true;render()}
+function save(){return api('PUT','/api/clusters/draft',{clusters:cl.filter(c=>c.task_ids.length)}).then(d=>{cl=d.clusters;dirty=false;render();toast('Saved')}).catch(e=>toast('Failed: '+e.message))}
+async function freezeIt(){if(dirty){await save()}
+ if(!confirm('Freeze these clusters? They are saved with a fingerprint and cannot be changed afterwards.'))return;
+ act(document.getElementById('freeze'),'POST','/api/clusters/freeze',undefined,'Frozen')}
+render();
+</script>
+{% endif %}
+</div>{% endblock %}

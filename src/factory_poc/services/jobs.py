@@ -40,6 +40,11 @@ KINDS: dict[str, tuple[list[str], bool, str]] = {
         False,
         "Recompute baseline rate, probes C/D and the decision",
     ),
+    "cluster-draft": (
+        ["cluster-draft"],
+        False,
+        "Draft task clusters with the model from the issue text only (a few Copilot credits)",
+    ),
     "probe-ab": (["probe-ab"], True, "Memorization probes A and B for one task (uses Copilot credits)"),
 }
 

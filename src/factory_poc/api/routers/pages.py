@@ -9,7 +9,17 @@ from fastapi.templating import Jinja2Templates
 
 from factory_poc.api.deps import SettingsDep
 from factory_poc.schemas.models import RunRecord, RunStatus
-from factory_poc.services import budget, control, factory_run, jobs, overview, precision, report, run_store
+from factory_poc.services import (
+    budget,
+    clustering,
+    control,
+    factory_run,
+    jobs,
+    overview,
+    precision,
+    report,
+    run_store,
+)
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2] / "web" / "templates"))
@@ -124,6 +134,30 @@ def run_report(request: Request, run_id: str, settings: SettingsDep) -> HTMLResp
         raise HTTPException(404, "unknown run") from None
     rp = report.build(record, run_store.run_dir(settings, run_id))
     return _page(request, "report.html", {"nav": "runs", "r": record, "rp": rp})
+
+
+@router.get("/clusters", response_class=HTMLResponse)
+def clusters_page(request: Request, settings: SettingsDep) -> HTMLResponse:
+    tasks = clustering.patroni_tasks(settings)
+    frozen = clustering.read_frozen(settings)
+    draft = clustering.read_draft(settings)
+    shown = frozen or draft
+    cl = [clustering.Cluster(**c) for c in shown["clusters"]] if shown else []
+    return _page(
+        request,
+        "clusters.html",
+        {
+            "nav": "clusters",
+            "frozen": frozen,
+            "draft": draft,
+            "clusters": [c.model_dump() for c in cl],
+            "tasks": {
+                t.instance_id: {"title": clustering.title(t), "date": t.created_at[:10]} for t in tasks
+            },
+            "problems": [] if frozen or not cl else clustering.problems(cl, tasks),
+            "n_tasks": len(tasks),
+        },
+    )
 
 
 @router.get("/runbook", response_class=HTMLResponse)

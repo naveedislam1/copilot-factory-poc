@@ -152,6 +152,25 @@ def probe_ab(task_id: str) -> None:
     typer.echo(json.dumps(validation.run_probe_ab(s, task_id, token), indent=2))
 
 
+@app.command("cluster-draft")
+def cluster_draft() -> None:
+    """Draft task clusters with the model from the issue text only; review them on the Clusters page."""
+    import os
+
+    from dotenv import dotenv_values
+
+    from factory_poc.services import clustering
+
+    s = get_settings()
+    token = os.environ.get("COPILOT_GITHUB_TOKEN") or dotenv_values(s.root / ".env").get(
+        "COPILOT_GITHUB_TOKEN"
+    )
+    if not token:
+        raise typer.BadParameter("COPILOT_GITHUB_TOKEN is not set in the environment or in .env")
+    for c in clustering.draft(s, token):
+        typer.echo(f"{c.cluster_id} {c.name}: {len(c.task_ids)} tasks")
+
+
 @app.command("audit-run")
 def audit_run(run_id: str) -> None:
     """Search one finished run for URLs into the upstream repository."""
