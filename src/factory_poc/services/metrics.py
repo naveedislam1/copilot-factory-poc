@@ -107,7 +107,7 @@ def compute(settings: Settings) -> dict[str, Any]:
         if tid in approved:
             lessons_so_far += 1
         curve.append({
-            "n": i, "task_id": tid, "lessons_in_kit": lessons_so_far,
+            "n": i, "task_id": tid, "lessons_in_kit": lessons_so_far, "lesson_here": tid in approved,
             "factory_cum_pct": round(100 * cum[Configuration.FACTORY][0] / cum[Configuration.FACTORY][1]) if cum[Configuration.FACTORY][1] else None,
             "learning_cum_pct": round(100 * cum[Configuration.LEARNING_FACTORY][0] / cum[Configuration.LEARNING_FACTORY][1]) if cum[Configuration.LEARNING_FACTORY][1] else None,
         })  # fmt: skip

@@ -1,5 +1,10 @@
 {% extends "base.html" %}{% block body %}
-<style>.rs td,.rs th{font-size:14px}.rs .c{text-align:center}.rs svg{width:100%;max-width:640px;height:auto;background:var(--card);border-radius:8px}</style>
+<style>.rs td,.rs th{font-size:14px}.rs .c{text-align:center}.rs svg{width:100%;max-width:640px;height:auto;background:var(--card);border-radius:8px}.rs .bars{display:grid;gap:8px;max-width:640px}.rs .bar2{display:grid;grid-template-columns:200px 1fr 60px;align-items:center;gap:8px;font-size:14px}
+.rs .track{background:var(--card);border:1px solid var(--line);border-radius:6px;height:22px;overflow:hidden}.rs .track i{display:block;height:100%}
+.rs .heat{border-collapse:separate;border-spacing:3px}.rs .heat td{min-width:34px;height:30px;text-align:center;font-size:11px;border-radius:5px;color:#fff;padding:0 2px}
+.rs .heat th{font-size:11px;font-weight:600;padding:0 2px}.rs .heat .rl{text-align:right;font-size:13px;font-weight:600;padding-right:6px;white-space:nowrap}
+.rs .ml{font-size:11px;color:var(--warn);text-align:center}
+</style>
 <div class="rs">
 <h1>Results</h1>
 <p>Only counted runs (stage main, finished, graded, not excluded). Practice runs never appear here.</p>
@@ -10,6 +15,20 @@
 <tr><td>{{ label }}</td><td>{{ s.runs }}</td><td>{% if s.runs %}<b>{{ s.resolve_rate_pct }}%</b>{% else %}-{% endif %}</td>
 <td>{% if s.mean_task_pass_fraction is not none %}{{ "%.0f"|format(100*s.mean_task_pass_fraction) }}%{% else %}-{% endif %}</td><td>{{ s.credits }}</td><td>{{ s.credits_per_run if s.credits_per_run is not none else '-' }}</td></tr>{% endfor %}</table>
 <p class="muted">Lesson-writing cost (improver calls): {{ m.lesson_credits }} credits.</p>
+
+<h2>How many problems were fixed</h2>
+<div class="bars">
+{% for key,label,col in [('baseline','Baseline: plain agent','#888'),('factory','Factory: fixed process','#4a7fd4'),('learning_factory','Learning factory','#2a7')] %}{% set sm = m.summary[key] %}
+<div class="bar2"><span>{{ label }}</span><div class="track"><i style="width:{{ sm.resolve_rate_pct or 0 }}%;background:{{ col }}"></i></div><b>{% if sm.runs %}{{ sm.resolve_rate_pct }}%{% else %}-{% endif %}</b></div>{% endfor %}</div>
+<p class="muted">Share of counted runs whose fix passed the hidden tests.</p>
+
+<h2>Task by task: what was fixed</h2>
+<div style="overflow-x:auto"><table class="heat">
+<tr><th></th>{% for r in m.tasks %}<th>{{ r.task_id.split('-')[-1] }}</th>{% endfor %}</tr>
+{% for key,label in [('baseline','Baseline'),('factory','Factory'),('learning','Learning')] %}<tr><td class="rl">{{ label }}</td>
+{% for r in m.tasks %}{% set v = r[key] %}<td style="background:{{ '#999' if v is none else ('#2a7' if v >= 1 else ('#d33' if v <= 0 else '#d90')) }};opacity:{{ '.45' if v is none else '1' }}" title="{{ r.task_id }}">{% if v is none %}-{% else %}{{ "%.0f"|format(100*v) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+<tr><td class="rl">Lesson written</td>{% for r in m.tasks %}<td class="ml">{{ ('&#9650; ' ~ r.lesson_after)|safe if r.lesson_after else '' }}</td>{% endfor %}</tr></table></div>
+<p class="muted">Green: fixed every time. Red: never fixed. Amber: fixed in some repetitions. Grey: not run yet. A lesson is written after a wrong fix; look for red cells that turn green to its right.</p>
 
 <h2>What changed, task by task</h2>
 <div class="cols">
@@ -29,7 +48,7 @@
 <text x="4" y="14" font-size="11" fill="currentColor">100%</text><text x="14" y="193" font-size="11" fill="currentColor">0%</text>
 {% for ser,col in [('factory_cum_pct','#888'),('learning_cum_pct','#2a7')] %}
 <polyline fill="none" stroke="{{ col }}" stroke-width="2.5" points="{% for p in m.curve if p[ser] is not none %}{{ 40 + (580*(p.n-1)/(n-1 if n>1 else 1)) }},{{ 190-1.8*p[ser] }} {% endfor %}"/>{% endfor %}
-{% for p in m.curve if p.lessons_in_kit and (loop.index0==0 or m.curve[loop.index0-1].lessons_in_kit != p.lessons_in_kit) %}<line x1="{{ 40 + (580*(p.n-1)/(n-1 if n>1 else 1)) }}" y1="10" x2="{{ 40 + (580*(p.n-1)/(n-1 if n>1 else 1)) }}" y2="190" stroke="#c80" stroke-dasharray="3 3"/>{% endfor %}</svg>
+{% for p in m.curve if p.lesson_here %}<line x1="{{ 40 + (580*(p.n-1)/(n-1 if n>1 else 1)) }}" y1="10" x2="{{ 40 + (580*(p.n-1)/(n-1 if n>1 else 1)) }}" y2="190" stroke="#c80" stroke-dasharray="3 3"/>{% endfor %}</svg>
 <p class="muted">Share of tasks fixed so far, in learning order. Grey: factory (kit v0). Green: learning factory. Dashed orange: a lesson joined the kit.</p>
 {% else %}<p class="muted">No learning-factory runs yet.</p>{% endif %}
 

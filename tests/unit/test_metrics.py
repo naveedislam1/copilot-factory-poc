@@ -96,6 +96,17 @@ def test_a_gain_with_no_earlier_lesson_is_not_attributed(settings: Settings) -> 
     assert row["learning_category"] == "gain" and row["attribution"].startswith("no lesson")
 
 
+def test_results_page_renders_with_an_approved_lesson(settings: Settings) -> None:  # noqa: F811
+    les = Lesson(lesson_id="L001", cluster_id="c1", source_task_ids=[], source_run_ids=[], kind=LessonKind.KNOWLEDGE, files=[], status=LessonStatus.APPROVED, trigger_task_id="patroni__patroni-1", title="x")  # fmt: skip
+    lessons.save(settings, les)
+    _r(settings, "f1", 1, F, False)
+    _r(settings, "l2", 2, L, True)
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    page = TestClient(app).get("/results")
+    assert page.status_code == 200 and "L001" in page.text
+
+
 def test_identical_output_on_rerun_and_page_and_api(settings: Settings) -> None:  # noqa: F811
     _r(settings, "b1", 1, B, False)
     _r(settings, "f1", 1, F, True)
@@ -109,3 +120,4 @@ def test_identical_output_on_rerun_and_page_and_api(settings: Settings) -> None:
     assert c.get("/api/metrics").json()["summary"]["factory"]["runs"] == 1
     page = c.get("/results")
     assert page.status_code == 200 and "Learning curve" in page.text and "<polyline" in page.text
+    assert "How many problems were fixed" in page.text and "Task by task: what was fixed" in page.text
