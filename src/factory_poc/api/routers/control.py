@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from factory_poc.api.deps import SettingsDep
 from factory_poc.schemas.models import Configuration, RunRecord, RunRequest, RunStatus, Stage
-from factory_poc.services import budget, control, jobs, overview, pipeline, run_store, validation
+from factory_poc.services import budget, control, jobs, overview, pipeline, precision, run_store, validation
 
 router = APIRouter(tags=["control"])
 
@@ -31,6 +31,11 @@ class JobRequest(BaseModel):
 
 def _measured(settings: SettingsDep):  # noqa: ANN202 - settings pinned to the protocol model
     return settings.model_copy(update={"copilot_model": settings.pinned_model})
+
+
+@router.get("/precision")
+def get_precision(settings: SettingsDep) -> dict[str, Any]:
+    return precision.compute(settings)
 
 
 @router.get("/budget")

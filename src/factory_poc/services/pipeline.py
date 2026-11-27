@@ -2,10 +2,21 @@
 
 import traceback
 from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
 
 from factory_poc.config import Settings, get_settings
 from factory_poc.schemas.models import Arm, Configuration, RunRecord, RunRequest, RunStatus
-from factory_poc.services import agent_runner, audit, budget, dataset, factory_run, grader, run_store, usage
+from factory_poc.services import (
+    agent_runner,
+    audit,
+    budget,
+    dataset,
+    factory_run,
+    grader,
+    probes,
+    run_store,
+    usage,
+)
 
 _executor = ThreadPoolExecutor(max_workers=get_settings().workers, thread_name_prefix="poc-run")
 futures: dict[str, Future[None]] = {}  # run_id -> future, so a queued run can be cancelled
@@ -43,6 +54,15 @@ def next_repetition(settings: Settings, task_id: str) -> int:
     return max([r.repetition for r in run_store.list_runs(settings) if r.task_id == task_id] + [0]) + 1
 
 
+def record_reading(record: RunRecord, run_dir: Path) -> None:
+    """Probe D signal: how many distinct files the agent opened before its first edit, from the transcript."""
+    p = run_dir / "transcript.txt"
+    if p.is_file():
+        record.files_read_before_first_edit = probes.files_read_before_first_edit(
+            p.read_text(errors="replace")
+        )
+
+
 def _execute(settings: Settings, run_id: str) -> None:
     record = run_store.load(settings, run_id)
     d = run_store.run_dir(settings, run_id)
@@ -55,8 +75,11 @@ def _execute(settings: Settings, run_id: str) -> None:
             raise RuntimeError("stopped by user before it started")
         task = dataset.get_task(settings, record.task_id)
         record = agent_runner.run_agent(settings, task, record)
+        record_reading(record, d)
         if record.configuration is Configuration.FACTORY:
             factory_run.apply_evidence(record, d)
+            if record.files_read_before_first_edit is not None:
+                record.scorers["files_read_before_first_edit"] = record.files_read_before_first_edit
         stage = "audit"
         record.network_audit = audit.audit_run(d, task.repo)
         if record.network_audit:

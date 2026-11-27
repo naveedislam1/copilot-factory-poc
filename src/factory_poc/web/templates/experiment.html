@@ -7,6 +7,21 @@
 <div class="meter"><i style="width:{{ budget.pct }}%;background:{{ 'var(--bad)' if budget.pct >= 90 else ('var(--warn)' if budget.pct >= 70 else 'var(--ok)') }}"></i></div>
 <p class="muted">{{ budget.remaining }} credits left. New runs are refused when the cap would be passed, and queued runs stop before they start. Change it with POC_BUDGET_CREDITS_TOTAL in .env on the host.</p>
 {% else %}<p class="warn">No spending cap is set (POC_BUDGET_CREDITS_TOTAL=0).</p>{% endif %}</div>
+<h2>Factory precision and coverage</h2>
+<p class="muted"><b>Precision</b>: of the patches the factory called ready, how many really fix the bug (hidden tests pass). <b>Coverage</b>: of the patches that really fix it, how many the factory called ready. Only graded, non-excluded factory runs are used.</p>
+<div class="cols">
+{% for key,title in [('counted','Counted runs (stage main)'),('practice','Practice runs (not counted)')] %}{% set b = prec[key] %}
+<div class="card"><b>{{ title }}</b> <span class="muted">&middot; {{ b.runs }} graded run(s)</span>
+{% if b.runs %}<table style="margin-top:6px">
+<tr><th></th><th>Hidden tests pass</th><th>Hidden tests fail</th></tr>
+<tr><td>Factory said <b>ready</b></td><td class="ok">{{ b.ready_correct }}</td><td class="bad">{{ b.ready_wrong }}</td></tr>
+<tr><td>Factory said <b>not ready</b></td><td class="warn">{{ b.held_correct }}</td><td>{{ b.held_wrong }}</td></tr></table>
+<p>Precision: <b>{{ b.precision.n }} of {{ b.precision.of }}</b>{% if b.precision.pct is not none %} ({{ b.precision.pct }}%){% endif %}
+&middot; Coverage: <b>{{ b.coverage.n }} of {{ b.coverage.of }}</b>{% if b.coverage.pct is not none %} ({{ b.coverage.pct }}%){% endif %}
+&middot; Fixed overall: <b>{{ b.resolve_rate.n }} of {{ b.resolve_rate.of }}</b></p>
+{% if b.precision_reasoned.of %}<p class="muted">Ready with the bug proven by a test: {{ b.precision_proven.n }} of {{ b.precision_proven.of }}; ready on reasoning only: {{ b.precision_reasoned.n }} of {{ b.precision_reasoned.of }}.</p>{% endif %}
+{% else %}<p class="muted">No graded factory runs yet.</p>{% endif %}</div>{% endfor %}
+</div>
 <h2>Validation decision</h2>
 <div class="stats"><div class="stat">Model <b>{{ exp.model }}</b></div>
 <div class="stat">Baseline <b>{{ exp.rate.resolved }} of {{ exp.rate.runs }}</b>{% if exp.rate.runs %} ({{ "%.0f"|format(100*exp.rate.rate) }}%){% endif %}</div>
