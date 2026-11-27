@@ -75,10 +75,11 @@ def next_action(settings: Settings, practice: bool = False) -> Action:
         return Action("wait_approval", lesson_id=pending.lesson_id, cluster_id=pending.cluster_id,
                       note=f"lesson {pending.lesson_id} needs approval or rejection on the Lessons page")  # fmt: skip
     learned_from = {x.trigger_task_id for x in all_lessons if x.practice == practice}
+    kits = expected_kits(settings, doc, practice)
     for c in sorted(doc["clusters"], key=lambda c: c["order"]):
         for tid in c["task_ids"]:
             # a task is done once it was tested and (if it failed) a lesson was tried for it
-            done = _tested_at_any_kit(runs, tid, stage)
+            done = _tested(runs, tid, stage, kits[tid])
             if done is None:
                 broken = [r for r in runs if r.task_id == tid and r.stage is stage
                           and r.configuration is not Configuration.BASELINE and r.status is RunStatus.FAILED
@@ -92,8 +93,32 @@ def next_action(settings: Settings, practice: bool = False) -> Action:
     return Action("finished", note="every task in every cluster has been tested")
 
 
-def _tested_at_any_kit(runs: list[RunRecord], task_id: str, stage: Stage) -> RunRecord | None:
-    """Each task is tested once, in order, so a finished run on whatever kit was current then is its test."""
+def _v0_commit(settings: Settings) -> str:
+    try:
+        return kitstore.git(kitstore.kit_dir(settings), "rev-parse", "v0^{commit}").strip()
+    except kitstore.KitError:
+        return kitstore.git(kitstore.kit_dir(settings), "rev-list", "--max-parents=0", "HEAD").split()[0]
+
+
+def expected_kits(settings: Settings, doc: dict[str, Any], practice: bool) -> dict[str, str]:
+    """The kit commit each task should be tested on: v0, or the kit after the last lesson approved from an
+    earlier task. A finished run on any other kit is not that task's test (the kit changed since)."""
+    order = [t for c in sorted(doc["clusters"], key=lambda c: c["order"]) for t in c["task_ids"]]
+    approved = [
+        x for x in lessons.list_lessons(settings)
+        if x.status is LessonStatus.APPROVED and x.practice == practice and x.trigger_task_id in order
+    ]  # fmt: skip
+    approved.sort(key=lambda x: order.index(x.trigger_task_id or ""))
+    base = _v0_commit(settings)
+    out = {}
+    for idx, tid in enumerate(order):
+        before = [x for x in approved if order.index(x.trigger_task_id or "") < idx and x.commit_sha]
+        out[tid] = before[-1].commit_sha if before else base  # type: ignore[assignment]
+    return out
+
+
+def _tested(runs: list[RunRecord], task_id: str, stage: Stage, kit: str) -> RunRecord | None:
+    """A finished, counted factory run of this task on the kit it should be tested on."""
     for r in sorted(runs, key=lambda r: r.run_id):
         if (
             r.task_id == task_id
@@ -102,6 +127,7 @@ def _tested_at_any_kit(runs: list[RunRecord], task_id: str, stage: Stage) -> Run
             and r.status is RunStatus.DONE
             and not r.excluded
             and r.resolved is not None
+            and r.kit_version == kit
         ):
             return r
     return None
@@ -171,11 +197,12 @@ def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
     doc = _doc(settings, practice)
     stage = stage_for(practice)
     runs = run_store.list_runs(settings)
+    kits = expected_kits(settings, doc, practice)
     all_lessons = lessons.list_lessons(settings)
     rows = []
     for c in sorted(doc["clusters"], key=lambda c: c["order"]):
         for tid in c["task_ids"]:
-            r = _tested_at_any_kit(runs, tid, stage)
+            r = _tested(runs, tid, stage, kits[tid])
             les = [x.lesson_id for x in all_lessons if x.trigger_task_id == tid and x.practice == practice]
             rows.append({"cluster": c["name"], "task_id": tid,
                          "result": None if r is None else ("correct" if r.resolved else "wrong"),

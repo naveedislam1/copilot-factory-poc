@@ -60,7 +60,7 @@ def test_resumes_after_approval_and_uses_the_learning_configuration(settings: Se
     start = _fake_runs({1: True, 2: False, 3: True, 4: True})
     orchestrator.drive(settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose)
     les = lessons.load(settings, "L001")
-    les.status = LessonStatus.APPROVED  # as if a person approved it
+    les.status, les.commit_sha = LessonStatus.APPROVED, kitstore.head_commit(settings)  # as if approved
     lessons.save(settings, les)
     act = orchestrator.drive(
         settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
@@ -151,3 +151,23 @@ def test_lessons_page_shows_the_learning_panel_and_jobs_exist(settings: Settings
     page = TestClient(app).get("/lessons")
     assert page.status_code == 200 and "Learning run" in page.text and "Start / continue" in page.text
     assert "Next: test task 1" in page.text
+
+
+def test_runs_made_on_an_older_kit_are_not_a_tasks_test_after_a_lesson(settings: Settings) -> None:  # noqa: F811
+    """All tasks were run on v0 first. After a lesson changes the kit, later tasks must be run again on it."""
+    v0 = kitstore.head_commit(settings)
+    for n, ok in ((1, False), (2, False), (3, True), (4, True)):
+        run_store.save(settings, RunRecord(run_id=f"v{n}", task_id=f"patroni__patroni-{n}", arm="copilot", model="m",
+                                           status=RunStatus.DONE, configuration=Configuration.FACTORY, stage=Stage.MAIN,
+                                           resolved=ok, kit_version=v0))  # fmt: skip
+    act = orchestrator.next_action(settings)
+    assert (
+        act.kind == "propose" and act.task_id == "patroni__patroni-1"
+    )  # task 1 was tested on v0: learn from it
+    les = _fake_propose(settings, "c1", "patroni__patroni-1", "t")
+    les.status, les.commit_sha = LessonStatus.APPROVED, "newkitcommit"
+    lessons.save(settings, les)
+    act = orchestrator.next_action(settings)
+    assert (
+        act.kind == "run" and act.task_id == "patroni__patroni-2"
+    )  # its v0 run is not a test on the new kit

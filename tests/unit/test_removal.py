@@ -1,7 +1,6 @@
 # ruff: noqa: E501
 """Removal checks: the kit without one lesson is a clone; the live kit is never touched."""
 
-
 import pytest
 from test_lessons import _fake_improver, _run  # noqa: PLC2701
 from test_lessons import settings as settings  # noqa: F401  (shared fixture)
