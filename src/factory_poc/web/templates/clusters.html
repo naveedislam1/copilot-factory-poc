@@ -44,7 +44,8 @@ function save(){return api('PUT','/api/clusters/draft',{clusters:cl.filter(c=>c.
 async function freezeIt(){if(dirty)await save();
  if(!confirm('Freeze these groups? This cannot be undone.'))return;
  act(document.getElementById('freeze'),'POST','/api/clusters/freeze',undefined,'Frozen')}
-render();
+// the shared helpers (esc, api) are defined after this page body, so draw once the page has loaded
+document.addEventListener('DOMContentLoaded',render);
 </script>
 {% endif %}
 </div>{% endblock %}
