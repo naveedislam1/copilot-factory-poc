@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     # inferred rate. A queued or running run without usage yet is reserved at the estimate below.
     budget_credits_total: int = 1500
     budget_estimate_per_run: int = 30
+    # After a lesson is approved or rejected in the UI, carry on with the learning run by itself.
+    learn_auto_continue: bool = True
     kit_override: Path | None = None  # set only for a removal check: a clone of the kit without one lesson
     docker_platform: str = "linux/amd64"
     # Parallel runs, and the per-run container limits from the protocol (4 CPUs, 16 GB). Empty = no limit.

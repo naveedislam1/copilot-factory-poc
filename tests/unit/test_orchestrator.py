@@ -171,3 +171,43 @@ def test_runs_made_on_an_older_kit_are_not_a_tasks_test_after_a_lesson(settings:
     assert (
         act.kind == "run" and act.task_id == "patroni__patroni-2"
     )  # its v0 run is not a test on the new kit
+
+
+def test_learning_continues_by_itself_after_a_decision(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:  # noqa: F811
+    from factory_poc.services import jobs
+
+    started: list[str] = []
+
+    class _J:
+        job_id = "j1"
+
+    monkeypatch.setattr(jobs, "start", lambda _s, kind, arg=None: (started.append(kind), _J())[1])
+    start = _fake_runs({1: False, 2: True, 3: True, 4: True})
+    orchestrator.drive(settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose)
+    les = lessons.load(settings, "L001")
+    les.status, les.commit_sha = LessonStatus.APPROVED, kitstore.head_commit(settings)
+    lessons.save(settings, les)
+    assert orchestrator.continue_after_decision(settings, les) == "j1" and started == ["learn"]
+    # a lesson nobody asked for (made by hand) never starts a run
+    les.trigger_task_id = None
+    assert orchestrator.continue_after_decision(settings, les) is None
+    # switched off in settings
+    les.trigger_task_id = "patroni__patroni-1"
+    off = settings.model_copy(update={"learn_auto_continue": False})
+    assert orchestrator.continue_after_decision(off, les) is None and started == ["learn"]
+
+
+def test_it_does_not_continue_while_another_lesson_waits_or_when_finished(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:  # noqa: F811
+    from factory_poc.services import jobs
+
+    monkeypatch.setattr(jobs, "start", lambda *_a, **_k: pytest.fail("must not start"))
+    start = _fake_runs({1: False, 2: False, 3: True, 4: True})
+    orchestrator.drive(
+        settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
+    )  # L001 waits
+    les = lessons.load(settings, "L001")
+    assert orchestrator.continue_after_decision(settings, les) is None  # L001 itself is still proposed

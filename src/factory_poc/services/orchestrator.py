@@ -209,3 +209,24 @@ def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
                          "kit": r.kit_version[:8] if r and r.kit_version else None, "lessons": les})  # fmt: skip
     a = next_action(settings, practice)
     return {"next": a.__dict__, "tasks": rows, "practice": practice}
+
+
+def continue_after_decision(settings: Settings, lesson: Lesson) -> str | None:
+    """After a person approves or rejects a lesson, start the learning job again so it carries on by itself.
+
+    Only for lessons the orchestrator asked for, only while there is more to do, and never twice at once.
+    Returns the job id, or None when nothing was started.
+    """
+    from factory_poc.services import jobs
+
+    if not settings.learn_auto_continue or lesson.trigger_task_id is None:
+        return None
+    try:
+        if next_action(settings, lesson.practice).kind not in ("run", "propose"):
+            return None
+        kind = "learn-practice" if lesson.practice else "learn"
+        if any(j.kind.startswith("learn") and jobs.is_running(j) for j in jobs.list_jobs(settings)):
+            return None
+        return jobs.start(settings, kind).job_id
+    except ValueError:
+        return None

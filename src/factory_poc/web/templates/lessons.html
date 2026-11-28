@@ -33,7 +33,7 @@
 {% if l.files %}<p class="muted">Changes: {{ l.files|join(', ') }}</p>{% endif %}
 {% if l.diff %}<details open><summary>The change</summary><pre>{{ l.diff }}</pre></details>{% endif %}
 {% if l.status == 'proposed' %}<div class="bar">
-<button class="primary" onclick="if(confirm('Approve {{ l.lesson_id }}? It is added to the kit and a new kit version is created.'))act(this,'POST','/api/lessons/{{ l.lesson_id }}/approve',undefined,'Approved')">Approve</button>
-<button class="danger" onclick="const r=prompt('Why reject it? (optional)');if(r!==null)act(this,'POST','/api/lessons/{{ l.lesson_id }}/reject',{reason:r},'Rejected')">Reject</button></div>{% endif %}
+<button class="primary" onclick="if(confirm('Approve {{ l.lesson_id }}? It is added to the kit and a new kit version is created.'))act(this,'POST','/api/lessons/{{ l.lesson_id }}/approve',undefined,d=>d.continued_job?'Approved. Learning continues by itself.':'Approved',d=>{if(d.continued_job)location.href='/jobs/'+d.continued_job;else location.reload()})">Approve</button>
+<button class="danger" onclick="const r=prompt('Why reject it? (optional)');if(r!==null)act(this,'POST','/api/lessons/{{ l.lesson_id }}/reject',{reason:r},d=>d.continued_job?'Rejected. Learning continues by itself.':'Rejected',d=>{if(d.continued_job)location.href='/jobs/'+d.continued_job;else location.reload()})">Reject</button></div>{% endif %}
 </div>{% else %}<p class="muted">No lessons yet. The improver makes them after factory runs fail in a cluster.</p>{% endfor %}
 </div>{% endblock %}

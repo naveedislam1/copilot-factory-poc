@@ -107,9 +107,14 @@ def get_lessons(settings: SettingsDep) -> list[dict[str, Any]]:
     return [x.model_dump() for x in lessons.list_lessons(settings)]
 
 
-def _lesson_action(fn: Any, *args: Any) -> dict[str, Any]:
+def _lesson_action(fn: Any, settings: Any, *args: Any) -> dict[str, Any]:
+    from factory_poc.services import orchestrator
+
     try:
-        return fn(*args).model_dump()  # type: ignore[no-any-return]
+        lesson = fn(settings, *args)
+        out: dict[str, Any] = lesson.model_dump()
+        out["continued_job"] = orchestrator.continue_after_decision(settings, lesson)
+        return out
     except KeyError:
         raise HTTPException(404, "unknown lesson") from None
     except (ValueError, kitstore.KitError) as exc:
