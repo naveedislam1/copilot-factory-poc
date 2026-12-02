@@ -13,6 +13,7 @@ from factory_poc.services import (
     dataset,
     factory_run,
     grader,
+    kitstore,
     probes,
     run_store,
     usage,
@@ -31,8 +32,15 @@ def create_run(settings: Settings, req: RunRequest, learning: bool = False) -> R
         raise ValueError("the factory driver only supports the copilot arm")
     budget.check_can_queue(settings)
     model = settings.copilot_model if req.arm is Arm.COPILOT else settings.claude_model
+    kit = (
+        "nokit"
+        if req.configuration is Configuration.BASELINE
+        else kitstore.version_label(settings, req.kit_version)
+    )
     record = RunRecord(
-        run_id=run_store.new_run_id(req.task_id, req.arm.value, req.repetition),
+        run_id=run_store.new_run_id(
+            req.task_id, req.repetition, req.configuration.value, req.stage.value, kit
+        ),
         task_id=req.task_id,
         arm=req.arm,
         model=model,

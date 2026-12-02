@@ -17,3 +17,4 @@ kit/
 experiment/images.json
 experiment/images.json.lock
 experiment/*.lock
+exports/

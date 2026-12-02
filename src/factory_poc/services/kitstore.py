@@ -57,6 +57,20 @@ def head_commit(settings: Settings) -> str:
     return git(kit_dir(settings), "rev-parse", "HEAD").strip()
 
 
+def version_label(settings: Settings, commit: str | None = None) -> str:
+    """A short readable name for a kit commit: its version tag (v0, v1, ...), else the first 7 characters.
+
+    With no commit, the live kit's head. Never raises: a missing kit gives "kit".
+    """
+    try:
+        commit = commit or head_commit(settings)
+        tags = git(kit_dir(settings), "tag", "--points-at", commit, check=False).split()
+    except (KitError, OSError):
+        return (commit or "kit")[:7]
+    versions = sorted((t for t in tags if re.fullmatch(r"v\d+", t)), key=lambda t: int(t[1:]))
+    return versions[-1] if versions else commit[:7]
+
+
 def start_branch(settings: Settings, branch: str, work: Path) -> None:
     """Create `branch` from main in a fresh worktree at `work`."""
     if not is_clean(settings) or current_branch(settings) != "main":

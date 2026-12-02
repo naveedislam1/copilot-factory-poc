@@ -321,6 +321,20 @@ def run(
         raise typer.Exit(1)
 
 
+@app.command("export-runs")
+def export_runs(task_id: str = "", transcripts: bool = False, include_excluded: bool = False) -> None:
+    """Copy finished runs into exports/<stamp>/<task>/<run folder>/ with an index.csv (no hidden tests)."""
+    from factory_poc.services import export
+
+    out = export.export_runs(
+        get_settings(),
+        task_id=task_id or None,
+        include_transcripts=transcripts,
+        include_excluded=include_excluded,
+    )
+    typer.echo(str(out))
+
+
 @app.command("serve")
 def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
     import uvicorn

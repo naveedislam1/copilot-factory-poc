@@ -10,9 +10,14 @@ from factory_poc.schemas.models import RunRecord
 _lock = threading.Lock()
 
 
-def new_run_id(task_id: str, arm: str, run_number: int) -> str:
+def new_run_id(task_id: str, run_number: int, configuration: str, stage: str, kit: str) -> str:
+    """Readable and sortable by start time: <UTC time>-<configuration>-<stage>-<kit>-<task>-r<repetition>.
+
+    For example 20261202T120301-learning_factory-main-v2-patroni__patroni-3426-r1. The folder name is only a
+    label: record.json is the authority for every field.
+    """
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
-    return f"{stamp}-{arm}-{task_id}-r{run_number}"
+    return f"{stamp}-{configuration}-{stage}-{kit}-{task_id}-r{run_number}"
 
 
 def run_dir(settings: Settings, run_id: str) -> Path:
