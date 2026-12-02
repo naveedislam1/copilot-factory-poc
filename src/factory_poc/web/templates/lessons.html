@@ -27,7 +27,7 @@
 {% endfor %}
 {% for l in lessons %}<div class="card">
 <h3>{{ l.lesson_id }} &middot; {{ l.title or 'No title' }}
-<span class="tag {{ 'ok' if l.status == 'approved' else ('bad' if l.status == 'rejected' else 'warn') }}">{{ l.status }}</span>
+<span class="tag {{ 'ok' if l.status == 'approved' else ('bad' if l.status == 'rejected' else 'warn') }}">{{ l.status }}{{ ' (automatic)' if l.auto_approved else '' }}</span>
 {% if l.practice %}<span class="tag muted">practice</span>{% endif %}</h3>
 <p class="muted">Learned from {{ l.source_run_ids|length }} failed run(s) &middot; {{ l.credits }} credits{% if l.kit_version_after %} &middot; now kit <b>{{ l.kit_version_after }}</b>{% endif %}</p>
 {% if l.summary %}<p>{{ l.summary }}</p>{% endif %}

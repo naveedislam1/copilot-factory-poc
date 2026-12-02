@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     budget_estimate_per_run: int = 30
     # After a lesson is approved or rejected in the UI, carry on with the learning run by itself.
     learn_auto_continue: bool = True
+    # Off by default: every lesson waits for a person. When on, a lesson that passes the answer check is
+    # approved by the learning run itself (POC_LEARN_AUTO_APPROVE=1), marked automatic, removable later.
+    learn_auto_approve: bool = False
     kit_override: Path | None = None  # set only for a removal check: a clone of the kit without one lesson
     docker_platform: str = "linux/amd64"
     # Parallel runs, and the per-run container limits from the protocol (4 CPUs, 16 GB). Empty = no limit.

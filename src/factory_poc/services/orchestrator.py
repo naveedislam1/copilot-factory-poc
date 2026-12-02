@@ -172,9 +172,23 @@ def advance(
             # nothing to learn from (for example the failure is not usable evidence): record the attempt
             act.note = "no lesson: no usable failed runs"
         else:
+            if lesson.status is LessonStatus.PROPOSED and settings.learn_auto_approve:
+                lesson = _auto_approve(settings, lesson)
             act.lesson_id = lesson.lesson_id
             act.note = f"{lesson.lesson_id} {lesson.status.value}: {lesson.title or lesson.rejected_reason}"
     return act
+
+
+def _auto_approve(settings: Settings, lesson: Lesson) -> Lesson:
+    """Approve a lesson that already passed the answer check, and mark it. If it cannot be approved it stays proposed."""
+    try:
+        approved = lessons.approve(settings, lesson.lesson_id)
+    except ValueError:
+        return lesson
+    if approved.status is LessonStatus.APPROVED:
+        approved.auto_approved = True
+        lessons.save(settings, approved)
+    return approved
 
 
 def drive(settings: Settings, token: str, practice: bool = False, poll: float = 5.0,

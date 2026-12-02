@@ -86,6 +86,7 @@ class Lesson(BaseModel):
     created_at: str | None = None
     trigger_task_id: str | None = None  # the failed task that started this lesson (learning orchestrator)
     practice: bool = False  # made from practice runs: never part of the experiment
+    auto_approved: bool = False  # approved by the learning run itself, not by a person
 
     @model_validator(mode="after")
     def _only_lesson_folders(self) -> "Lesson":

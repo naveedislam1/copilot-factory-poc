@@ -252,3 +252,32 @@ def test_held_out_tasks_are_never_run_or_learned_from(settings: Settings) -> Non
     m = metrics.compute(settings)
     assert m["held_out"]["tasks"] == ["patroni__patroni-2", "patroni__patroni-4"]
     assert [r["task_id"] for r in m["tasks"]] == ["patroni__patroni-1", "patroni__patroni-3"]
+
+
+def _failed_run_on_v0(settings: Settings) -> None:
+    from test_lessons import _run
+
+    _run(settings, "r1", 1, False)
+    r = run_store.load(settings, "r1")
+    r.kit_version = orchestrator._v0_commit(settings)  # noqa: SLF001
+    run_store.save(settings, r)
+
+
+def test_auto_approve_is_off_by_default_and_on_when_asked(settings: Settings, monkeypatch) -> None:  # noqa: F811
+    from test_lessons import _fake_improver
+
+    monkeypatch.setattr(
+        lessons, "_run_improver", _fake_improver({"knowledge/slots.md": "# slots\nline one\nmore\n"})
+    )
+    _failed_run_on_v0(settings)
+    act = orchestrator.advance(settings, "tok", poll=0)
+    assert act.kind == "propose" and lessons.load(settings, act.lesson_id).status is LessonStatus.PROPOSED
+    lessons.reject(settings, act.lesson_id, "redo")
+
+    settings.learn_auto_approve = True
+    for x in lessons.list_lessons(settings):  # a fresh turn for task 1
+        x.trigger_task_id = "patroni__patroni-9"
+        lessons.save(settings, x)
+    act = orchestrator.advance(settings, "tok", poll=0)
+    lesson = lessons.load(settings, act.lesson_id)
+    assert lesson.status is LessonStatus.APPROVED and lesson.auto_approved
