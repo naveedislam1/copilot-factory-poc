@@ -7,7 +7,7 @@
 {% for r in runs %}<tr data-s="{{ r.status.value }}">
 <td><a href="/runs/{{ r.run_id }}">{{ r.run_id }}</a></td><td>{{ r.task_id }}</td><td>{{ r.model }}</td><td>{{ r.configuration.value }}{% if r.kit_version %} {{ r.kit_version }}{% endif %}</td>
 <td>{{ r.status.value }}{% if r.timed_out %} <span class="warn">(timed out)</span>{% endif %}{% if r.excluded %} <span class="warn" title="{{ r.exclusion_reason }}">(excluded)</span>{% endif %}</td>
-<td>{% if r.resolved is none %}<span class="muted">-</span>{% elif r.resolved %}<span class="ok">resolved</span>{% else %}<span class="bad">not resolved</span>{% endif %}</td>
+<td>{% if r.resolved is none %}<span class="muted">-</span>{% elif r.resolved %}<span class="ok">resolved</span>{% else %}<span class="bad">not resolved</span>{% endif %}{% if r.resolved is not none %}<br><span class="muted">{{ (r.outcome or '').replace('_', ' ') }}; bug tests {{ r.bug_tests }}, regression tests {{ r.regression_tests }}</span>{% endif %}</td>
 <td>{{ r.minutes if r.minutes is not none else '-' }}</td><td>{{ ('$%.2f'|format(r.usage.usd_estimate)) if r.usage else '-' }}</td>
 <td>{% if r.status.value in ('queued','running','grading') %}<button class="danger" onclick="act(this,'POST','/api/runs/{{ r.run_id }}/stop',undefined,'Stop requested')">Stop</button>{% endif %}</td></tr>{% endfor %}
 </table></div>

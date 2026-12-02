@@ -16,6 +16,12 @@
 <td>{% if s.mean_task_pass_fraction is not none %}{{ "%.0f"|format(100*s.mean_task_pass_fraction) }}%{% else %}-{% endif %}</td><td>{{ s.credits }}</td><td>{{ s.credits_per_run if s.credits_per_run is not none else '-' }}</td></tr>{% endfor %}</table>
 <p class="muted">Lesson-writing cost (improver calls): {{ m.lesson_credits }} credits.</p>
 
+<h2>What happened to each run</h2>
+<table><tr><th>Setup</th><th>Passed</th><th>Fixed the bug, broke old behavior</th><th>Other failure</th><th>No patch</th><th>Timeout</th><th>Infrastructure error (not in the rate)</th></tr>
+{% for key,label in [('baseline','Baseline'),('factory','Factory'),('learning_factory','Learning factory')] %}{% set o = m.summary[key].outcomes %}
+<tr><td>{{ label }}</td><td>{{ o.passed }}</td><td>{{ o.regression }}</td><td>{{ o.failed }}</td><td>{{ o.no_patch }}</td><td>{{ o.timeout }}</td><td>{{ o.infra_error }}</td></tr>{% endfor %}</table>
+<p class="muted">"Broke old behavior" means the issue's tests pass but tests that worked before fail. A group with no test results counts as unknown, never as passed.</p>
+
 <h2>How many problems were fixed</h2>
 <div class="bars">
 {% for key,label,col in [('baseline','Baseline: plain agent','#888'),('factory','Factory: fixed process','#4a7fd4'),('learning_factory','Learning factory','#2a7')] %}{% set sm = m.summary[key] %}

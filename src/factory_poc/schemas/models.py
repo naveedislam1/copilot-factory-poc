@@ -165,6 +165,9 @@ class RunRecord(BaseModel):
     eval_log_path: str | None = None
     usage: Usage | None = None
     resolved: bool | None = None
+    bug_tests: str = "unknown"  # passed | failed | unknown: the issue's own tests (FAIL_TO_PASS), counts only
+    regression_tests: str = "unknown"  # passed | failed | unknown: tests that worked before (PASS_TO_PASS)
+    outcome: str | None = None  # passed | regression | failed | no_patch | timeout | infra_error
     excluded: bool = False
     exclusion_reason: str | None = None
     host_slept_seconds: float = 0.0  # wall-clock time lost to host sleep during the run

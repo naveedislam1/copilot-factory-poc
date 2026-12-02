@@ -14,6 +14,7 @@ from factory_poc.services import (
     factory_run,
     grader,
     kitstore,
+    outcome,
     probes,
     run_store,
     usage,
@@ -106,11 +107,15 @@ def _execute(settings: Settings, run_id: str) -> None:
         raw = agent_runner.read_raw_patch(settings, run_id)
         record.resolved, record.eval_log_path = grader.grade_agent_patch(settings, record.task_id, d, raw)
         record.patch_path = str(d / "patch.diff")
+        record.bug_tests, record.regression_tests = outcome.test_status(d / "eval", record.task_id)
+        patch_empty = not (d / "patch.diff").read_text().strip()
+        record.outcome = outcome.categorize(record.model_copy(update={"status": RunStatus.DONE}), patch_empty)
         if record.configuration is not Configuration.BASELINE:
             factory_run.record_grade(record, d)
         record.status = RunStatus.DONE
     except Exception as exc:  # noqa: BLE001 - record the exact failure on the run, never crash the worker
         record.status = RunStatus.CANCELLED if (d / "stop.requested").exists() else RunStatus.FAILED
+        record.outcome = outcome.categorize(record, False)
         record.failed_stage = stage
         record.error = f"[{stage}] {type(exc).__name__}: {exc}"
         d.mkdir(parents=True, exist_ok=True)

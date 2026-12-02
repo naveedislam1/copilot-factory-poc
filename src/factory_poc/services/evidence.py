@@ -56,6 +56,16 @@ def evidence_for(
         ):
             ev = _read_evidence(settings, r.run_id)
             if ev is not None:
-                out.append({"run_id": r.run_id, "task_id": r.task_id, "resolved": r.resolved, "evidence": ev})
+                out.append(
+                    {
+                        "run_id": r.run_id,
+                        "task_id": r.task_id,
+                        "resolved": r.resolved,
+                        "outcome": r.outcome,
+                        "bug_tests": r.bug_tests,
+                        "regression_tests": r.regression_tests,
+                        "evidence": ev,
+                    }
+                )
     out.sort(key=lambda e: (allowed.index(e["task_id"]), e["run_id"]))
     return out[-limit:] if limit else out

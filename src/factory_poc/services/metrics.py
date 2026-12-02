@@ -17,7 +17,7 @@ from typing import Any
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Configuration, LessonStatus, RunRecord, RunStatus, Stage
-from factory_poc.services import dataset, lessons, precision, run_store
+from factory_poc.services import dataset, lessons, outcome, precision, run_store
 
 CONFIGS = (Configuration.BASELINE, Configuration.FACTORY, Configuration.LEARNING_FACTORY)
 
@@ -32,20 +32,33 @@ def _category(before: float | None, after: float | None) -> str:
     return "gain" if after > before else "regression" if after < before else "unchanged"
 
 
-def _counted(settings: Settings) -> list[RunRecord]:
-    def in_experiment(r: RunRecord) -> bool:
-        if r.stage is Stage.MAIN:
-            return True
-        return (
-            r.stage is Stage.VALIDATION
-            and r.configuration is Configuration.BASELINE
-            and r.model == settings.pinned_model
-        )
+def _in_experiment(settings: Settings, r: RunRecord) -> bool:
+    if r.stage is Stage.MAIN:
+        return True
+    return (
+        r.stage is Stage.VALIDATION
+        and r.configuration is Configuration.BASELINE
+        and r.model == settings.pinned_model
+    )
 
+
+def _outcomes(settings: Settings, c: Configuration) -> dict[str, int]:
+    """Runs of one configuration by reporting category. Infrastructure errors are listed apart, not in the rate."""
+    out = dict.fromkeys(outcome.CATEGORIES, 0)
+    for r in run_store.list_runs(settings):
+        if r.configuration is c and not r.excluded and r.outcome in out and _in_experiment(settings, r):
+            out[r.outcome] += 1
+    return out
+
+
+def _counted(settings: Settings) -> list[RunRecord]:
     return [
         r
         for r in run_store.list_runs(settings)
-        if in_experiment(r) and r.status is RunStatus.DONE and r.resolved is not None and not r.excluded
+        if _in_experiment(settings, r)
+        and r.status is RunStatus.DONE
+        and r.resolved is not None
+        and not r.excluded
     ]
 
 
@@ -137,6 +150,7 @@ def compute(settings: Settings) -> dict[str, Any]:
             "runs": len(rs), "resolve_rate_pct": round(100 * sum(1 for r in rs if r.resolved) / len(rs)) if rs else None,
             "mean_task_pass_fraction": round(sum(per_task) / len(per_task), 4) if per_task else None,
             "credits": credits, "credits_per_run": round(credits / len(rs), 2) if rs else None,
+            "outcomes": _outcomes(settings, c),
         }  # fmt: skip
     gains = {
         key: {
