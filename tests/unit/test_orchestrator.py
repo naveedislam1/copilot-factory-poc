@@ -229,3 +229,26 @@ def test_it_does_not_continue_while_another_lesson_waits_or_when_finished(
     )  # L001 waits
     les = lessons.load(settings, "L001")
     assert orchestrator.continue_after_decision(settings, les) is None  # L001 itself is still proposed
+
+
+def _hold_out(settings: Settings, *task_ids: str) -> None:
+    p = settings.root / "experiment" / "protocol.yaml"
+    p.write_text(p.read_text() + "held_out_tasks: [" + ", ".join(task_ids) + "]\n")
+
+
+def test_held_out_tasks_are_never_run_or_learned_from(settings: Settings) -> None:  # noqa: F811
+    from factory_poc.services import evidence, metrics
+
+    _hold_out(settings, "patroni__patroni-2", "patroni__patroni-4")
+    assert orchestrator.task_order(settings) == ["patroni__patroni-1", "patroni__patroni-3"]
+    start = _fake_runs(dict.fromkeys(range(1, 30), True))
+    act = orchestrator.drive(
+        settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
+    )
+    assert act.kind == "finished"
+    assert [t for t, _ in start.made] == ["patroni__patroni-1", "patroni__patroni-3"]
+    with pytest.raises(ValueError, match="unknown task"):
+        evidence.evidence_for(settings, "patroni__patroni-2")
+    m = metrics.compute(settings)
+    assert m["held_out"]["tasks"] == ["patroni__patroni-2", "patroni__patroni-4"]
+    assert [r["task_id"] for r in m["tasks"]] == ["patroni__patroni-1", "patroni__patroni-3"]

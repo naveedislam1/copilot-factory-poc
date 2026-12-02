@@ -22,6 +22,13 @@
 <tr><td>{{ label }}</td><td>{{ o.passed }}</td><td>{{ o.regression }}</td><td>{{ o.failed }}</td><td>{{ o.no_patch }}</td><td>{{ o.timeout }}</td><td>{{ o.infra_error }}</td></tr>{% endfor %}</table>
 <p class="muted">"Broke old behavior" means the issue's tests pass but tests that worked before fail. A group with no test results counts as unknown, never as passed.</p>
 
+{% if m.held_out.tasks %}<h2>Held-out tasks (kept apart until the end)</h2>
+<table><tr><th>Setup</th><th>Tasks run</th><th>Runs</th><th>Fixed</th><th>Rate</th></tr>
+{% for key,label in [('baseline','Baseline'),('factory','Factory'),('learning_factory','Learning factory')] %}{% set h = m.held_out.by_setup[key] %}
+<tr><td>{{ label }}</td><td>{{ h.tasks_run }} of {{ m.held_out.tasks|length }}</td><td>{{ h.runs }}</td><td>{{ h.resolved }}</td><td>{% if h.runs %}{{ h.rate_pct }}%{% else %}-{% endif %}</td></tr>{% endfor %}</table>
+<p class="muted">Not part of the numbers above and never used for learning. Run these once, after the sequence, on the final kit.</p>
+{% endif %}
+
 <h2>How many problems were fixed</h2>
 <div class="bars">
 {% for key,label,col in [('baseline','Baseline: plain agent','#888'),('factory','Factory: fixed process','#4a7fd4'),('learning_factory','Learning factory','#2a7')] %}{% set sm = m.summary[key] %}

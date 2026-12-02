@@ -64,6 +64,15 @@ class Settings(BaseSettings):
         return str(proto["model"]["copilot"])
 
     @property
+    def held_out_tasks(self) -> list[str]:
+        """Tasks kept apart until the end: never run by the learning run, never shown to the improver."""
+        import yaml
+
+        path = self.root / "experiment" / "protocol.yaml"
+        proto = yaml.safe_load(path.read_text()) if path.is_file() else {}
+        return [str(t) for t in ((proto or {}).get("held_out_tasks") or [])]
+
+    @property
     def tasks_dir(self) -> Path:
         return self.root / "tasks"
 

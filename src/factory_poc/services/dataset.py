@@ -57,10 +57,15 @@ def get_task(settings: Settings, task_id: str) -> Task:
     return _with_experiment_fields(settings, task)
 
 
-def ordered_tasks(settings: Settings) -> list[Task]:
-    """The tasks the experiment runs, oldest first (by created_at, then id). Agent-visible fields only."""
+def ordered_tasks(settings: Settings, include_held_out: bool = False) -> list[Task]:
+    """The tasks the learning run goes through, oldest first (by created_at, then id).
+
+    Tasks listed under held_out_tasks in the protocol are left out unless asked for: they are kept apart until
+    the end. Agent-visible fields only.
+    """
     tasks = [get_task(settings, t) for t in list_task_ids(settings)]
-    mine = (t for t in tasks if t.repo == settings.focus_repo)
+    held = set() if include_held_out else set(settings.held_out_tasks)
+    mine = (t for t in tasks if t.repo == settings.focus_repo and t.instance_id not in held)
     return sorted(mine, key=lambda t: (t.created_at, t.instance_id))
 
 

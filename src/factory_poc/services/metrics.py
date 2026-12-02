@@ -46,9 +46,25 @@ def _outcomes(settings: Settings, c: Configuration) -> dict[str, int]:
     """Runs of one configuration by reporting category. Infrastructure errors are listed apart, not in the rate."""
     out = dict.fromkeys(outcome.CATEGORIES, 0)
     for r in run_store.list_runs(settings):
-        if r.configuration is c and not r.excluded and r.outcome in out and _in_experiment(settings, r):
+        if (
+            r.configuration is c
+            and not r.excluded
+            and r.outcome in out
+            and _in_experiment(settings, r)
+            and r.task_id not in settings.held_out_tasks
+        ):
             out[r.outcome] += 1
     return out
+
+
+def _held_block(rs: list[RunRecord]) -> dict[str, Any]:
+    done = sorted({r.task_id for r in rs})
+    return {
+        "tasks_run": len(done),
+        "runs": len(rs),
+        "resolved": sum(1 for r in rs if r.resolved),
+        "rate_pct": round(100 * sum(1 for r in rs if r.resolved) / len(rs)) if rs else None,
+    }
 
 
 def _counted(settings: Settings) -> list[RunRecord]:
@@ -95,7 +111,15 @@ def _attribution(settings: Settings, task_id: str, runs: list[RunRecord]) -> str
 
 
 def compute(settings: Settings) -> dict[str, Any]:
-    counted = _counted(settings)
+    held = set(settings.held_out_tasks)
+    everything = _counted(settings)
+    counted = [
+        r for r in everything if r.task_id not in held
+    ]  # the headline: the sequence, not the held-out set
+    held_out = {
+        c.value: _held_block([r for r in everything if r.task_id in held and r.configuration is c])
+        for c in CONFIGS
+    }
     by: dict[tuple[str, Configuration], list[RunRecord]] = defaultdict(list)
     for r in counted:
         by[(r.task_id, r.configuration)].append(r)
@@ -163,6 +187,7 @@ def compute(settings: Settings) -> dict[str, Any]:
     real = [x for x in all_lessons if not x.practice]
     return {
         "summary": summary,
+        "held_out": {"tasks": sorted(held), "by_setup": held_out},
         "gains": gains,
         "precision": {
             "factory": precision._block(

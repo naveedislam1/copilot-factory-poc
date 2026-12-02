@@ -38,3 +38,7 @@ factory:
   # Used while building the driver (practice runs, stage learning_dev, never counted). Report these tasks
   # separately as "seen during prototyping" so they can be left out of headline numbers.
   prototype_tasks_seen: [patroni__patroni-3370, patroni__patroni-3310, patroni__patroni-3207]
+# Kept apart until the end: the learning run skips these and the improver never sees them. Run them once at the
+# end (baseline, factory on v0, learning factory on the final kit) for a score that is not in-sample.
+# Empty until chosen. Choose by task id before the first full learning run; never from results.
+held_out_tasks: []
