@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import yaml
 from datasets import load_dataset
 
 from factory_poc.config import Settings
@@ -58,12 +57,28 @@ def get_task(settings: Settings, task_id: str) -> Task:
     return _with_experiment_fields(settings, task)
 
 
+def ordered_tasks(settings: Settings) -> list[Task]:
+    """The tasks the experiment runs, oldest first (by created_at, then id). Agent-visible fields only."""
+    tasks = [get_task(settings, t) for t in list_task_ids(settings)]
+    mine = (t for t in tasks if t.repo == settings.focus_repo)
+    return sorted(mine, key=lambda t: (t.created_at, t.instance_id))
+
+
+def title(task: Task, limit: int = 110) -> str:
+    """A one-line label for review screens: the first non-empty line of the issue text."""
+    for line in task.problem_statement.splitlines():
+        line = line.strip().lstrip("#").strip()
+        if line:
+            return line[:limit]
+    return task.instance_id
+
+
 def _read_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text()) if path.is_file() else {}
 
 
 def _with_experiment_fields(settings: Settings, task: Task) -> Task:
-    """Add preflight status, image digest and cluster placement from the experiment files, if present."""
+    """Add preflight status and image digest from the experiment files, if present."""
     exp = settings.root / "experiment"
     pre = _read_json(exp / "preflight.json").get(task.instance_id)
     img = _read_json(exp / "images.json").get(task.instance_id)
@@ -72,12 +87,6 @@ def _with_experiment_fields(settings: Settings, task: Task) -> Task:
         update["preflight"] = pre["status"]
     if img:
         update["image_digest"] = img.get("digest")
-    clusters_file = exp / "clusters.yaml"  # written and frozen by the clustering step (plan Step 7)
-    clusters = yaml.safe_load(clusters_file.read_text()) if clusters_file.is_file() else {}
-    for c in (clusters or {}).get("clusters", []):
-        if task.instance_id in c["task_ids"]:
-            update["cluster_id"] = c["cluster_id"]
-            update["order_in_cluster"] = c["task_ids"].index(task.instance_id) + 1
     return Task.model_validate({**task.model_dump(), **update})
 
 

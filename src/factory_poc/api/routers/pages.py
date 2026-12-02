@@ -11,7 +11,6 @@ from factory_poc.api.deps import SettingsDep
 from factory_poc.schemas.models import RunRecord, RunStatus
 from factory_poc.services import (
     budget,
-    clustering,
     control,
     factory_run,
     jobs,
@@ -140,30 +139,6 @@ def run_report(request: Request, run_id: str, settings: SettingsDep) -> HTMLResp
     return _page(request, "report.html", {"nav": "runs", "r": record, "rp": rp})
 
 
-@router.get("/clusters", response_class=HTMLResponse)
-def clusters_page(request: Request, settings: SettingsDep) -> HTMLResponse:
-    tasks = clustering.patroni_tasks(settings)
-    frozen = clustering.read_frozen(settings)
-    draft = clustering.read_draft(settings)
-    shown = frozen or draft
-    cl = [clustering.Cluster(**c) for c in shown["clusters"]] if shown else []
-    return _page(
-        request,
-        "clusters.html",
-        {
-            "nav": "clusters",
-            "frozen": frozen,
-            "draft": draft,
-            "clusters": [c.model_dump() for c in cl],
-            "tasks": {
-                t.instance_id: {"title": clustering.title(t), "date": t.created_at[:10]} for t in tasks
-            },
-            "problems": [] if frozen or not cl else clustering.problems(cl, tasks),
-            "n_tasks": len(tasks),
-        },
-    )
-
-
 @router.get("/lessons", response_class=HTMLResponse)
 def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
     items = [x.model_dump() for x in reversed(lessons.list_lessons(settings))]
@@ -181,7 +156,6 @@ def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
             "nav": "lessons",
             "lessons": items,
             "learn": learn,
-            "frozen": clustering.read_frozen(settings) is not None,
             "learn_job": running[0] if running else None,
         },
     )

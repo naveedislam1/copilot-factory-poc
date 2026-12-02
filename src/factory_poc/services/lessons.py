@@ -119,15 +119,14 @@ def _reject_now(settings: Settings, lesson: Lesson, reason: str, work: Path) -> 
 
 def propose(
     settings: Settings,
-    cluster_id: str,
     up_to_task_id: str,
     token: str,
     stages: tuple[Stage, ...] = (Stage.MAIN,),
-    allow_draft: bool = False,
+    practice: bool = False,
     model: str | None = None,
 ) -> Lesson | None:
-    """Make one lesson from the failures so far in a cluster. None when there is nothing to learn from."""
-    items = evidence.evidence_for(settings, cluster_id, up_to_task_id, stages, allow_draft=allow_draft)
+    """Make one lesson from the latest failures up to this task. None when there is nothing to learn from."""
+    items = evidence.evidence_for(settings, up_to_task_id, stages)
     if not items:
         return None
     lesson_id = next_id(settings)
@@ -140,7 +139,6 @@ def propose(
     kitstore.start_branch(settings, branch, work)
     lesson = Lesson(
         lesson_id=lesson_id,
-        cluster_id=cluster_id,
         source_task_ids=sorted({i["task_id"] for i in items}),
         source_run_ids=[i["run_id"] for i in items],
         kind=LessonKind.KNOWLEDGE,
@@ -148,7 +146,7 @@ def propose(
         branch=branch,
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
         trigger_task_id=up_to_task_id,
-        practice=allow_draft or stages != (Stage.MAIN,),
+        practice=practice or stages != (Stage.MAIN,),
     )
     lesson.credits = _run_improver(settings, out, work, token, model or settings.pinned_model)
     summary = (

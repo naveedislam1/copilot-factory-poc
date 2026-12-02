@@ -11,7 +11,7 @@ from factory_poc.api.deps import get_settings
 from factory_poc.config import Settings
 from factory_poc.main import create_app
 from factory_poc.schemas.models import LessonStatus, RunRecord, RunStatus, Stage, Task
-from factory_poc.services import budget, clustering, evidence, guard, kitstore, lessons, run_store
+from factory_poc.services import budget, evidence, guard, kitstore, lessons, run_store
 
 COPIED = "self.dcs.touch_member(data, permanent=True) and then reset the leader timeline"  # 30+ chars
 
@@ -51,14 +51,6 @@ def settings(tmp_path: Path) -> Settings:
     for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "v0"], ["tag", "v0"]):
         kitstore.git(kit, *args)
     s = Settings(root=root)
-    answer = json.dumps(
-        {"clusters": [
-            {"name": "A", "task_ids": ["patroni__patroni-1", "patroni__patroni-2"]},
-            {"name": "B", "task_ids": ["patroni__patroni-3", "patroni__patroni-4"]},
-        ]}
-    )  # fmt: skip
-    clustering.write_draft(s, clustering.parse_draft(answer, clustering.patroni_tasks(s)), "ai")
-    clustering.freeze(s)
     return s
 
 
@@ -123,34 +115,39 @@ def test_guard_reads_test_lists_given_as_text(settings: Settings) -> None:
 # ---------------- evidence ----------------
 
 
-def test_evidence_is_failures_up_to_the_task_in_the_cluster_only(settings: Settings) -> None:
+def test_evidence_is_failures_up_to_the_task_only(settings: Settings) -> None:
     _run(settings, "r1", 1, False)
     _run(settings, "r2", 2, False)
     _run(settings, "r3", 1, True)  # solved: not evidence
-    _run(settings, "r4", 3, False)  # other cluster
+    _run(settings, "r4", 3, False)  # a later task
     _run(settings, "r5", 1, False, excluded=True)
     _run(settings, "r6", 1, False, stage=Stage.LEARNING_DEV)  # practice stage is not read by default
-    got = evidence.evidence_for(settings, "c1", "patroni__patroni-1")
+    got = evidence.evidence_for(settings, "patroni__patroni-1")
     assert [e["run_id"] for e in got] == ["r1"]  # task 2 comes after task 1: not learned from yet
-    got = evidence.evidence_for(settings, "c1", "patroni__patroni-2")
+    got = evidence.evidence_for(settings, "patroni__patroni-2")
     assert [e["run_id"] for e in got] == ["r1", "r2"]
     assert [
-        e["run_id"]
-        for e in evidence.evidence_for(settings, "c1", "patroni__patroni-1", (Stage.LEARNING_DEV,))
+        e["run_id"] for e in evidence.evidence_for(settings, "patroni__patroni-1", (Stage.LEARNING_DEV,))
     ] == ["r6"]
 
 
-def test_evidence_needs_frozen_clusters_and_refuses_the_answer_key(settings: Settings) -> None:
-    clustering.frozen_path(settings).unlink()
-    with pytest.raises(ValueError, match="not frozen"):
-        evidence.evidence_for(settings, "c1", "patroni__patroni-1")
+def test_evidence_keeps_only_the_latest_failures(settings: Settings) -> None:
+    for i, task in enumerate((1, 2, 3, 4), start=1):
+        _run(settings, f"r{i}", task, False)
+    got = evidence.evidence_for(settings, "patroni__patroni-4", limit=2)
+    assert [e["run_id"] for e in got] == ["r3", "r4"]  # the latest two, oldest first
+
+
+def test_evidence_refuses_unknown_tasks_and_the_answer_key(settings: Settings) -> None:
+    with pytest.raises(ValueError, match="unknown task"):
+        evidence.evidence_for(settings, "patroni__patroni-99")
     with pytest.raises(evidence.EvidenceFirewall):
         evidence._read_evidence(settings, "../../answer-key/patroni__patroni-1")  # noqa: SLF001
 
 
 def test_evidence_text_hides_task_ids(settings: Settings) -> None:
     _run(settings, "r1", 1, False)
-    text = lessons.evidence_text(evidence.evidence_for(settings, "c1", "patroni__patroni-1"))
+    text = lessons.evidence_text(evidence.evidence_for(settings, "patroni__patroni-1"))
     assert "Run 1" in text and "patroni__patroni" not in text and "issue text 1" in text
 
 
@@ -160,7 +157,7 @@ def test_evidence_text_hides_task_ids(settings: Settings) -> None:
 def _propose(settings: Settings, monkeypatch: pytest.MonkeyPatch, edit: dict[str, str], **kw: object):
     _run(settings, "r1", 1, False)
     monkeypatch.setattr(lessons, "_run_improver", _fake_improver(edit, **kw))
-    return lessons.propose(settings, "c1", "patroni__patroni-1", "tok")
+    return lessons.propose(settings, "patroni__patroni-1", "tok")
 
 
 def test_a_good_lesson_waits_for_approval_and_leaves_the_live_kit_untouched(
@@ -230,7 +227,7 @@ def test_bad_lessons_are_rejected_by_the_harness_and_leave_nothing_behind(
 def test_no_failures_means_nothing_to_learn(settings: Settings, monkeypatch) -> None:
     _run(settings, "r1", 1, True)
     monkeypatch.setattr(lessons, "_run_improver", _fake_improver({}))
-    assert lessons.propose(settings, "c1", "patroni__patroni-1", "tok") is None
+    assert lessons.propose(settings, "patroni__patroni-1", "tok") is None
 
 
 def test_lesson_credits_count_in_the_budget(settings: Settings, monkeypatch) -> None:

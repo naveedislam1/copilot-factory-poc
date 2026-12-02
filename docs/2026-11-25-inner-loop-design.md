@@ -103,7 +103,7 @@ One file per run, `evidence.json`, plus the run's scratch files. It never contai
 ```
 
 Excluded on purpose: the eval log, the hidden test names or output, the real fix, the `test_patch`.
-`evidence_for(cluster, up_to)` reads only these files, and still raises if it is pointed at `answer-key/`.
+`evidence_for(up_to)` reads only these files, and still raises if it is pointed at `answer-key/`.
 
 ## 7. Human failure notes
 

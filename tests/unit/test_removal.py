@@ -14,7 +14,7 @@ from factory_poc.services import kitstore, lessons, metrics, pipeline, removal, 
 def _approved_lesson(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> str:
     _run(settings, "r1", 1, False)
     monkeypatch.setattr(lessons, "_run_improver", _fake_improver({"knowledge/x.md": "Check slots first.\n"}))
-    les = lessons.propose(settings, "c1", "patroni__patroni-1", "t")
+    les = lessons.propose(settings, "patroni__patroni-1", "t")
     assert les
     return lessons.approve(settings, les.lesson_id).lesson_id
 
@@ -36,7 +36,7 @@ def test_an_unapproved_or_unknown_lesson_cannot_be_removed(
 ) -> None:  # noqa: F811
     _run(settings, "r1", 1, False)
     monkeypatch.setattr(lessons, "_run_improver", _fake_improver({"knowledge/x.md": "Check slots first.\n"}))
-    les = lessons.propose(settings, "c1", "patroni__patroni-1", "t")
+    les = lessons.propose(settings, "patroni__patroni-1", "t")
     assert les
     with pytest.raises(removal.RemovalError, match="not an approved lesson"):
         removal.kit_without(settings, les.lesson_id)

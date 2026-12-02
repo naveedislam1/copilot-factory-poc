@@ -17,7 +17,7 @@ from typing import Any
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Configuration, LessonStatus, RunRecord, RunStatus, Stage
-from factory_poc.services import clustering, lessons, precision, run_store
+from factory_poc.services import dataset, lessons, precision, run_store
 
 CONFIGS = (Configuration.BASELINE, Configuration.FACTORY, Configuration.LEARNING_FACTORY)
 
@@ -49,32 +49,26 @@ def _counted(settings: Settings) -> list[RunRecord]:
     ]
 
 
-def _order(settings: Settings) -> list[tuple[str, str | None]]:
-    """(task_id, cluster_id) in learning order. Without frozen clusters: oldest task first, no cluster."""
-    doc = clustering.read_frozen(settings)
-    if doc:
-        return [
-            (t, c["cluster_id"])
-            for c in sorted(doc["clusters"], key=lambda c: c["order"])
-            for t in c["task_ids"]
-        ]
-    return [(t.instance_id, None) for t in clustering.patroni_tasks(settings)]
+def _order(settings: Settings) -> list[str]:
+    """Task ids in learning order: oldest task first."""
+    return [t.instance_id for t in dataset.ordered_tasks(settings)]
 
 
-def lessons_in_kit(settings: Settings, task_id: str, cluster: str | None) -> list[str]:
-    """Approved real lessons from this task's cluster that were in the kit before the task was tested."""
+def lessons_in_kit(settings: Settings, task_id: str) -> list[str]:
+    """Approved real lessons from earlier tasks: the ones in the kit before this task was tested."""
+    order = _order(settings)
+    pos = order.index(task_id) if task_id in order else len(order)
     return [
         x.lesson_id for x in lessons.list_lessons(settings)
-        if x.status is LessonStatus.APPROVED and not x.practice and x.cluster_id == cluster
-        and x.trigger_task_id != task_id
+        if x.status is LessonStatus.APPROVED and not x.practice and x.trigger_task_id in order[:pos]
     ]  # fmt: skip
 
 
-def _attribution(settings: Settings, task_id: str, cluster: str | None, runs: list[RunRecord]) -> str:
+def _attribution(settings: Settings, task_id: str, runs: list[RunRecord]) -> str:
     """Why a learning gain may be credited to a lesson. Honest labels, never a causal claim without a check."""
-    ids = lessons_in_kit(settings, task_id, cluster)
+    ids = lessons_in_kit(settings, task_id)
     if not ids:
-        return "no lesson from this cluster was in the kit: not attributable (chance or other kit changes)"
+        return "no lesson was in the kit yet: not attributable (chance or other kit changes)"
     checks = [
         r
         for r in runs
@@ -102,17 +96,17 @@ def compute(settings: Settings) -> dict[str, Any]:
         if x.status is LessonStatus.APPROVED and not x.practice
     }
     cum = {Configuration.FACTORY: [0, 0], Configuration.LEARNING_FACTORY: [0, 0]}
-    for i, (tid, cid) in enumerate(order, start=1):
+    for i, tid in enumerate(order, start=1):
         f = {c: _frac(by[(tid, c)]) for c in CONFIGS}
         n = {c: len(by[(tid, c)]) for c in CONFIGS}
         structure = _category(f[Configuration.BASELINE], f[Configuration.FACTORY])
         learning = _category(f[Configuration.FACTORY], f[Configuration.LEARNING_FACTORY])
         rows.append({
-            "task_id": tid, "cluster_id": cid,
+            "task_id": tid,
             "baseline": f[Configuration.BASELINE], "factory": f[Configuration.FACTORY], "learning": f[Configuration.LEARNING_FACTORY],
             "runs": {c.value: n[c] for c in CONFIGS},
             "structure": structure, "learning_category": learning,
-            "attribution": _attribution(settings, tid, cid, all_runs) if learning == "gain" else None,
+            "attribution": _attribution(settings, tid, all_runs) if learning == "gain" else None,
             "lesson_after": approved[tid].lesson_id if tid in approved else None,
         })  # fmt: skip
         for c in cum:
@@ -175,7 +169,6 @@ def compute(settings: Settings) -> dict[str, Any]:
         "lessons": [
             {
                 "lesson_id": x.lesson_id,
-                "cluster_id": x.cluster_id,
                 "trigger_task_id": x.trigger_task_id,
                 "status": x.status.value,
                 "title": x.title,

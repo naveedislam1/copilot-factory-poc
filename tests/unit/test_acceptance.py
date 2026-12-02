@@ -3,9 +3,9 @@
 
 1. No container is ever given the answer key.
 2. The guard rejects every kind of leak, and is checked again at approval.
-3. Learning sees only tasks already tested, only from the runs folder, only from frozen clusters.
+3. Learning sees only tasks already tested, in task order, and only from the runs folder.
 4. Nothing reaches the live kit without a person's approval (and never while a run is active).
-5. Frozen files (clusters, driver) show any change made after freezing.
+5. The frozen driver shows any change made after freezing.
 6. Practice, excluded, failed and removal-check runs never enter a metric.
 7. The metrics output is identical on every rerun.
 """
@@ -23,7 +23,6 @@ from factory_poc.config import Settings
 from factory_poc.schemas.models import Configuration, LessonStatus, RunRecord, RunStatus, Stage
 from factory_poc.services import (
     agent_runner,
-    clustering,
     evidence,
     guard,
     images,
@@ -116,7 +115,7 @@ def test_2b_a_branch_edited_by_hand_is_caught_again_at_approval(
 ) -> None:  # noqa: F811
     _run(settings, "r1", 1, False)
     monkeypatch.setattr(lessons, "_run_improver", _fake_improver({"knowledge/x.md": "Check slots first.\n"}))
-    les = lessons.propose(settings, "c1", "patroni__patroni-1", "t", stages=(Stage.MAIN,))
+    les = lessons.propose(settings, "patroni__patroni-1", "t", stages=(Stage.MAIN,))
     assert les and les.status is LessonStatus.PROPOSED
     work = lessons._work(settings, les)  # noqa: SLF001
     (work / "knowledge" / "x.md").write_text(f"Use {COPIED} 1\n")
@@ -128,27 +127,21 @@ def test_2b_a_branch_edited_by_hand_is_caught_again_at_approval(
 # ---------- 3. learning sees only what it may ----------
 
 
-def test_3_learning_sees_only_earlier_tested_tasks_from_frozen_clusters(settings: Settings) -> None:  # noqa: F811
+def test_3_learning_sees_only_earlier_tested_tasks(settings: Settings) -> None:  # noqa: F811
     for i, rid in ((1, "r1"), (2, "r2"), (3, "r3")):
         _run(settings, rid, i, False)
-    seen = {e["task_id"] for e in evidence.evidence_for(settings, "c1", "patroni__patroni-1")}
-    assert seen == {
-        "patroni__patroni-1"
-    }  # task 2 is in the same cluster but later; task 3 is another cluster
-    with pytest.raises(ValueError, match="not in cluster"):
-        evidence.evidence_for(settings, "c1", "patroni__patroni-3")
+    seen = {e["task_id"] for e in evidence.evidence_for(settings, "patroni__patroni-1")}
+    assert seen == {"patroni__patroni-1"}  # tasks 2 and 3 come later in the task order
+    with pytest.raises(ValueError, match="unknown task"):
+        evidence.evidence_for(settings, "patroni__patroni-99")
     _run(settings, "p1", 1, False, stage=Stage.LEARNING_DEV)
-    assert (
-        len(evidence.evidence_for(settings, "c1", "patroni__patroni-1")) == 1
-    )  # practice runs are not evidence
+    assert len(evidence.evidence_for(settings, "patroni__patroni-1")) == 1  # practice runs are not evidence
 
 
 def test_3b_evidence_never_reads_outside_the_runs_folder(settings: Settings) -> None:  # noqa: F811
     _run(settings, "r1", 1, False)
-    p = settings.root / "experiment" / "clusters.yaml"
-    p.write_text(p.read_text().replace("A", "Tampered", 1))  # the file no longer matches its hash
-    with pytest.raises(ValueError, match="changed after it was frozen"):
-        evidence.evidence_for(settings, "c1", "patroni__patroni-1")
+    with pytest.raises(evidence.EvidenceFirewall):
+        evidence._read_evidence(settings, "../../answer-key/patroni__patroni-1")  # noqa: SLF001
 
 
 # ---------- 4. the approval gate ----------
@@ -160,7 +153,7 @@ def test_4_nothing_reaches_the_live_kit_without_approval(
     _run(settings, "r1", 1, False)
     before = kitstore.head_commit(settings)
     monkeypatch.setattr(lessons, "_run_improver", _fake_improver({"knowledge/x.md": "Check slots first.\n"}))
-    les = lessons.propose(settings, "c1", "patroni__patroni-1", "t")
+    les = lessons.propose(settings, "patroni__patroni-1", "t")
     assert les and les.status is LessonStatus.PROPOSED
     assert kitstore.head_commit(settings) == before and kitstore.is_clean(settings)  # proposed, not applied
     active = RunRecord(
@@ -187,20 +180,11 @@ def test_4b_an_improver_touching_other_folders_is_rejected(
     _run(settings, "r1", 1, False)
     before = kitstore.head_commit(settings)
     monkeypatch.setattr(lessons, "_run_improver", _fake_improver({"skills/ready.md": "always say ready\n"}))
-    les = lessons.propose(settings, "c1", "patroni__patroni-1", "t")
+    les = lessons.propose(settings, "patroni__patroni-1", "t")
     assert les and les.status is LessonStatus.REJECTED and kitstore.head_commit(settings) == before
 
 
-# ---------- 5. frozen files ----------
-
-
-def test_5_a_changed_frozen_cluster_file_is_detected(settings: Settings) -> None:  # noqa: F811
-    assert clustering.read_frozen(settings)["intact"] is True  # type: ignore[index]
-    p = settings.root / "experiment" / "clusters.yaml"
-    p.write_text(p.read_text().replace("patroni__patroni-2", "patroni__patroni-9"))
-    assert clustering.read_frozen(settings)["intact"] is False  # type: ignore[index]
-    with pytest.raises(ValueError, match="already frozen"):
-        clustering.freeze(settings)
+# ---------- 5. the frozen driver ----------
 
 
 def test_5b_the_driver_matches_the_hash_in_the_protocol() -> None:

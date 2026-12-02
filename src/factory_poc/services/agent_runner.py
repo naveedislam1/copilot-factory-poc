@@ -98,7 +98,7 @@ def _factory_mounts(
     env = {
         "DRIVER_BASE_COMMIT": task.base_commit, "DRIVER_MODEL": record.model, "DRIVER_KIT_VERSION": commit,
         "DRIVER_RUN_ID": record.run_id, "DRIVER_TASK_ID": record.task_id,
-        "DRIVER_CLUSTER_ID": task.cluster_id or "",
+        "DRIVER_CLUSTER_ID": "",  # tasks are no longer grouped; the frozen driver still reads this variable
         "DRIVER_TOTAL_SECS": str(s.agent_timeout_min * 60 - 60),
         "DRIVER_IMPLEMENT_SECS": str(int(s.factory_min_implement * 60)),
         "DRIVER_REVIEW_SECS": str(int(s.factory_min_review * 60)),

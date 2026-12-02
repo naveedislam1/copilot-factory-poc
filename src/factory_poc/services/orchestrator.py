@@ -1,7 +1,7 @@
 # ruff: noqa: E501
 """Step 9: the learning-factory orchestrator.
 
-Works through the frozen clusters in order, one task at a time:
+Works through all the tasks, oldest first, one task at a time:
 
   test the task with the current kit -> if the fix was wrong, the improver proposes one lesson ->
   stop and wait for a person to approve or reject it -> carry on with the next task and the (new) kit.
@@ -11,7 +11,7 @@ stopped and started again at any time; it never repeats a finished step. It stop
 a person (an approval, or a task that failed twice) or when the spending cap is reached.
 
 A task that was already tested by a factory run on the same kit version is reused, not run again.
-Practice mode (clusters still a draft) uses stage learning_dev and marks its lessons practice.
+Practice mode uses stage learning_dev and marks its lessons practice; nothing it does counts toward a result.
 """
 
 import time
@@ -29,7 +29,7 @@ from factory_poc.schemas.models import (
     RunStatus,
     Stage,
 )
-from factory_poc.services import clustering, control, kitstore, lessons, pipeline, run_store
+from factory_poc.services import control, dataset, kitstore, lessons, pipeline, run_store
 
 MAX_FAILED_ATTEMPTS = 2  # a task whose runs fail (not "wrong", but broken) this often needs a person
 
@@ -38,7 +38,6 @@ MAX_FAILED_ATTEMPTS = 2  # a task whose runs fail (not "wrong", but broken) this
 class Action:
     kind: str  # run | propose | wait_run | wait_approval | blocked | finished
     task_id: str | None = None
-    cluster_id: str | None = None
     lesson_id: str | None = None
     note: str = ""
 
@@ -47,15 +46,12 @@ def stage_for(practice: bool) -> Stage:
     return Stage.LEARNING_DEV if practice else Stage.MAIN
 
 
-def _doc(settings: Settings, practice: bool) -> dict[str, Any]:
-    doc = clustering.read_frozen(settings)
-    if doc is None and practice:
-        doc = clustering.read_draft(settings)
-    if doc is None:
-        raise ValueError("clusters are not frozen yet")
-    if doc.get("intact") is False:
-        raise ValueError("the frozen clusters file was changed after it was frozen")
-    return doc
+def task_order(settings: Settings) -> list[str]:
+    """Every task the experiment runs, oldest first."""
+    order = [t.instance_id for t in dataset.ordered_tasks(settings)]
+    if not order:
+        raise ValueError("no tasks are loaded")
+    return order
 
 
 def kit_has_learned(settings: Settings) -> bool:
@@ -64,7 +60,7 @@ def kit_has_learned(settings: Settings) -> bool:
 
 def next_action(settings: Settings, practice: bool = False) -> Action:
     """What to do next, worked out only from what is on disk."""
-    doc = _doc(settings, practice)
+    order = task_order(settings)
     stage = stage_for(practice)
     runs = run_store.list_runs(settings)
     all_lessons = lessons.list_lessons(settings)
@@ -72,25 +68,24 @@ def next_action(settings: Settings, practice: bool = False) -> Action:
         return Action("wait_run", note="a run is still active")
     pending = next((x for x in all_lessons if x.status is LessonStatus.PROPOSED), None)
     if pending:
-        return Action("wait_approval", lesson_id=pending.lesson_id, cluster_id=pending.cluster_id,
+        return Action("wait_approval", lesson_id=pending.lesson_id,
                       note=f"lesson {pending.lesson_id} needs approval or rejection on the Lessons page")  # fmt: skip
     learned_from = {x.trigger_task_id for x in all_lessons if x.practice == practice}
-    kits = expected_kits(settings, doc, practice)
-    for c in sorted(doc["clusters"], key=lambda c: c["order"]):
-        for tid in c["task_ids"]:
-            # a task is done once it was tested and (if it failed) a lesson was tried for it
-            done = _tested(runs, tid, stage, kits[tid])
-            if done is None:
-                broken = [r for r in runs if r.task_id == tid and r.stage is stage
-                          and r.configuration is not Configuration.BASELINE and r.status is RunStatus.FAILED
-                          and not r.excluded]  # fmt: skip
-                if len(broken) >= MAX_FAILED_ATTEMPTS:
-                    return Action("blocked", tid, c["cluster_id"],
-                                  note=f"{tid} failed to run {len(broken)} times: look at the runs, exclude them if the setup was at fault")  # fmt: skip
-                return Action("run", tid, c["cluster_id"])
-            if done.resolved is False and tid not in learned_from:
-                return Action("propose", tid, c["cluster_id"])
-    return Action("finished", note="every task in every cluster has been tested")
+    kits = expected_kits(settings, order, practice)
+    for tid in order:
+        # a task is done once it was tested and (if it failed) a lesson was tried for it
+        done = _tested(runs, tid, stage, kits[tid])
+        if done is None:
+            broken = [r for r in runs if r.task_id == tid and r.stage is stage
+                      and r.configuration is not Configuration.BASELINE and r.status is RunStatus.FAILED
+                      and not r.excluded]  # fmt: skip
+            if len(broken) >= MAX_FAILED_ATTEMPTS:
+                return Action("blocked", tid,
+                              note=f"{tid} failed to run {len(broken)} times: look at the runs, exclude them if the setup was at fault")  # fmt: skip
+            return Action("run", tid)
+        if done.resolved is False and tid not in learned_from:
+            return Action("propose", tid)
+    return Action("finished", note="every task has been tested")
 
 
 def _v0_commit(settings: Settings) -> str:
@@ -100,10 +95,9 @@ def _v0_commit(settings: Settings) -> str:
         return kitstore.git(kitstore.kit_dir(settings), "rev-list", "--max-parents=0", "HEAD").split()[0]
 
 
-def expected_kits(settings: Settings, doc: dict[str, Any], practice: bool) -> dict[str, str]:
+def expected_kits(settings: Settings, order: list[str], practice: bool) -> dict[str, str]:
     """The kit commit each task should be tested on: v0, or the kit after the last lesson approved from an
     earlier task. A finished run on any other kit is not that task's test (the kit changed since)."""
-    order = [t for c in sorted(doc["clusters"], key=lambda c: c["order"]) for t in c["task_ids"]]
     approved = [
         x for x in lessons.list_lessons(settings)
         if x.status is LessonStatus.APPROVED and x.practice == practice and x.trigger_task_id in order
@@ -167,9 +161,8 @@ def advance(
         rec = start_run(settings, act.task_id, practice)
         final = _wait_for(settings, rec.run_id, poll)
         act.note = f"{final.run_id}: {final.status.value}, resolved={final.resolved}"
-    elif act.kind == "propose" and act.task_id and act.cluster_id:
-        lesson = propose(settings, act.cluster_id, act.task_id, token,
-                         stages=(stage_for(practice),), allow_draft=practice)  # fmt: skip
+    elif act.kind == "propose" and act.task_id:
+        lesson = propose(settings, act.task_id, token, stages=(stage_for(practice),), practice=practice)
         if lesson is None:
             # nothing to learn from (for example the failure is not usable evidence): record the attempt
             act.note = "no lesson: no usable failed runs"
@@ -189,24 +182,23 @@ def drive(settings: Settings, token: str, practice: bool = False, poll: float = 
             return act
         if act.kind == "propose" and act.lesson_id is None:
             # avoid asking again for the same task: a marker lesson is not saved, so stop and tell the person
-            return Action("blocked", act.task_id, act.cluster_id, note=act.note)
+            return Action("blocked", act.task_id, note=act.note)
 
 
 def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
     """For the UI: the next action and a per-task table of what has happened."""
-    doc = _doc(settings, practice)
+    order = task_order(settings)
     stage = stage_for(practice)
     runs = run_store.list_runs(settings)
-    kits = expected_kits(settings, doc, practice)
+    kits = expected_kits(settings, order, practice)
     all_lessons = lessons.list_lessons(settings)
     rows = []
-    for c in sorted(doc["clusters"], key=lambda c: c["order"]):
-        for tid in c["task_ids"]:
-            r = _tested(runs, tid, stage, kits[tid])
-            les = [x.lesson_id for x in all_lessons if x.trigger_task_id == tid and x.practice == practice]
-            rows.append({"cluster": c["name"], "task_id": tid,
-                         "result": None if r is None else ("correct" if r.resolved else "wrong"),
-                         "kit": r.kit_version[:8] if r and r.kit_version else None, "lessons": les})  # fmt: skip
+    for n, tid in enumerate(order, start=1):
+        r = _tested(runs, tid, stage, kits[tid])
+        les = [x.lesson_id for x in all_lessons if x.trigger_task_id == tid and x.practice == practice]
+        rows.append({"n": n, "task_id": tid,
+                     "result": None if r is None else ("correct" if r.resolved else "wrong"),
+                     "kit": r.kit_version[:8] if r and r.kit_version else None, "lessons": les})  # fmt: skip
     a = next_action(settings, practice)
     return {"next": a.__dict__, "tasks": rows, "practice": practice}
 

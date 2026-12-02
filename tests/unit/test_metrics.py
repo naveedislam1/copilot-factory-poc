@@ -72,10 +72,10 @@ def test_practice_excluded_failed_and_removal_runs_are_never_counted(settings: S
 def test_learning_gain_attribution_and_curve(settings: Settings) -> None:  # noqa: F811
     _r(settings, "f1", 1, F, False)
     _r(settings, "f2", 2, F, False)  # noqa: E702
-    les = Lesson(lesson_id="L001", cluster_id="c1", source_task_ids=["patroni__patroni-1"], source_run_ids=["f1"],
+    les = Lesson(lesson_id="L001", source_task_ids=["patroni__patroni-1"], source_run_ids=["f1"],
                  kind=LessonKind.KNOWLEDGE, files=[], status=LessonStatus.APPROVED, trigger_task_id="patroni__patroni-1", title="check slots")  # fmt: skip
     lessons.save(settings, les)
-    _r(settings, "l2", 2, L, True)  # task 2 is in cluster c1 after task 1
+    _r(settings, "l2", 2, L, True)  # task 2 comes after task 1
     m = metrics.compute(settings)
     row = next(r for r in m["tasks"] if r["task_id"] == "patroni__patroni-2")
     assert row["learning_category"] == "gain" and "removal check not run yet" in row["attribution"]
@@ -97,7 +97,7 @@ def test_a_gain_with_no_earlier_lesson_is_not_attributed(settings: Settings) -> 
 
 
 def test_results_page_renders_with_an_approved_lesson(settings: Settings) -> None:  # noqa: F811
-    les = Lesson(lesson_id="L001", cluster_id="c1", source_task_ids=[], source_run_ids=[], kind=LessonKind.KNOWLEDGE, files=[], status=LessonStatus.APPROVED, trigger_task_id="patroni__patroni-1", title="x")  # fmt: skip
+    les = Lesson(lesson_id="L001", source_task_ids=[], source_run_ids=[], kind=LessonKind.KNOWLEDGE, files=[], status=LessonStatus.APPROVED, trigger_task_id="patroni__patroni-1", title="x")  # fmt: skip
     lessons.save(settings, les)
     _r(settings, "f1", 1, F, False)
     _r(settings, "l2", 2, L, True)

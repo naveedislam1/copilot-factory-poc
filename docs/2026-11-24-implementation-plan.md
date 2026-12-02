@@ -52,8 +52,8 @@ metrics) is still to be built.
 
 ### Step 2: Extend the data model (doc Part 3.2)
 - Replace `Arm` with `configuration: baseline | factory | learning_factory`.
-- Add the missing Run fields and the `Task.cluster_id` / `preflight` fields.
-- Add `Cluster` and `Lesson` models.
+- Add the missing Run fields and the `Task.preflight` field.
+- Add the `Lesson` model.
 - One-off migration: map existing runs to `stage=validation, configuration=baseline`.
 
 ### Step 3: Finish the validation stage (doc Part 3.3)
@@ -91,13 +91,13 @@ metrics) is still to be built.
 - Check that `kit_version` matches the commit actually mounted.
 - Same time limit as the baseline.
 
-### Step 7: Clustering (doc Part 3.4)
-- An LLM drafts clusters from `problem_statement` only.
-- Human review and edit.
-- Freeze in `clusters.yaml` with a content hash, ordered by `created_at`.
+### Step 7: Task order (changed: clustering removed)
+- Clustering was dropped (branch `no-clusters`). The experiment runs all tasks of the focus repo, oldest
+  to latest by `created_at` (`dataset.ordered_tasks`).
+- The improver is shown the latest failed runs of the earlier tasks (up to 6), not a cluster.
 
 ### Step 8: Improver, guard and approval gate (doc Parts 1.5 and 3.6)
-- `evidence_for(cluster, up_to)` as a pluggable function that raises if it touches `answer-key/`.
+- `evidence_for(up_to)` as a pluggable function that raises if it touches `answer-key/`.
 - Improver skill based on Warp's `update-triage` (oz-for-oss): one principle-level edit, a branch and
   pull request via `gh`, listing the source runs.
 - Guard in the harness, before the pull request opens: reject task IDs, issue numbers, hidden test
@@ -126,7 +126,7 @@ metrics) is still to be built.
 ### Step 12: Run the experiment
 - Baseline to 3 repetitions, factory with kit v0 for 2 repetitions (parallel).
 - Learning factory in sequence, with pull request reviews.
-- Removal checks for each learning gain, then the optional isolated-clusters run.
+- Removal checks for each learning gain, then (optional) a run on an isolated set of tasks.
 - Set the spending cap after measuring the first factory runs (baseline runs cost about 13 credits
   each; factory runs will cost more).
 
@@ -157,10 +157,10 @@ metrics) is still to be built.
 - Models follow doc Part 3.2: `Stage` (with `learning_dev`), `Configuration`, `Preflight`; `RunRecord` gains
   `stage`, `configuration`, `repetition` (old `run_number` still loads), `kit_version`,
   `removed_lesson_id`, `cli_version`, `tokens`, `agent_steps`, `files_read_before_first_edit`,
-  `kit_items_loaded`, `ready`, `ready_reason`, `scorers`, `excluded`. New `Cluster` and `Lesson` models;
+  `kit_items_loaded`, `ready`, `ready_reason`, `scorers`, `excluded`. New `Lesson` model;
   a lesson may only list files under `companion/`, `knowledge/` or `checks/`.
-- `Task` gains `cluster_id`, `order_in_cluster`, `preflight`, `underspecified`, `image_digest`. They are
-  filled in when a task is read, from `preflight.json`, `images.json` and (later) `clusters.yaml`; the
+- `Task` gains `preflight`, `underspecified`, `image_digest`. They are
+  filled in when a task is read, from `preflight.json`, `images.json` and the human review; the
   task files are unchanged. `test_cmds` is deliberately not on `Task` (it belongs to the answer-key side).
 - `arm` (which agent CLI) stays; `configuration` says baseline / factory / learning factory. Starting a
   factory or learning-factory run is refused until the kit mount exists (Step 6).

@@ -6,7 +6,6 @@ from pydantic import ValidationError
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import (
-    Cluster,
     Configuration,
     Lesson,
     RunRecord,
@@ -58,7 +57,6 @@ def test_request_accepts_the_old_run_number_name() -> None:
 def test_lesson_may_only_touch_the_kit_lesson_folders() -> None:
     ok = Lesson(
         lesson_id="L1",
-        cluster_id="C1",
         source_task_ids=["a"],
         source_run_ids=["r"],
         kind="companion",
@@ -68,17 +66,11 @@ def test_lesson_may_only_touch_the_kit_lesson_folders() -> None:
     with pytest.raises(ValidationError, match="may only touch"):
         Lesson(
             lesson_id="L2",
-            cluster_id="C1",
             source_task_ids=[],
             source_run_ids=[],
             kind="check",
             files=["skills/core.md"],
         )  # type: ignore[arg-type]
-
-
-def test_cluster_requires_a_positive_order() -> None:
-    with pytest.raises(ValidationError):
-        Cluster(cluster_id="C1", name="x", description="y", order=0, task_ids=[])
 
 
 def test_learning_factory_is_refused_outside_the_orchestrator(tmp_path: Path) -> None:

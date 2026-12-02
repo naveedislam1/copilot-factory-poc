@@ -37,8 +37,8 @@ class Task(BaseModel):
     """Agent-visible fields only. Nothing from the answer key ever goes in here.
 
     Not included on purpose: test_cmds (they come from the answer key's side of the dataset).
-    cluster_id, order_in_cluster, preflight, underspecified and image_digest are filled in at read time
-    from clusters.yaml, preflight.json, images.json and the human review; the task files stay unchanged.
+    preflight, underspecified and image_digest are filled in at read time from preflight.json, images.json
+    and the human review; the task files stay unchanged.
     """
 
     instance_id: str
@@ -48,18 +48,8 @@ class Task(BaseModel):
     problem_statement: str
     docker_image: str
     image_digest: str | None = None
-    cluster_id: str | None = None
-    order_in_cluster: int | None = None
     preflight: Preflight | None = None
     underspecified: bool = False
-
-
-class Cluster(BaseModel):
-    cluster_id: str
-    name: str
-    description: str
-    order: int = Field(ge=1)
-    task_ids: list[str]
 
 
 class LessonKind(StrEnum):
@@ -78,7 +68,7 @@ class Lesson(BaseModel):
     """One proposed change to the kit. Only companion/, knowledge/ and checks/ may be touched."""
 
     lesson_id: str
-    cluster_id: str
+    cluster_id: str | None = None  # old lesson files only; tasks are no longer grouped
     source_task_ids: list[str]
     source_run_ids: list[str]
     kind: LessonKind
@@ -95,7 +85,7 @@ class Lesson(BaseModel):
     rejected_reason: str | None = None
     created_at: str | None = None
     trigger_task_id: str | None = None  # the failed task that started this lesson (learning orchestrator)
-    practice: bool = False  # made from draft clusters or practice runs: never part of the experiment
+    practice: bool = False  # made from practice runs: never part of the experiment
 
     @model_validator(mode="after")
     def _only_lesson_folders(self) -> "Lesson":

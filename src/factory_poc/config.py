@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     dataset_split: str = "full"
     dataset_revision: str = "babb27e45e072219195db7a744bbf0d3c1a36e56"
     repos: list[str] = ["patroni/patroni", "reata/sqllineage"]
+    focus_repo: str = "patroni/patroni"  # the repo the experiment runs, oldest task first
 
     copilot_model: str = "claude-sonnet-5.5"
     copilot_cli_version: str = "1.0.114"

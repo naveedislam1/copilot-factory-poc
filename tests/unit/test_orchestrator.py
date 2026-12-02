@@ -39,10 +39,10 @@ def _fake_runs(results: dict[int, bool]):
     return start
 
 
-def _fake_propose(settings: Settings, cluster_id: str, up_to: str, token: str, **kw: object) -> Lesson:
-    lesson = Lesson(lesson_id=lessons.next_id(settings), cluster_id=cluster_id, source_task_ids=[up_to],
+def _fake_propose(settings: Settings, up_to: str, token: str, **kw: object) -> Lesson:
+    lesson = Lesson(lesson_id=lessons.next_id(settings), source_task_ids=[up_to],
                     source_run_ids=[], kind=LessonKind.KNOWLEDGE, files=[], branch=None, trigger_task_id=up_to,
-                    title="t", practice=bool(kw.get("allow_draft")))  # fmt: skip
+                    title="t", practice=bool(kw.get("practice")))  # fmt: skip
     lessons.save(settings, lesson)
     return lesson
 
@@ -132,10 +132,15 @@ def test_the_api_refuses_to_start_learning_runs_directly(settings: Settings) -> 
         )
 
 
-def test_blocks_without_frozen_clusters(tmp_path: Path) -> None:
+def test_stops_when_no_tasks_are_loaded(tmp_path: Path) -> None:
     (tmp_path / "experiment").mkdir()
-    with pytest.raises(ValueError, match="not frozen"):
+    (tmp_path / "tasks").mkdir()
+    with pytest.raises(ValueError, match="no tasks"):
         orchestrator.next_action(Settings(root=tmp_path))
+
+
+def test_runs_all_tasks_oldest_to_latest(settings: Settings) -> None:  # noqa: F811
+    assert orchestrator.task_order(settings) == [f"patroni__patroni-{i}" for i in (1, 2, 3, 4)]
 
 
 def test_lessons_page_shows_the_learning_panel_and_jobs_exist(settings: Settings) -> None:  # noqa: F811
@@ -164,7 +169,7 @@ def test_runs_made_on_an_older_kit_are_not_a_tasks_test_after_a_lesson(settings:
     assert (
         act.kind == "propose" and act.task_id == "patroni__patroni-1"
     )  # task 1 was tested on v0: learn from it
-    les = _fake_propose(settings, "c1", "patroni__patroni-1", "t")
+    les = _fake_propose(settings, "patroni__patroni-1", "t")
     les.status, les.commit_sha = LessonStatus.APPROVED, "newkitcommit"
     lessons.save(settings, les)
     act = orchestrator.next_action(settings)

@@ -1,7 +1,7 @@
 # ruff: noqa: E501
 """Removal checks (plan Step 12): did a lesson really cause a learning gain?
 
-For a task where the learning factory did better than the plain factory, and a lesson from the same cluster was
+For a task where the learning factory did better than the plain factory, and an earlier lesson was
 in the kit, run the task again on a kit with that one lesson taken out. If the fix now fails, the lesson is
 credited; if it still passes, the gain is not attributed to it.
 
@@ -42,7 +42,7 @@ def candidates(settings: Settings) -> list[dict[str, str]]:
     for row in metrics.compute(settings)["tasks"]:
         if row["learning_category"] != "gain":
             continue
-        for lid in metrics.lessons_in_kit(settings, row["task_id"], row["cluster_id"]):
+        for lid in metrics.lessons_in_kit(settings, row["task_id"]):
             if (row["task_id"], lid) not in done:
                 out.append({"task_id": row["task_id"], "lesson_id": lid})
     return out

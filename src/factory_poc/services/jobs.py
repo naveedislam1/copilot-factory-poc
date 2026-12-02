@@ -40,20 +40,15 @@ KINDS: dict[str, tuple[list[str], bool, str]] = {
         False,
         "Recompute baseline rate, probes C/D and the decision",
     ),
-    "cluster-draft": (
-        ["cluster-draft"],
-        False,
-        "Draft task clusters with the model from the issue text only (a few Copilot credits)",
-    ),
     "learn-practice": (
         ["learn", "--practice"],
         False,
-        "Learning factory on the draft clusters: practice only, nothing counts (uses Copilot credits)",
+        "Learning factory, practice: oldest task first, nothing counts (uses Copilot credits)",
     ),
     "learn": (
         ["learn"],
         False,
-        "Learning factory on the frozen clusters: the real experiment (uses Copilot credits)",
+        "Learning factory, real: all tasks oldest to latest, counted (uses Copilot credits)",
     ),
     "removal-checks": (
         ["removal-checks", "--run"],

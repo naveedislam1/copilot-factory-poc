@@ -6,28 +6,30 @@
 <div class="ls">
 <h1>Lessons</h1>
 <p>A lesson is one small change to the kit, written by the AI after studying failed fixes. Nothing reaches the kit until a person approves it here.</p>
-{% set practice = not frozen %}{% set L = learn[practice] %}
-<div class="card"><h3>Learning run {% if practice %}<span class="tag muted">practice: clusters not frozen</span>{% else %}<span class="tag ok">real: frozen clusters</span>{% endif %}</h3>
-{% if L.error %}<p class="muted">{{ L.error }}. Create and freeze the groups on the <a href="/clusters">Clusters</a> page first.</p>
+{% for practice in [True, False] %}
+{% set L = learn[practice] %}
+<div class="card"><h3>Learning run {% if practice %}<span class="tag muted">practice: nothing counts</span>{% else %}<span class="tag ok">real: counted</span>{% endif %}</h3>
+{% if L.error %}<p class="muted">{{ L.error }}.</p>
 {% else %}{% set n = L.next %}
 <p><b>{% if n.kind == 'run' %}Next: test task {{ n.task_id.split('-')[-1] }} with the current kit.
 {% elif n.kind == 'propose' %}Next: write a lesson from task {{ n.task_id.split('-')[-1] }}.
 {% elif n.kind == 'wait_approval' %}<span class="warn">Waiting for you: approve or reject {{ n.lesson_id }} below, then press Continue.</span>
 {% elif n.kind == 'wait_run' %}A run is in progress.
 {% elif n.kind == 'blocked' %}<span class="bad">Stopped: {{ n.note }}</span>
-{% else %}<span class="ok">Finished: every task has been tested.</span>{% endif %}</b></p>
+{% else %}<span class="ok">Finished: every task has been tested, oldest to latest.</span>{% endif %}</b></p>
 {% if learn_job %}<p>Running now: <a href="/jobs/{{ learn_job.job_id }}">{{ learn_job.job_id }}</a></p>{% endif %}
 <div class="bar">
 <button class="primary" {% if learn_job or n.kind in ('wait_approval','finished','blocked') %}disabled{% endif %} onclick="if(confirm('{{ 'Practice' if practice else 'Real' }} learning run: it tests tasks one at a time and writes a lesson after each wrong fix. It uses Copilot credits and stops when a lesson needs your approval. Start or continue?'))act(this,'POST','/api/jobs',{kind:'{{ 'learn-practice' if practice else 'learn' }}'},d=>'Started',d=>location.href='/jobs/'+d.job_id)">Start / continue</button></div>
-<table style="margin-top:8px"><tr><th>Group</th><th>Task</th><th>Fix was</th><th>Kit</th><th>Lesson</th></tr>
-{% for r in L.tasks %}<tr><td>{{ r.cluster }}</td><td><code>{{ r.task_id.split('-')[-1] }}</code></td>
+<table style="margin-top:8px"><tr><th>#</th><th>Task</th><th>Fix was</th><th>Kit</th><th>Lesson</th></tr>
+{% for r in L.tasks %}<tr><td>{{ r.n }}</td><td><code>{{ r.task_id.split('-')[-1] }}</code></td>
 <td>{% if r.result == 'correct' %}<span class="ok">correct</span>{% elif r.result == 'wrong' %}<span class="bad">wrong</span>{% else %}<span class="muted">not tested</span>{% endif %}</td>
 <td class="muted">{{ r.kit or '' }}</td><td>{{ r.lessons|join(', ') }}</td></tr>{% endfor %}</table>{% endif %}</div>
+{% endfor %}
 {% for l in lessons %}<div class="card">
 <h3>{{ l.lesson_id }} &middot; {{ l.title or 'No title' }}
 <span class="tag {{ 'ok' if l.status == 'approved' else ('bad' if l.status == 'rejected' else 'warn') }}">{{ l.status }}</span>
 {% if l.practice %}<span class="tag muted">practice</span>{% endif %}</h3>
-<p class="muted">Cluster {{ l.cluster_id }} &middot; learned from {{ l.source_run_ids|length }} failed run(s) &middot; {{ l.credits }} credits{% if l.kit_version_after %} &middot; now kit <b>{{ l.kit_version_after }}</b>{% endif %}</p>
+<p class="muted">Learned from {{ l.source_run_ids|length }} failed run(s) &middot; {{ l.credits }} credits{% if l.kit_version_after %} &middot; now kit <b>{{ l.kit_version_after }}</b>{% endif %}</p>
 {% if l.summary %}<p>{{ l.summary }}</p>{% endif %}
 {% if l.rejected_reason %}<p class="bad">Rejected: {{ l.rejected_reason }}</p>{% endif %}
 {% if l.files %}<p class="muted">Changes: {{ l.files|join(', ') }}</p>{% endif %}
@@ -35,5 +37,5 @@
 {% if l.status == 'proposed' %}<div class="bar">
 <button class="primary" onclick="if(confirm('Approve {{ l.lesson_id }}? It is added to the kit and a new kit version is created.'))act(this,'POST','/api/lessons/{{ l.lesson_id }}/approve',undefined,d=>d.continued_job?'Approved. Learning continues by itself.':'Approved',d=>{if(d.continued_job)location.href='/jobs/'+d.continued_job;else location.reload()})">Approve</button>
 <button class="danger" onclick="const r=prompt('Why reject it? (optional)');if(r!==null)act(this,'POST','/api/lessons/{{ l.lesson_id }}/reject',{reason:r},d=>d.continued_job?'Rejected. Learning continues by itself.':'Rejected',d=>{if(d.continued_job)location.href='/jobs/'+d.continued_job;else location.reload()})">Reject</button></div>{% endif %}
-</div>{% else %}<p class="muted">No lessons yet. The improver makes them after factory runs fail in a cluster.</p>{% endfor %}
+</div>{% else %}<p class="muted">No lessons yet. The improver makes them after factory runs fail.</p>{% endfor %}
 </div>{% endblock %}

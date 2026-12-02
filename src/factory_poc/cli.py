@@ -152,35 +152,15 @@ def probe_ab(task_id: str) -> None:
     typer.echo(json.dumps(validation.run_probe_ab(s, task_id, token), indent=2))
 
 
-@app.command("cluster-draft")
-def cluster_draft() -> None:
-    """Draft task clusters with the model from the issue text only; review them on the Clusters page."""
-    import os
-
-    from dotenv import dotenv_values
-
-    from factory_poc.services import clustering
-
-    s = get_settings()
-    token = os.environ.get("COPILOT_GITHUB_TOKEN") or dotenv_values(s.root / ".env").get(
-        "COPILOT_GITHUB_TOKEN"
-    )
-    if not token:
-        raise typer.BadParameter("COPILOT_GITHUB_TOKEN is not set in the environment or in .env")
-    for c in clustering.draft(s, token):
-        typer.echo(f"{c.cluster_id} {c.name}: {len(c.task_ids)} tasks")
-
-
 @app.command("lesson-propose")
 def lesson_propose(
-    cluster_id: str,
     up_to_task_id: str,
     stage: Stage = Stage.MAIN,
-    from_draft: bool = False,
+    practice: bool = False,
 ) -> None:
-    """Make one lesson (a proposed change to the kit) from the failed factory runs in a cluster so far.
+    """Make one lesson (a proposed change to the kit) from the latest failed factory runs up to this task.
 
-    The lesson waits on the Lessons page for a person to approve or reject it. --from-draft and a stage other
+    The lesson waits on the Lessons page for a person to approve or reject it. --practice and a stage other
     than main are for practice only: the lesson is marked practice.
     """
     import os
@@ -195,19 +175,19 @@ def lesson_propose(
     )
     if not token:
         raise typer.BadParameter("COPILOT_GITHUB_TOKEN is not set in the environment or in .env")
-    lesson = lessons.propose(s, cluster_id, up_to_task_id, token, stages=(stage,), allow_draft=from_draft)
+    lesson = lessons.propose(s, up_to_task_id, token, stages=(stage,), practice=practice)
     if lesson is None:
-        typer.echo("nothing to learn from: no failed factory runs in this cluster yet")
+        typer.echo("nothing to learn from: no failed factory runs up to this task yet")
         return
     typer.echo(f"{lesson.lesson_id} {lesson.status.value}: {lesson.title or lesson.rejected_reason}")
 
 
 @app.command("learn")
 def learn(practice: bool = False, status_only: bool = False) -> None:
-    """Run the learning factory: test each task in cluster order, propose a lesson after each wrong fix.
+    """Run the learning factory: test each task, oldest first, and propose a lesson after each wrong fix.
 
     Stops when a lesson needs approval (Lessons page); run it again afterwards to carry on. --practice uses
-    the draft clusters and the learning_dev stage; nothing it does counts toward a result.
+    the learning_dev stage; nothing it does counts toward a result.
     """
     import os
 
@@ -219,7 +199,7 @@ def learn(practice: bool = False, status_only: bool = False) -> None:
     if status_only:
         for r in orchestrator.status(s, practice)["tasks"]:
             typer.echo(
-                f"{r['cluster'][:34]:34} {r['task_id']:26} {r['result'] or '-':8} "
+                f"{r['n']:>3} {r['task_id']:26} {r['result'] or '-':8} "
                 f"{r['kit'] or '':9} {','.join(r['lessons'])}"
             )
         typer.echo(str(orchestrator.next_action(s, practice)))

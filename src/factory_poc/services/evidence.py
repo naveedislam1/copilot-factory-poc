@@ -1,8 +1,9 @@
-"""What the improver may learn from: the evidence files of failed factory runs in one cluster.
+"""What the improver may learn from: the evidence files of failed factory runs.
 
-`evidence_for(cluster, up_to)` reads only runs/<run>/evidence.json for runs of the cluster's tasks up to and
-including `up_to` (the learning factory learns only from tasks it has already tested). It never opens
-anything outside the runs folder, and it raises if a path points at the answer key.
+`evidence_for(up_to)` reads only runs/<run>/evidence.json for runs of the tasks up to and including `up_to`,
+in the experiment's task order, oldest first (the learning factory learns only from tasks it has already
+tested). It keeps the most recent failures, so one lesson is not asked to digest the whole history. It never
+opens anything outside the runs folder, and it raises if a path points at the answer key.
 """
 
 import json
@@ -10,7 +11,9 @@ from typing import Any
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Configuration, RunStatus, Stage
-from factory_poc.services import clustering, run_store
+from factory_poc.services import dataset, run_store
+
+MAX_EVIDENCE_RUNS = 6  # the latest failures the improver is shown (the failure that triggered it included)
 
 
 class EvidenceFirewall(ValueError):
@@ -27,26 +30,18 @@ def _read_evidence(settings: Settings, run_id: str) -> dict[str, Any] | None:
 
 def evidence_for(
     settings: Settings,
-    cluster_id: str,
     up_to_task_id: str,
     stages: tuple[Stage, ...] = (Stage.MAIN,),
     failures_only: bool = True,
-    allow_draft: bool = False,
+    limit: int = MAX_EVIDENCE_RUNS,
 ) -> list[dict[str, Any]]:
-    """Evidence of graded, counted factory runs for tasks up to `up_to_task_id`, oldest first."""
-    doc = clustering.read_frozen(settings)
-    if doc is None and allow_draft:
-        doc = clustering.read_draft(settings)
-    if doc is None:
-        raise ValueError("clusters are not frozen yet")
-    if doc.get("intact") is False:
-        raise ValueError("the frozen clusters file was changed after it was frozen")
-    cluster = next((c for c in doc["clusters"] if c["cluster_id"] == cluster_id), None)
-    if cluster is None:
-        raise ValueError(f"unknown cluster {cluster_id}")
-    ids = list(cluster["task_ids"])
+    """Evidence of graded, counted factory runs for tasks up to `up_to_task_id`, oldest first.
+
+    When there are more than `limit` of them, the latest `limit` are kept.
+    """
+    ids = [t.instance_id for t in dataset.ordered_tasks(settings)]
     if up_to_task_id not in ids:
-        raise ValueError(f"{up_to_task_id} is not in cluster {cluster_id}")
+        raise ValueError(f"unknown task {up_to_task_id}")
     allowed = ids[: ids.index(up_to_task_id) + 1]
     out = []
     for r in run_store.list_runs(settings):
@@ -63,4 +58,4 @@ def evidence_for(
             if ev is not None:
                 out.append({"run_id": r.run_id, "task_id": r.task_id, "resolved": r.resolved, "evidence": ev})
     out.sort(key=lambda e: (allowed.index(e["task_id"]), e["run_id"]))
-    return out
+    return out[-limit:] if limit else out
