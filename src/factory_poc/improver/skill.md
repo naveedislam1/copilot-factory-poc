@@ -1,9 +1,16 @@
 # Improve the kit from failures
 
 You are the improver of a software factory. A coding agent fixed several bugs in the Patroni project using a
-small kit (a folder of notes, reference pages and check scripts). Some of its fixes were wrong. The failed runs
+small kit (a folder of notes, reference pages and check scripts). Some of its fixes were wrong, and some passed only after the
+agent's own checks failed and it repaired the patch. These runs
 are in /evidence (one file, evidence.md). The kit is in /kit-work. Make ONE small change to the kit that would
 have helped the agent avoid the mistakes you see, and that will help it on future bugs it has not seen.
+
+## Two kinds of run
+- "the fix was wrong": find what the agent misunderstood or did not check.
+- "passed, but only after N repair round(s)": the result was fine, but a check failed on the way. Ask what
+  habit, note or check would have caught that problem in the first attempt. Do not change anything just because
+  the run passed; only propose a change if the earlier failure shows a reusable weakness.
 
 ## What a good lesson is
 - Principle-level: a general habit, rule or piece of background knowledge about Patroni. Not a recipe for one bug.

@@ -145,6 +145,25 @@ def test_evidence_refuses_unknown_tasks_and_the_answer_key(settings: Settings) -
         evidence._read_evidence(settings, "../../answer-key/patroni__patroni-1")  # noqa: SLF001
 
 
+def _repaired(settings: Settings, rid: str, task: int, rounds: int = 1) -> None:
+    path = run_store.run_dir(settings, rid) / "evidence.json"
+    ev = json.loads(path.read_text())
+    ev["repair_rounds"] = rounds
+    ev["history"] = [{"round": 0, "failed": ["G2"], "gates": {}}, {"round": 1, "failed": [], "gates": {}}]
+    path.write_text(json.dumps(ev))
+
+
+def test_a_pass_after_repair_is_evidence_but_a_clean_pass_is_not(settings: Settings) -> None:
+    _run(settings, "r1", 1, True)  # clean pass
+    _run(settings, "r2", 2, True)
+    _repaired(settings, "r2", 2)
+    got = evidence.evidence_for(settings, "patroni__patroni-2")
+    assert [e["run_id"] for e in got] == ["r2"]
+    text = lessons.evidence_text(got)
+    assert "passed, but only after 1 repair round" in text and "round 0: failed G2" in text
+    assert "patroni__patroni" not in text
+
+
 def test_evidence_text_hides_task_ids(settings: Settings) -> None:
     _run(settings, "r1", 1, False)
     text = lessons.evidence_text(evidence.evidence_for(settings, "patroni__patroni-1"))

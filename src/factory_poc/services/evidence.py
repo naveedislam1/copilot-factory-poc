@@ -1,4 +1,4 @@
-"""What the improver may learn from: the evidence files of failed factory runs.
+"""What the improver may learn from: evidence files of failed factory runs and of passes that needed a repair.
 
 `evidence_for(up_to)` reads only runs/<run>/evidence.json for runs of the tasks up to and including `up_to`,
 in the experiment's task order, oldest first (the learning factory learns only from tasks it has already
@@ -28,6 +28,11 @@ def _read_evidence(settings: Settings, run_id: str) -> dict[str, Any] | None:
     return json.loads(path.read_text()) if path.is_file() else None
 
 
+def was_corrected(r: Any, ev: dict[str, Any] | None) -> bool:
+    """A graded pass that needed at least one repair round: the earlier failure is worth learning from."""
+    return bool(r.resolved) and bool(ev) and (ev.get("repair_rounds") or 0) > 0
+
+
 def evidence_for(
     settings: Settings,
     up_to_task_id: str,
@@ -52,10 +57,9 @@ def evidence_for(
             and not r.excluded
             and r.stage in stages
             and r.resolved is not None
-            and (r.resolved is False or not failures_only)
         ):
             ev = _read_evidence(settings, r.run_id)
-            if ev is not None:
+            if ev is not None and (r.resolved is False or not failures_only or was_corrected(r, ev)):
                 out.append(
                     {
                         "run_id": r.run_id,

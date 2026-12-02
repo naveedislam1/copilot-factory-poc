@@ -56,6 +56,19 @@ def test_runs_tasks_in_order_and_stops_for_approval_after_a_wrong_fix(settings: 
     assert act.kind == "wait_approval" and act.lesson_id == "L001"
 
 
+def test_a_pass_that_needed_a_repair_also_asks_the_improver(settings: Settings) -> None:  # noqa: F811
+    import json
+
+    start = _fake_runs(dict.fromkeys(range(1, 30), True))
+    act = orchestrator.drive(
+        settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
+    )
+    assert act.kind == "finished"  # clean passes: no lesson was asked for
+    r = run_store.load(settings, "r01")
+    (run_store.run_dir(settings, "r01") / "evidence.json").write_text(json.dumps({"repair_rounds": 2}))
+    assert orchestrator.next_action(settings) == orchestrator.Action("propose", r.task_id)
+
+
 def test_resumes_after_approval_and_uses_the_learning_configuration(settings: Settings) -> None:  # noqa: F811
     start = _fake_runs({1: True, 2: False, 3: True, 4: True})
     orchestrator.drive(settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose)

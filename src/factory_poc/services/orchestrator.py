@@ -3,7 +3,7 @@
 
 Works through all the tasks, oldest first, one task at a time:
 
-  test the task with the current kit -> if the fix was wrong, the improver proposes one lesson ->
+  test the task with the current kit -> if the fix was wrong, or passed only after a repair, the improver proposes one lesson ->
   stop and wait for a person to approve or reject it -> carry on with the next task and the (new) kit.
 
 Strictly sequential and resumable. All state is read from the run and lesson files, so the command can be
@@ -29,7 +29,7 @@ from factory_poc.schemas.models import (
     RunStatus,
     Stage,
 )
-from factory_poc.services import control, dataset, kitstore, lessons, pipeline, run_store
+from factory_poc.services import control, dataset, evidence, kitstore, lessons, pipeline, run_store
 
 MAX_FAILED_ATTEMPTS = 2  # a task whose runs fail (not "wrong", but broken) this often needs a person
 
@@ -83,9 +83,14 @@ def next_action(settings: Settings, practice: bool = False) -> Action:
                 return Action("blocked", tid,
                               note=f"{tid} failed to run {len(broken)} times: look at the runs, exclude them if the setup was at fault")  # fmt: skip
             return Action("run", tid)
-        if done.resolved is False and tid not in learned_from:
+        if tid not in learned_from and (done.resolved is False or _corrected(settings, done)):
             return Action("propose", tid)
     return Action("finished", note="every task has been tested")
+
+
+def _corrected(settings: Settings, run: RunRecord) -> bool:
+    """A pass that needed a repair round: the improver looks for a check that would have caught it sooner."""
+    return evidence.was_corrected(run, evidence._read_evidence(settings, run.run_id))
 
 
 def _v0_commit(settings: Settings) -> str:

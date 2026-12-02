@@ -67,8 +67,18 @@ def evidence_text(items: list[dict[str, Any]]) -> str:
             for k, v in ev.get("gates", {}).items()
         )
         review = ev.get("review") or {}
+        rounds = ev.get("repair_rounds") or 0
+        if item.get("resolved"):
+            title = f"passed, but only after {rounds} repair round(s)"
+            earlier = "\n".join(
+                f"  - round {h['round']}: failed {', '.join(h['failed']) or 'nothing'}"
+                for h in ev.get("history", [])
+            )
+            title += f"\nChecks that failed on the way:\n{earlier}"
+        else:
+            title = "the fix was wrong"
         parts.append(
-            f"## Run {i}: the fix was wrong\n"
+            f"## Run {i}: {title}\n"
             f"Bug report the agent was given:\n{str(ev.get('problem_statement', ''))[:1500]}\n\n"
             f"Factory verdict: {ev['verdict']['reason']} (ready={ev['verdict']['ready']})\n"
             f"Checks:\n{gates}\n"
@@ -78,7 +88,7 @@ def evidence_text(items: list[dict[str, Any]]) -> str:
             f"Kit files the agent opened: {', '.join(ev.get('kit_items_loaded', [])) or 'none'}\n"
             f"Test output tail:\n{str(ev.get('test_output_tail', ''))[-1200:]}\n"
         )
-    return "# Failed runs\n\n" + "\n".join(parts)
+    return "# Runs to learn from\n\n" + "\n".join(parts)
 
 
 def _run_improver(settings: Settings, out: Path, work: Path, token: str, model: str) -> float:
