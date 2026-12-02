@@ -98,8 +98,32 @@ def export_runs(
             }
         )
     out.mkdir(parents=True, exist_ok=True)
+    _write_curve(settings, out / "curve.csv")
     with (out / "index.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=INDEX_COLUMNS)
         w.writeheader()
         w.writerows(rows)
     return out
+
+
+def _write_curve(settings: Settings, path: Path) -> None:
+    """The improvement curve behind the Results page: cumulative pass rate by task, per setup."""
+    from factory_poc.services import metrics
+
+    cols = (
+        "n",
+        "task_id",
+        "baseline_cum_pct",
+        "factory_cum_pct",
+        "learning_cum_pct",
+        "lessons_in_kit",
+        "lesson_here",
+    )
+    try:
+        curve = metrics.compute(settings)["curve"]
+    except Exception:  # noqa: BLE001 - an export must not fail because metrics cannot be built (no tasks loaded)
+        curve = []
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(curve)

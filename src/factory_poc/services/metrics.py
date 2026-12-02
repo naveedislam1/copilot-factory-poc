@@ -132,7 +132,7 @@ def compute(settings: Settings) -> dict[str, Any]:
         for x in lessons.list_lessons(settings)
         if x.status is LessonStatus.APPROVED and not x.practice
     }
-    cum = {Configuration.FACTORY: [0, 0], Configuration.LEARNING_FACTORY: [0, 0]}
+    cum = {c: [0, 0] for c in CONFIGS}
     for i, tid in enumerate(order, start=1):
         f = {c: _frac(by[(tid, c)]) for c in CONFIGS}
         n = {c: len(by[(tid, c)]) for c in CONFIGS}
@@ -153,6 +153,7 @@ def compute(settings: Settings) -> dict[str, Any]:
         if tid in approved:
             lessons_so_far += 1
         curve.append({
+            "baseline_cum_pct": round(100 * cum[Configuration.BASELINE][0] / cum[Configuration.BASELINE][1]) if cum[Configuration.BASELINE][1] else None,
             "n": i, "task_id": tid, "lessons_in_kit": lessons_so_far, "lesson_here": tid in approved,
             "factory_cum_pct": round(100 * cum[Configuration.FACTORY][0] / cum[Configuration.FACTORY][1]) if cum[Configuration.FACTORY][1] else None,
             "learning_cum_pct": round(100 * cum[Configuration.LEARNING_FACTORY][0] / cum[Configuration.LEARNING_FACTORY][1]) if cum[Configuration.LEARNING_FACTORY][1] else None,

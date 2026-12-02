@@ -119,7 +119,7 @@ def test_identical_output_on_rerun_and_page_and_api(settings: Settings) -> None:
     c = TestClient(app)
     assert c.get("/api/metrics").json()["summary"]["factory"]["runs"] == 1
     page = c.get("/results")
-    assert page.status_code == 200 and "Learning curve" in page.text and "<polyline" in page.text
+    assert page.status_code == 200 and "Improvement curve" in page.text and "<polyline" in page.text
     assert "How many problems were fixed" in page.text and "Task by task: what was fixed" in page.text
 
 
@@ -130,3 +130,21 @@ def test_pinned_model_baseline_from_validation_counts_but_other_models_do_not(se
                         stage=Stage.VALIDATION, status=RunStatus.DONE, resolved=ok)  # fmt: skip
         run_store.save(settings, rec)
     assert metrics.compute(settings)["summary"]["baseline"]["runs"] == 1
+
+
+def test_curve_has_all_three_setups_and_the_page_says_how_much_better(settings: Settings) -> None:  # noqa: F811
+    _r(settings, "b1", 1, B, False)
+    _r(settings, "f1", 1, F, False)
+    _r(settings, "l1", 1, L, True)
+    _r(settings, "b2", 2, B, True)
+    _r(settings, "f2", 2, F, True)
+    _r(settings, "l2", 2, L, True)
+    curve = metrics.compute(settings)["curve"]
+    assert [(p["baseline_cum_pct"], p["factory_cum_pct"], p["learning_cum_pct"]) for p in curve[:2]] == [
+        (0, 0, 100),
+        (50, 50, 100),
+    ]
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    text = TestClient(app).get("/results").text
+    assert "+50 points over the fixed factory" in text and "+50 points over the baseline" in text
