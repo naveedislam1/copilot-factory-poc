@@ -17,6 +17,7 @@ from factory_poc.services import (
     outcome,
     probes,
     run_store,
+    snapshots,
     usage,
 )
 
@@ -86,6 +87,7 @@ def _execute(settings: Settings, run_id: str) -> None:
         record_reading(record, d)
         if record.configuration is not Configuration.BASELINE:
             factory_run.apply_evidence(record, d)
+            snapshots.write(d)
             if record.files_read_before_first_edit is not None:
                 record.scorers["files_read_before_first_edit"] = record.files_read_before_first_edit
         stage = "audit"

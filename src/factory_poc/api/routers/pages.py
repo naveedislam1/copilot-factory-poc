@@ -22,6 +22,7 @@ from factory_poc.services import (
     removal,
     report,
     run_store,
+    snapshots,
 )
 
 router = APIRouter(include_in_schema=False)
@@ -125,6 +126,7 @@ def run_detail(request: Request, run_id: str, settings: SettingsDep) -> HTMLResp
             "eval_log": _tail(record.eval_log_path, 6000),
             "active": record.status in control.ACTIVE,
             "evidence": factory_run.read_evidence(d),
+            "snapshots": snapshots.read(d),
         },
     )
 

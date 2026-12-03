@@ -31,6 +31,13 @@
 </table>
 {% if evidence.root_cause %}<p><b>Root cause the agent wrote:</b> {{ evidence.root_cause }}</p>{% endif %}
 {% if evidence.review.reasons %}<p><b>Reviewer:</b> {{ 'approved' if evidence.review.approved else 'rejected' }}: {{ evidence.review.reasons|join('; ') }}</p>{% endif %}{% endif %}
+{% if snapshots %}<h2>Patch at each point</h2>
+<p class="muted">One patch per round, read from what the reviewer was shown. Nothing is rebuilt: a point we could not read says so.</p>
+<table>
+<tr><th>Point</th><th>Result</th><th>Files</th><th>+/-</th><th>Checks failed then</th></tr>
+{% for p in snapshots.points %}<tr><td>{{ p.point }}</td><td class="{{ 'ok' if p.status == 'captured' else 'bad' }}">{{ p.status }}{% if p.truncated %} (cut at 40000 characters){% endif %}{% if p.reason %}: {{ p.reason }}{% endif %}</td><td>{{ (p.files or [])|join(', ') }}</td><td>{% if p.added is defined %}+{{ p.added }} -{{ p.removed }}{% endif %}</td><td>{{ (p.failed_gates or [])|join(', ') or '-' }}</td></tr>{% endfor %}
+<tr><td>inside a round</td><td class="bad">{{ snapshots.inside_a_round.status }}: {{ snapshots.inside_a_round.reason }}</td><td></td><td></td><td></td></tr>
+</table>{% endif %}
 {% if active %}<h2>Live transcript</h2><pre id="tr">{{ transcript or '(waiting for output)' }}</pre>
 <script>setInterval(async()=>{try{const d=await api('GET','/api/runs/{{ r.run_id }}/live');document.getElementById('st').textContent=d.status;document.getElementById('tr').textContent=d.transcript||'(waiting for output)';if(!d.active)location.reload()}catch(e){}},4000)</script>
 {% else %}<h2>Patch</h2><pre>{{ patch or '(no patch)' }}</pre>

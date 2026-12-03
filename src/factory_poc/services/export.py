@@ -18,6 +18,7 @@ SAFE_FILES = (
     "record.json",
     "patch.diff",
     "evidence.json",
+    "snapshots.json",
     "verdict.json",
     "review.json",
     "driver_events.json",
