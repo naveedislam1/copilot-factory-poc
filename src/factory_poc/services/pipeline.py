@@ -111,6 +111,8 @@ def _execute(settings: Settings, run_id: str) -> None:
         record.patch_path = str(d / "patch.diff")
         record.bug_tests, record.regression_tests = outcome.test_status(d / "eval", record.task_id)
         patch_empty = not (d / "patch.diff").read_text().strip()
+        if record.configuration is not Configuration.BASELINE:
+            snapshots.write(d)  # again: the final patch exists only now, written by the grader
         record.outcome = outcome.categorize(record.model_copy(update={"status": RunStatus.DONE}), patch_empty)
         if record.configuration is not Configuration.BASELINE:
             factory_run.record_grade(record, d)
