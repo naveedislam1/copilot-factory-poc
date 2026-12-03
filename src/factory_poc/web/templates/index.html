@@ -2,7 +2,7 @@
 <h1>Dashboard</h1>
 <div class="bar">
   <button class="primary" onclick="if(confirm('Queue every baseline run still missing for 2 counted repetitions per task, with {{ exp.model }}? Each run uses Copilot credits.'))act(this,'POST','/api/runs/missing',undefined,d=>d.length+' runs queued',()=>location.href='/runs')">Run missing baseline ({{ exp.missing_total }} runs)</button>
-  <a class="btn" href="/tasks">Pick tasks to run</a><a class="btn" href="/experiment">Decision and probes</a>
+  <a class="btn" href="/tasks">Pick tasks to run</a>
 </div>
 <div class="cols">
 <div class="card"><b>Spending cap</b>
@@ -30,5 +30,5 @@
 <h2>Recent runs</h2>
 {% set runs = recent %}{% include "_runs_table.html" %}
 <h2>Recent jobs</h2>
-{% if jobs %}<table><tr><th>Job</th><th>Status</th><th>What</th></tr>{% for j in jobs %}<tr><td><a href="/jobs/{{ j.job_id }}">{{ j.job_id }}</a></td><td>{{ j.status }}</td><td class="muted">{{ j.description }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">No jobs yet. Start with Tasks &rarr; Load tasks.</p>{% endif %}
+{% if jobs %}<table><tr><th>Job</th><th>Status</th><th>What</th></tr>{% for j in jobs %}<tr><td><a href="/jobs/{{ j.job_id }}">{{ j.job_id }}</a></td><td>{{ j.status }}</td><td class="muted">{{ j.description }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">No jobs yet. Start with Tasks.</p>{% endif %}
 {% endblock %}

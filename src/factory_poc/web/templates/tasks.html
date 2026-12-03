@@ -1,9 +1,8 @@
 {% extends "base.html" %}{% block body %}
 <h1>Tasks</h1>
-<p class="muted">Preflight results in plain words: <a href="/preflight">Preflight page</a>.</p>
-<p class="muted">Steps run in this order: load tasks, build images, record images, preflight, then runs. Each button starts a background job (see Jobs) and never needs a terminal.</p>
+<p class="muted">Steps run in this order: build images, record images, then runs. Each button starts a background job (see Jobs) and never needs a terminal.</p>
 <div class="bar">
-{% for k in ['load-tasks','build-all','record-images','preflight-all'] %}<button title="{{ kinds[k] }}" onclick="job('{{ k }}')">{{ k.replace('-',' ').capitalize() }}</button>{% endfor %}
+{% for k in ['build-all','record-images'] %}<button title="{{ kinds[k] }}" onclick="job('{{ k }}')">{{ k.replace('-',' ').capitalize() }}</button>{% endfor %}
 </div>
 <div class="bar">
 <button class="primary" id="go" onclick="runSel()" disabled>Run selected</button>
@@ -12,15 +11,14 @@
 <span class="muted" id="sel">0 selected</span><span class="muted">&middot; model <b>{{ 'pinned in protocol.yaml' }}</b></span>
 </div>
 <div class="scroll"><table id="t">
-<tr><th><input type="checkbox" onclick="document.querySelectorAll('.c').forEach(c=>{if(!c.disabled)c.checked=this.checked});upd()"></th><th>Task</th><th>Repo</th><th>Image</th><th>Preflight</th><th>Counted runs</th><th>Resolved</th><th>Latest</th><th>Actions</th></tr>
+<tr><th><input type="checkbox" onclick="document.querySelectorAll('.c').forEach(c=>{if(!c.disabled)c.checked=this.checked});upd()"></th><th>Task</th><th>Repo</th><th>Image</th><th>Counted runs</th><th>Resolved</th><th>Latest</th><th>Actions</th></tr>
 {% for r in rows %}<tr>
 <td><input type="checkbox" class="c" value="{{ r.id }}" onchange="upd()" {{ 'disabled' if r.image != 'ok' }}></td>
 <td>{{ r.id }}</td><td class="muted">{{ r.repo.split('/')[1] }}</td>
 <td class="{{ 'ok' if r.image=='ok' else ('bad' if r.image=='bad' else 'muted') }}">{{ r.image }}</td>
-<td class="{{ 'ok' if r.preflight=='ok' else ('warn' if r.preflight=='flaky' else ('bad' if r.preflight=='excluded' else 'muted')) }}">{{ r.preflight }}{% if r.preflight_running %} <span class="muted">(running again&hellip;)</span>{% endif %}</td>
 <td>{{ r.runs }}</td><td>{{ r.resolved }}</td>
 <td>{% if r.active %}<a href="/runs/{{ r.active }}" class="warn">running</a>{% elif r.last %}<a href="/runs/{{ r.last }}">open</a>{% else %}-{% endif %}</td>
-<td><button onclick="job('build-image','{{ r.id }}')">Build</button> <button onclick="job('preflight','{{ r.id }}')" {{ 'disabled' if r.image != 'ok' }}>Preflight</button></td></tr>{% endfor %}
+<td><button onclick="job('build-image','{{ r.id }}')">Build</button></td></tr>{% endfor %}
 </table></div>
 <script>
 // Refresh the table by itself while any background job is running, so new statuses show up without a manual reload.
