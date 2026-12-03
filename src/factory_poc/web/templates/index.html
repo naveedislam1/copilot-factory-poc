@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block body %}
 <h1>Dashboard</h1>
 <div class="bar">
-  <button class="primary" onclick="if(confirm('Queue every baseline run still missing for 2 counted repetitions per task, with {{ exp.model }}? Each run uses Copilot credits.'))act(this,'POST','/api/runs/missing',undefined,d=>d.length+' runs queued',()=>location.href='/runs')">Run missing baseline ({{ exp.missing_total }} runs)</button>
+  <button class="primary" onclick="if(confirm('Queue every baseline run still missing for 1 counted run per task, with {{ exp.model }}? Each run uses Copilot credits.'))act(this,'POST','/api/runs/missing',undefined,d=>d.length+' runs queued',()=>location.href='/runs')">Run missing baseline ({{ exp.missing_total }} runs)</button>
   <a class="btn" href="/tasks">Pick tasks to run</a>
 </div>
 <div class="cols">

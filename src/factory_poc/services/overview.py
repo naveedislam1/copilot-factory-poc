@@ -83,7 +83,7 @@ def readiness(settings: Settings) -> list[dict[str, Any]]:
             "of": n,
             "ok": n > 0 and pre_ok == n,
         },
-        {"name": "Baseline: 2 counted runs per task", "done": full, "of": n, "ok": n > 0 and full == n},
+        {"name": "Baseline: 1 counted run per task", "done": full, "of": n, "ok": n > 0 and full == n},
         {"name": "Copilot token configured", "done": int(token_set()), "of": 1, "ok": token_set()},
         {"name": "Kit present", "done": int(kit["present"]), "of": 1, "ok": kit["present"]},
     ]

@@ -130,7 +130,7 @@ def start_batch(req: BatchRequest, settings: SettingsDep) -> list[RunRecord]:
 
 @router.post("/runs/missing", response_model=list[RunRecord], status_code=202)
 def start_missing(settings: SettingsDep) -> list[RunRecord]:
-    """Queue exactly the baseline runs still missing for two counted repetitions per task."""
+    """Queue exactly the baseline runs still missing for one counted run per task."""
     s = _measured(settings)
     out = []
     missing = validation.missing_runs(s, s.pinned_model)

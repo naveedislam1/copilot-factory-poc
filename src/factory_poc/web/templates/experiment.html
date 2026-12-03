@@ -36,7 +36,7 @@
 {% if exp.cd %}<h2>Probes C and D per resolved run</h2><div class="scroll"><table><tr><th>Run</th><th>C similarity</th><th>C flag</th><th>Files read first</th><th>D flag</th></tr>
 {% for p in exp.cd %}<tr><td><a href="/runs/{{ p.run_id }}">{{ p.run_id }}</a></td><td>{{ p.c_similarity if p.c_similarity is defined else '-' }}</td><td>{{ 'flag' if p.c_flagged else '' }}</td><td>{{ p.files_read_before_first_edit if p.files_read_before_first_edit is defined else '-' }}</td><td>{{ 'flag' if p.d_flagged else '' }}</td></tr>{% endfor %}</table></div>{% endif %}
 <h2>Needs more runs ({{ exp.missing_total }})</h2>
-{% if exp.missing %}<p class="muted">{% for t,n in exp.missing.items() %}{{ t }} (+{{ n }}){% if not loop.last %} &middot; {% endif %}{% endfor %}</p>{% else %}<p class="ok">Every task has 2 counted runs.</p>{% endif %}
+{% if exp.missing %}<p class="muted">{% for t,n in exp.missing.items() %}{{ t }} (+{{ n }}){% if not loop.last %} &middot; {% endif %}{% endfor %}</p>{% else %}<p class="ok">Every task has its counted run.</p>{% endif %}
 <h2>Excluded runs</h2>
 {% if excluded %}<table><tr><th>Run</th><th>Reason</th><th></th></tr>{% for r in excluded %}<tr><td><a href="/runs/{{ r.run_id }}">{{ r.run_id }}</a></td><td>{{ r.exclusion_reason }}</td><td><button onclick="act(this,'POST','/api/runs/{{ r.run_id }}/include')">Count it again</button></td></tr>{% endfor %}</table>
 {% else %}<p class="muted">None. Open a run to exclude it with a reason (for example a run where the agent fetched the upstream fix, or the host slept).</p>{% endif %}

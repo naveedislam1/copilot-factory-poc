@@ -12,7 +12,7 @@ from factory_poc.config import Settings
 from factory_poc.schemas.models import Configuration, RunRecord, RunStatus, Stage
 from factory_poc.services import dataset, probes, run_store
 
-REPS_REQUIRED = 2
+REPS_REQUIRED = 1  # one counted run per task for now (was 2)
 
 
 def baseline_runs(settings: Settings, model: str) -> list[RunRecord]:
@@ -38,7 +38,7 @@ def coverage(settings: Settings, model: str) -> dict[str, int]:
 
 
 def missing_runs(settings: Settings, model: str, repo: str = "patroni/patroni") -> dict[str, int]:
-    """How many more counted runs each task needs to reach two repetitions."""
+    """How many more counted runs each task needs to reach the required repetitions."""
     cov = coverage(settings, model)
     out = {}
     for t, n in sorted(cov.items()):
