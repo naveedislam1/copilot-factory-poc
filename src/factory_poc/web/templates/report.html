@@ -64,6 +64,11 @@
 The factory's own verdict is only a <i>claim</i>; the grader decides whether the claim was right.</p>
 <p><b class="{{ 'ok' if r.resolved else ('bad' if r.resolved is false else 'muted') }}">{{ 'Hidden tests pass: the bug is fixed.' if r.resolved else ('Hidden tests fail: the bug is not fixed.' if r.resolved is false else 'Not graded yet.') }}</b></p>
 
+<h2>Where all runs stand so far</h2>
+<style>.rp svg{width:100%;max-width:640px;height:auto;border-radius:8px}</style>
+{% include '_curve.html' %}
+<p class="muted">Share of tasks fixed so far, by setup, in task order. Plain agent in navy, factory in orange, learning factory in green.</p>
+
 <h2>Words used in this report</h2>
 <dl>
 <dt>Issue</dt><dd>A real bug report taken from an open-source project, written by its users.</dd>

@@ -119,7 +119,7 @@ def test_identical_output_on_rerun_and_page_and_api(settings: Settings) -> None:
     c = TestClient(app)
     assert c.get("/api/metrics").json()["summary"]["factory"]["runs"] == 1
     page = c.get("/results")
-    assert page.status_code == 200 and "Improvement curve" in page.text and "<polyline" in page.text
+    assert page.status_code == 200 and "Improvement curve" in page.text and "<path" in page.text
     assert "How many problems were fixed" in page.text and "Task by task: what was fixed" in page.text
 
 

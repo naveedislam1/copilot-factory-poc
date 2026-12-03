@@ -55,16 +55,7 @@
 <tr><td>{{ label }}</td><td>{{ b.runs }}</td><td>{% if b.precision.of %}{{ b.precision.n }} of {{ b.precision.of }}{% else %}-{% endif %}</td><td>{% if b.coverage.of %}{{ b.coverage.n }} of {{ b.coverage.of }}{% else %}-{% endif %}</td></tr>{% endfor %}</table>
 
 <h2>Improvement curve</h2>
-{% set pts = m.curve|selectattr('learning_cum_pct','ne',none)|list %}
-{% if pts %}{% set n = m.curve|length %}{% set last = pts[-1] %}
-<svg viewBox="0 0 700 270" role="img" aria-label="Share of tasks fixed so far, by setup">
-{% for g in [0,25,50,75,100] %}<line x1="44" y1="{{ 210-1.8*g }}" x2="680" y2="{{ 210-1.8*g }}" stroke="currentColor" opacity="{{ '.35' if g == 0 else '.12' }}"/><text x="6" y="{{ 214-1.8*g }}" font-size="11" fill="currentColor">{{ g }}%</text>{% endfor %}
-{% for p in m.curve %}{% set x = 44 + (620*(p.n-1)/(n-1 if n>1 else 1)) %}<text x="{{ x }}" y="228" font-size="10" text-anchor="middle" fill="currentColor">{{ p.n }}</text>{% if p.lesson_here %}<line x1="{{ x }}" y1="12" x2="{{ x }}" y2="210" stroke="#c80" stroke-dasharray="3 3"/><text x="{{ x }}" y="10" font-size="10" text-anchor="middle" fill="#c80">lesson</text>{% endif %}{% endfor %}
-<text x="362" y="244" font-size="11" text-anchor="middle" fill="currentColor">task number, oldest to latest</text>
-{% for ser,col in [('baseline_cum_pct','#999'),('factory_cum_pct','#4a7fd4'),('learning_cum_pct','#2a7')] %}{% set seg = m.curve|selectattr(ser,'ne',none)|list %}{% if seg %}
-<polyline fill="none" stroke="{{ col }}" stroke-width="2.5" points="{% for p in seg %}{{ 44 + (620*(p.n-1)/(n-1 if n>1 else 1)) }},{{ 210-1.8*p[ser] }} {% endfor %}"/>
-{% for p in seg %}<circle cx="{{ 44 + (620*(p.n-1)/(n-1 if n>1 else 1)) }}" cy="{{ 210-1.8*p[ser] }}" r="3" fill="{{ col }}"><title>task {{ p.n }}: {{ p[ser] }}%</title></circle>{% endfor %}{% endif %}{% endfor %}
-<g font-size="11" fill="currentColor"><rect x="440" y="252" width="10" height="3" fill="#999"/><text x="454" y="256">Baseline</text><rect x="512" y="252" width="10" height="3" fill="#4a7fd4"/><text x="526" y="256">Factory (kit v0)</text><rect x="620" y="252" width="10" height="3" fill="#2a7"/><text x="634" y="256">Learning</text></g></svg>
+{% include '_curve.html' %}{% set pts = m.curve|selectattr('learning_cum_pct','ne',none)|list %}{% if pts %}{% set last = pts[-1] %}
 <p class="muted">Share of tasks fixed so far, counted in learning order. Dashed orange: a lesson joined the kit after that task. A line that rises above the blue one is the learning factory improving on the fixed factory.</p>
 {% if last.learning_cum_pct is not none and last.factory_cum_pct is not none %}<p><b>So far:</b> learning factory {{ last.learning_cum_pct }}% vs factory {{ last.factory_cum_pct }}%{% if last.baseline_cum_pct is not none %} vs baseline {{ last.baseline_cum_pct }}%{% endif %} &mdash; {{ '%+d'|format(last.learning_cum_pct - last.factory_cum_pct) }} points over the fixed factory{% if last.baseline_cum_pct is not none %}, {{ '%+d'|format(last.learning_cum_pct - last.baseline_cum_pct) }} points over the baseline{% endif %}.</p>{% endif %}
 <p class="noprint"><a href="#" onclick="window.print();return false">Save this page as PDF / print</a></p>

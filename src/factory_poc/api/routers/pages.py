@@ -11,6 +11,7 @@ from factory_poc.api.deps import SettingsDep
 from factory_poc.schemas.models import RunRecord, RunStatus
 from factory_poc.services import (
     budget,
+    chart,
     control,
     factory_run,
     jobs,
@@ -27,6 +28,7 @@ from factory_poc.services import (
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2] / "web" / "templates"))
+templates.env.globals["smooth_path"] = chart.smooth_path
 
 
 def _page(request: Request, name: str, ctx: dict[str, Any]) -> HTMLResponse:
@@ -138,7 +140,8 @@ def run_report(request: Request, run_id: str, settings: SettingsDep) -> HTMLResp
     except KeyError:
         raise HTTPException(404, "unknown run") from None
     rp = report.build(record, run_store.run_dir(settings, run_id))
-    return _page(request, "report.html", {"nav": "runs", "r": record, "rp": rp})
+    ctx = {"nav": "runs", "r": record, "rp": rp, "m": metrics.compute(settings)}
+    return _page(request, "report.html", ctx)
 
 
 @router.get("/lessons", response_class=HTMLResponse)

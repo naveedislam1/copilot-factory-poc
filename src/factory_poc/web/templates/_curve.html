@@ -1,0 +1,13 @@
+{% set pts = m.curve|selectattr('learning_cum_pct','ne',none)|list + m.curve|selectattr('factory_cum_pct','ne',none)|list + m.curve|selectattr('baseline_cum_pct','ne',none)|list %}
+{% if pts %}{% set n = m.curve|length %}
+<svg viewBox="0 0 700 280" role="img" aria-label="Share of tasks fixed so far, by setup" style="background:var(--card)">
+{% for g in [0,25,50,75,100] %}<line x1="44" y1="{{ 210-1.8*g }}" x2="680" y2="{{ 210-1.8*g }}" stroke="currentColor" opacity="{{ '.35' if g == 0 else '.1' }}"/><text x="6" y="{{ 214-1.8*g }}" font-size="11" fill="currentColor">{{ g }}%</text>{% endfor %}
+{% for p in m.curve %}{% set x = 44 + (620*(p.n-1)/(n-1 if n>1 else 1)) %}<line x1="{{ x }}" y1="12" x2="{{ x }}" y2="210" stroke="currentColor" opacity=".06"/><text x="{{ x }}" y="228" font-size="10" text-anchor="middle" fill="currentColor">{{ p.n }}</text>{% if p.lesson_here %}<line x1="{{ x }}" y1="12" x2="{{ x }}" y2="210" stroke="#c80" stroke-dasharray="3 3"/><text x="{{ x }}" y="10" font-size="10" text-anchor="middle" fill="#c80">lesson</text>{% endif %}{% endfor %}
+<text x="362" y="244" font-size="11" text-anchor="middle" fill="currentColor">task number, oldest to latest</text>
+{% for ser,col in [('baseline_cum_pct','#1f2f5f'),('factory_cum_pct','#e08a2c'),('learning_cum_pct','#2a7')] %}{% set seg = m.curve|selectattr(ser,'ne',none)|list %}{% if seg %}
+{% set xy = [] %}{% for p in seg %}{% set _ = xy.append((44 + (620*(p.n-1)/(n-1 if n>1 else 1)), 210-1.8*p[ser])) %}{% endfor %}
+{% if seg|length > 1 %}<path d="{{ smooth_path(xy) }}" fill="none" stroke="{{ col }}" stroke-width="3.5" stroke-linecap="round"/>{% endif %}
+{% for p in seg %}<circle cx="{{ 44 + (620*(p.n-1)/(n-1 if n>1 else 1)) }}" cy="{{ 210-1.8*p[ser] }}" r="3.5" fill="{{ col }}"><title>task {{ p.n }}: {{ p[ser] }}%</title></circle>{% endfor %}{% endif %}{% endfor %}
+<g font-size="11" fill="currentColor"><rect x="400" y="262" width="10" height="3" fill="#1f2f5f"/><text x="414" y="266">Plain agent (baseline)</text><rect x="540" y="262" width="10" height="3" fill="#e08a2c"/><text x="554" y="266">Factory</text><rect x="610" y="262" width="10" height="3" fill="#2a7"/><text x="624" y="266">Learning</text></g></svg>
+{% set last = m.curve[-1] %}
+{% endif %}
