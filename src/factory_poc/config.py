@@ -53,8 +53,9 @@ class Settings(BaseSettings):
     factory_max_repairs: int = 2
     run_cpus: str = ""
     run_memory: str = ""
+    repo_path: str = "/testbed"  # where the task's code sits inside the container (set by the harness)
     prompt_wrapper: str = (
-        "Resolve the following issue in the repository at /testbed. "
+        "Resolve the following issue in the repository at {repo_path}. "
         "Make your changes to the source code.\n\n{problem_statement}"
     )
 

@@ -96,6 +96,7 @@ def _factory_mounts(
     (out / "problem_statement.txt").write_text(task.problem_statement)
     s = settings
     env = {
+        "DRIVER_REPO": s.repo_path,
         "DRIVER_BASE_COMMIT": task.base_commit, "DRIVER_MODEL": record.model, "DRIVER_KIT_VERSION": commit,
         "DRIVER_RUN_ID": record.run_id, "DRIVER_TASK_ID": record.task_id,
         "DRIVER_CLUSTER_ID": "",  # tasks are no longer grouped; the frozen driver still reads this variable
@@ -128,7 +129,9 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
 
     out = run_store.run_dir(settings, record.run_id).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    (out / "prompt.txt").write_text(settings.prompt_wrapper.format(problem_statement=task.problem_statement))
+    (out / "prompt.txt").write_text(
+        settings.prompt_wrapper.format(repo_path=settings.repo_path, problem_statement=task.problem_statement)
+    )
 
     secs = settings.agent_timeout_min * 60
     factory = record.configuration is not Configuration.BASELINE
@@ -146,7 +149,7 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
     # The patch is taken inside the container, so new files are included (git add -A). The factory
     # driver writes its own patch_raw.diff; the fallback covers a driver that died early.
     script = (
-        f"cd /testbed && {run_part}; echo $? > /out/agent_exit_code; "
+        f"cd {settings.repo_path} && {run_part}; echo $? > /out/agent_exit_code; "
         "[ -f /out/patch_raw.diff ] || "
         f"(git add -A && git diff --cached {task.base_commit} --text > /out/patch_raw.diff); "
         # The container runs as root; on Linux hosts its files would be unreadable (and undeletable) for us.
@@ -176,7 +179,7 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
         *mounts,
         *env_args,
         "-w",
-        "/testbed",
+        settings.repo_path,
         tag,
         "bash",
         "-lc",

@@ -1,5 +1,6 @@
 # Everything here must not change during a measurement. Changing anything = new protocol version.
-protocol_version: "0.3"   # 0.3: factory driver frozen (2026-11-27)
+protocol_version: "0.4"   # 0.4: code location is the {repo_path} parameter; prompt text unchanged (2026-12-04)
+                          # 0.3: factory driver frozen (2026-11-27)
 dataset:
   name: SWE-bench-Live/SWE-bench-Live
   split: full
@@ -14,7 +15,7 @@ model:
   claude_code: sonnet
   training_cutoff: TODO           # from the model provider's documentation
 prompt_wrapper: |
-  Resolve the following issue in the repository at /testbed. Make your changes to the source code.
+  Resolve the following issue in the repository at {repo_path}. Make your changes to the source code.
 
   {problem_statement}
 limits:
@@ -29,8 +30,8 @@ factory:
   # tests/unit/test_driver.py fails if the file no longer matches.
   driver:
     path: src/factory_poc/driver/driver.py
-    sha256: 193335a16a50fab39e5f7cc17b93f152eaa9f5e2f71224ec4c04e7a98ef2105e
-    frozen_on: "2026-11-27"
+    sha256: f2d382975527f1b77815f39ed3ea2111b37e1cd4fa762baa418b53f03ec19486
+    frozen_on: "2026-12-04"
   budgets:                          # defaults in config.py; per Copilot call and per run
     minutes: {implement: 18, review: 4, repair: 7}
     credits: {implement: 100, review: 40, repair: 40, run_total: 250}

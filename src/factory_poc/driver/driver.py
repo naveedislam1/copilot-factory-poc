@@ -289,9 +289,9 @@ def failed_gates(gates: dict[str, dict[str, Any]]) -> list[str]:
 # ---------------------------------------------------------------- prompts
 
 
-def implement_prompt(problem: str) -> str:
+def implement_prompt(problem: str, repo: str) -> str:
     return (
-        "Resolve the following issue in the repository at /testbed.\n\n"
+        f"Resolve the following issue in the repository at {repo}.\n\n"
         "Work like a careful engineer, in this order:\n"
         "1. Read /kit/INDEX.md. Load only the kit pages the task needs, and follow skill.reproduce.\n"
         "2. Reproduce the bug first: add a test that FAILS on the current code.\n"
@@ -307,11 +307,13 @@ def implement_prompt(problem: str) -> str:
     )
 
 
-def review_prompt(problem: str, diff: str, gates: dict[str, Any], test_tail: str, root_cause: str) -> str:
+def review_prompt(
+    problem: str, diff: str, gates: dict[str, Any], test_tail: str, root_cause: str, repo: str
+) -> str:
     mech = "\n".join(f"- {g}: {gates[g]['status']}: {gates[g]['detail']}" for g in ("G1", "G2", "G3"))
     return (
         "REVIEW TASK. You are a code reviewer who has not seen this work before. Decide whether this change\n"
-        "correctly fixes the issue. Do NOT modify any file under /testbed or /kit.\n\n"
+        f"correctly fixes the issue. Do NOT modify any file under {repo} or /kit.\n\n"
         "Check: does it fix the cause, not just the symptom? Could it break other behaviour? Does the added\n"
         "test really reproduce the issue? Is the change small and in the right place?\n\n"
         'Write your decision as JSON to /out/scratch/review.json, exactly: {"approved": true or false,\n'
@@ -405,7 +407,7 @@ class Driver:
         rc_text = (
             (cfg.scratch / "root_cause.md").read_text() if (cfg.scratch / "root_cause.md").is_file() else ""
         )
-        prompt = review_prompt(self.problem, snap, gates, test_tail, rc_text.strip())
+        prompt = review_prompt(self.problem, snap, gates, test_tail, rc_text.strip(), str(cfg.repo))
         res = self.call(label, prompt, cfg.review_secs, cfg.credits_review)
         if fingerprint(cfg) != before:  # the reviewer must not change the code under review
             restore(cfg, snap)
@@ -428,9 +430,8 @@ class Driver:
         test_tail = ""
         timeout_phase = None
 
-        impl = self.call(
-            "implement", implement_prompt(self.problem), cfg.implement_secs, cfg.credits_implement
-        )
+        prompt = implement_prompt(self.problem, str(cfg.repo))
+        impl = self.call("implement", prompt, cfg.implement_secs, cfg.credits_implement)
         if impl.get("skipped"):
             timeout_phase = f"{impl['skipped']} in implement"
         elif impl.get("rc") == 124:
