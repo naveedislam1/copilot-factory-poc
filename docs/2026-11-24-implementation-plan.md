@@ -95,6 +95,13 @@ metrics) is still to be built.
 - Clustering was dropped (branch `no-clusters`). The experiment runs all tasks of the focus repo, oldest
   to latest by `created_at` (`dataset.ordered_tasks`).
 - The improver is shown the latest failed runs of the earlier tasks (up to 6), not a cluster.
+- Clustering is back, but only as a separate run (`poc learn-clusters`, Clusters page). One AI call reads the
+  issue texts only and drafts 4 to 7 groups; a person checks them; they are frozen with a hash
+  (`experiment/clusters.yaml`). The clustered run starts from kit v0 in its own copy (`kit-clusters`), goes
+  through the groups one by one (each oldest first), shows the improver only the failures of the same group,
+  numbers its lessons C001, C002 ... in `experiment/lessons-clusters/`, and uses the stage `clustered`. The main
+  learning run, its kit, its lessons and its results are not touched. Clustered results are not in the
+  Results page or the curve yet.
 
 ### Step 8: Improver, guard and approval gate (doc Parts 1.5 and 3.6)
 - `evidence_for(up_to)` as a pluggable function that raises if it touches `answer-key/`.

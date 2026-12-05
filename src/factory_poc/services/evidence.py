@@ -33,18 +33,24 @@ def was_corrected(r: Any, ev: dict[str, Any] | None) -> bool:
     return bool(r.resolved) and bool(ev) and (ev.get("repair_rounds") or 0) > 0
 
 
+def _all_ids(settings: Settings) -> list[str]:
+    return [t.instance_id for t in dataset.ordered_tasks(settings)]
+
+
 def evidence_for(
     settings: Settings,
     up_to_task_id: str,
     stages: tuple[Stage, ...] = (Stage.MAIN,),
     failures_only: bool = True,
     limit: int = MAX_EVIDENCE_RUNS,
+    scope_ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Evidence of graded, counted factory runs for tasks up to `up_to_task_id`, oldest first.
 
-    When there are more than `limit` of them, the latest `limit` are kept.
+    When there are more than `limit` of them, the latest `limit` are kept. `scope_ids` replaces the default
+    task list (all tasks, oldest to latest) with a given one in its own order, for example one cluster.
     """
-    ids = [t.instance_id for t in dataset.ordered_tasks(settings)]
+    ids = list(scope_ids) if scope_ids is not None else _all_ids(settings)
     if up_to_task_id not in ids:
         raise ValueError(f"unknown task {up_to_task_id}")
     allowed = ids[: ids.index(up_to_task_id) + 1]

@@ -19,7 +19,7 @@ class BudgetExceeded(ValueError):
 def snapshot(settings: Settings) -> dict[str, Any]:
     runs = run_store.list_runs(settings)
     spent = sum(r.usage.ai_credits for r in runs if r.usage) + sum(
-        x.credits for x in lessons.list_lessons(settings)
+        x.credits for x in lessons.list_all_tracks(settings)
     )
     waiting = sum(1 for r in runs if r.status in control.ACTIVE and not r.usage)
     reserved = waiting * settings.budget_estimate_per_run

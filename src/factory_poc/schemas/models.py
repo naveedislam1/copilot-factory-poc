@@ -25,6 +25,7 @@ class Stage(StrEnum):
     CONTROL = "control"
     REMOVAL_CHECK = "removal_check"
     LEARNING_DEV = "learning_dev"  # improver reruns while writing a lesson; never counted in a metric
+    CLUSTERED = "clustered"  # the separate clustered run: own kit and lessons, not in the main metrics
 
 
 class Preflight(StrEnum):
@@ -52,6 +53,14 @@ class Task(BaseModel):
     underspecified: bool = False
 
 
+class Cluster(BaseModel):
+    cluster_id: str
+    name: str
+    description: str
+    order: int = Field(ge=1)
+    task_ids: list[str]
+
+
 class LessonKind(StrEnum):
     COMPANION = "companion"
     KNOWLEDGE = "knowledge"
@@ -68,7 +77,7 @@ class Lesson(BaseModel):
     """One proposed change to the kit. Only companion/, knowledge/ and checks/ may be touched."""
 
     lesson_id: str
-    cluster_id: str | None = None  # old lesson files only; tasks are no longer grouped
+    cluster_id: str | None = None  # set by the clustered learning run (old lesson files have none)
     source_task_ids: list[str]
     source_run_ids: list[str]
     kind: LessonKind

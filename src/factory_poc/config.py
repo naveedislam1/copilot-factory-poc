@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # Off by default: every lesson waits for a person. When on, a lesson that passes the answer check is
     # approved by the learning run itself (POC_LEARN_AUTO_APPROVE=1), marked automatic, removable later.
     learn_auto_approve: bool = False
+    # Which learning track this process works on: "main" (all tasks, oldest to latest) or "clusters" (the
+    # separate clustered run, with its own kit copy and its own lessons). Set only by `poc learn-clusters`.
+    track: str = "main"
     kit_override: Path | None = None  # set only for a removal check: a clone of the kit without one lesson
     docker_platform: str = "linux/amd64"
     # Parallel runs, and the per-run container limits from the protocol (4 CPUs, 16 GB). Empty = no limit.
@@ -95,7 +98,15 @@ class Settings(BaseSettings):
     @property
     def kit_dir(self) -> Path:
         """The kit mounted into runs: the live kit, or a clone with one lesson taken out (removal check)."""
-        return self.kit_override or self.root / "kit"
+        return self.kit_override or self.root / ("kit" if self.track == "main" else "kit-clusters")
+
+    @property
+    def lessons_dir(self) -> Path:
+        """Lesson files of this track. The clustered run keeps its own, so the two never mix."""
+        return self.root / "experiment" / ("lessons" if self.track == "main" else "lessons-clusters")
+
+    def for_track(self, track: str) -> "Settings":
+        return self.model_copy(update={"track": track})
 
     @property
     def driver_dir(self) -> Path:

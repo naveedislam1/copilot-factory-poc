@@ -40,6 +40,16 @@ KINDS: dict[str, tuple[list[str], bool, str]] = {
         False,
         "Recompute baseline rate, probes C/D and the decision",
     ),
+    "cluster-draft": (
+        ["cluster-draft"],
+        False,
+        "Group the tasks with one AI call that reads only the issue texts (a few Copilot credits)",
+    ),
+    "learn-clusters": (
+        ["learn-clusters"],
+        False,
+        "Learning factory, clustered: group by group, own kit and lessons, apart from the main run",
+    ),
     "learn-practice": (
         ["learn", "--practice"],
         False,
@@ -122,6 +132,9 @@ def start(settings: Settings, kind: str, arg: str | None = None) -> Job:
     for j in list_jobs(settings):
         if j.kind == kind and j.arg == arg and is_running(j):
             raise ValueError(f"{kind} {arg or ''} is already running ({j.job_id})")
+        if kind.startswith("learn") and j.kind.startswith("learn") and is_running(j):
+            # one learning run at a time: they share the Copilot budget and the one machine
+            raise ValueError(f"{j.kind} is already running ({j.job_id}); wait for it to stop first")
     job_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + f"-{kind}" + (f"-{arg}" if arg else "")
     job = Job(job_id=job_id, kind=kind, arg=arg, started_at=datetime.now(UTC), description=description)
     d = _dir(settings, job_id)

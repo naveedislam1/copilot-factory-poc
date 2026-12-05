@@ -1,0 +1,83 @@
+{% extends "base.html" %}{% block body %}
+<style>
+.cl .card{margin:10px 0}.cl h3{margin:0}.cl .d{margin:2px 0 8px;color:var(--muted)}
+.cl td{font-size:14px}.cl .t{color:var(--muted);white-space:nowrap}.cl select{max-width:260px}
+.cl input[type=text]{font:inherit;font-weight:600;font-size:16px;width:100%;margin-bottom:2px}
+</style>
+<div class="cl">
+<h1>Clusters</h1>
+<p>Groups of similar bug reports, made by one AI call that reads only the issue texts, then checked by a person. Only the separate <b>clustered learning run</b> below uses them. The main learning run on the Lessons page still goes through all tasks, oldest to latest, and is not affected.</p>
+
+{% if frozen %}
+<p><b class="ok">Frozen</b> &middot; {{ frozen.frozen_on[:10] }} &middot; {% if frozen.intact %}<span class="ok">unchanged</span>{% else %}<b class="bad">changed after freezing</b>{% endif %}</p>
+{% for c in clusters %}<div class="card"><h3>{{ c.order }}. {{ c.name }} <span class="muted">({{ c.task_ids|length }})</span></h3>
+<div class="d">{{ c.description }}</div>
+<table>{% for tid in c.task_ids %}<tr><td class="t">{{ tasks[tid].date }}</td><td><code>{{ tid.split('-')[-1] }}</code></td><td>{{ tasks[tid].title }}</td></tr>{% endfor %}</table></div>{% endfor %}
+
+<h2 style="margin-top:28px">Clustered learning run</h2>
+<p>A separate run of the learning factory. It starts from kit v0 in its own copy of the kit, goes through the groups above one by one (each group oldest first), and when a fix is wrong or needed a repair, the improver sees only the failures of the same group. Its lessons are numbered C001, C002 &hellip; and approved here. It uses its own runs (stage <code>clustered</code>), so the main run, its kit and its results are not touched. Its results are not in the Results page yet.</p>
+{% if not frozen.intact %}<p class="bad">The frozen file was changed after freezing, so this run is blocked.</p>
+{% elif run.error %}<p class="muted">{{ run.error }}.</p>
+{% else %}{% set n = run.next %}
+<p><b>{% if n.kind == 'run' %}Next: test task {{ n.task_id.split('-')[-1] }} with the current clustered kit.
+{% elif n.kind == 'propose' %}Next: write a lesson from task {{ n.task_id.split('-')[-1] }}, using the failures of its own group.
+{% elif n.kind == 'wait_approval' %}<span class="warn">Waiting for you: approve or reject {{ n.lesson_id }} below, then press Continue.</span>
+{% elif n.kind == 'wait_run' %}A run is in progress.
+{% elif n.kind == 'blocked' %}<span class="bad">Stopped: {{ n.note }}</span>
+{% else %}<span class="ok">Finished: every task in every group has been tested.</span>{% endif %}</b></p>
+{% if learn_job %}<p>Running now: <a href="/jobs/{{ learn_job.job_id }}">{{ learn_job.job_id }}</a></p>{% endif %}
+<div class="bar">
+<button class="primary" {% if learn_job or n.kind in ('wait_approval','finished','blocked') %}disabled{% endif %} onclick="if(confirm('Clustered learning run: it tests the tasks group by group and writes a lesson after each wrong fix. It uses Copilot credits and stops when a lesson needs your approval. It does not touch the main learning run. Start or continue?'))act(this,'POST','/api/jobs',{kind:'learn-clusters'},d=>'Started',d=>location.href='/jobs/'+d.job_id)">Start / continue</button></div>
+<table style="margin-top:8px"><tr><th>#</th><th>Group</th><th>Task</th><th>Fix was</th><th>Kit</th><th>Lesson</th></tr>
+{% for r in run.tasks %}<tr><td>{{ r.n }}</td><td>{{ r.cluster }}</td><td><code>{{ r.task_id.split('-')[-1] }}</code></td>
+<td>{% if r.result == 'correct' %}<span class="ok">correct</span>{% elif r.result == 'wrong' %}<span class="bad">wrong</span>{% else %}<span class="muted">not tested</span>{% endif %}</td>
+<td class="muted">{{ r.kit or '' }}</td><td>{{ r.lessons|join(', ') }}</td></tr>{% endfor %}</table>
+{% for l in lessons %}<div class="card">
+<h3>{{ l.lesson_id }} &middot; {{ l.title or 'No title' }}
+<span class="muted" style="font-size:12px">{{ l.status }}</span></h3>
+<p class="muted">Learned from {{ l.source_run_ids|length }} failed run(s) of its group &middot; {{ l.credits }} credits{% if l.kit_version_after %} &middot; now clustered kit <b>{{ l.kit_version_after }}</b>{% endif %}</p>
+{% if l.summary %}<p>{{ l.summary }}</p>{% endif %}
+{% if l.rejected_reason %}<p class="bad">Rejected: {{ l.rejected_reason }}</p>{% endif %}
+{% if l.files %}<p class="muted">Changes: {{ l.files|join(', ') }}</p>{% endif %}
+{% if l.diff %}<details open><summary>The change</summary><pre>{{ l.diff }}</pre></details>{% endif %}
+{% if l.status == 'proposed' %}<div class="bar">
+<button class="primary" onclick="if(confirm('Approve {{ l.lesson_id }}? It is added to the clustered kit only.'))act(this,'POST','/api/lessons/{{ l.lesson_id }}/approve',undefined,d=>d.continued_job?'Approved. The clustered run continues by itself.':'Approved',d=>{if(d.continued_job)location.href='/jobs/'+d.continued_job;else location.reload()})">Approve</button>
+<button class="danger" onclick="const r=prompt('Why reject it? (optional)');if(r!==null)act(this,'POST','/api/lessons/{{ l.lesson_id }}/reject',{reason:r},d=>d.continued_job?'Rejected. The clustered run continues by itself.':'Rejected',d=>{if(d.continued_job)location.href='/jobs/'+d.continued_job;else location.reload()})">Reject</button></div>{% endif %}
+</div>{% endfor %}
+{% endif %}
+
+{% elif not draft %}
+<p>No groups yet.</p>
+<button class="primary" onclick="act(this,'POST','/api/jobs',{kind:'cluster-draft'},d=>'Started '+d.job_id,d=>location.href='/jobs/'+d.job_id)">Create groups with AI</button>
+
+{% else %}
+<div class="bar"><button id="save" onclick="save()">Save</button><button class="primary" id="freeze" onclick="freezeIt()">Freeze</button>
+<span class="muted" id="note"></span></div>
+<div id="app"></div>
+<script>
+let cl={{ clusters|tojson }};const T={{ tasks|tojson }};let dirty=false;
+function qa(s){return esc(s).replace(/"/g,'&quot;')}
+function problems(){const p=[];
+ if(cl.reduce((n,c)=>n+c.task_ids.length,0)!==Object.keys(T).length)p.push('every bug must be in one group');
+ if(cl.filter(c=>c.task_ids.length).length<2)p.push('at least 2 groups');
+ if(cl.some(c=>c.name==='Unsorted'&&c.task_ids.length))p.push('move the bugs out of "Unsorted"');
+ if(new Set(cl.map(c=>c.name.trim())).size!==cl.length)p.push('group names must differ');return p}
+function status(){const p=problems();document.getElementById('freeze').disabled=p.length>0||dirty;
+ document.getElementById('note').textContent=p.length?'To freeze: '+p.join(', '):(dirty?'Save your changes first':'')}
+function render(){
+ document.getElementById('app').innerHTML=cl.map((c,i)=>`<div class="card">
+ <input type="text" value="${qa(c.name)}" oninput="cl[${i}].name=this.value;dirty=true;status()">
+ <div class="d">${esc(c.description)} (${c.task_ids.length})</div>
+ <table>${c.task_ids.map(t=>`<tr><td class="t">${T[t].date}</td><td><code>${esc(t.split('-').pop())}</code></td><td>${esc(T[t].title)}</td>
+ <td style="width:270px"><select onchange="move('${t}',+this.value)">${cl.map((d,j)=>`<option value="${j}" ${j===i?'selected':''}>${esc(d.name||'(unnamed)')}</option>`).join('')}</select></td></tr>`).join('')}</table></div>`).join('');
+ status()}
+function move(t,to){cl.forEach(c=>c.task_ids=c.task_ids.filter(x=>x!==t));cl[to].task_ids.push(t);dirty=true;render()}
+function save(){return api('PUT','/api/clusters/draft',{clusters:cl.filter(c=>c.task_ids.length)}).then(d=>{cl=d.clusters;dirty=false;render();toast('Saved')}).catch(e=>toast('Failed: '+e.message))}
+async function freezeIt(){if(dirty)await save();
+ if(!confirm('Freeze these groups? This cannot be undone.'))return;
+ act(document.getElementById('freeze'),'POST','/api/clusters/freeze',undefined,'Frozen')}
+// the shared helpers (esc, api) are defined after this page body, so draw once the page has loaded
+document.addEventListener('DOMContentLoaded',render);
+</script>
+{% endif %}
+</div>{% endblock %}

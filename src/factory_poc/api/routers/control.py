@@ -10,6 +10,7 @@ from factory_poc.api.deps import SettingsDep
 from factory_poc.schemas.models import Configuration, RunRecord, RunRequest, RunStatus, Stage
 from factory_poc.services import (
     budget,
+    clustering,
     control,
     jobs,
     kitstore,
@@ -55,30 +56,64 @@ def get_precision(settings: SettingsDep) -> dict[str, Any]:
     return precision.compute(settings)
 
 
+class ClusterEdit(BaseModel):
+    name: str
+    description: str = ""
+    task_ids: list[str]
+
+
+class ClustersEdit(BaseModel):
+    clusters: list[ClusterEdit]
+
+
+@router.get("/clusters")
+def get_clusters(settings: SettingsDep) -> dict[str, Any]:
+    return {"frozen": clustering.read_frozen(settings), "draft": clustering.read_draft(settings)}
+
+
+@router.put("/clusters/draft")
+def put_clusters_draft(req: ClustersEdit, settings: SettingsDep) -> dict[str, Any]:
+    try:
+        saved = clustering.save_edits(settings, [c.model_dump() for c in req.clusters])
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return {"clusters": [c.model_dump() for c in saved]}
+
+
+@router.post("/clusters/freeze")
+def post_clusters_freeze(settings: SettingsDep) -> dict[str, Any]:
+    try:
+        return clustering.freeze(settings)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
 class RejectRequest(BaseModel):
     reason: str = ""
 
 
 @router.get("/learning")
-def get_learning(settings: SettingsDep, practice: bool = False) -> dict[str, Any]:
+def get_learning(settings: SettingsDep, practice: bool = False, track: str = "main") -> dict[str, Any]:
     from factory_poc.services import orchestrator
 
     try:
-        return orchestrator.status(settings, practice)
+        return orchestrator.status(settings.for_track(track), practice)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
 
 
 @router.get("/lessons")
-def get_lessons(settings: SettingsDep) -> list[dict[str, Any]]:
-    return [x.model_dump() for x in lessons.list_lessons(settings)]
+def get_lessons(settings: SettingsDep, track: str = "main") -> list[dict[str, Any]]:
+    return [x.model_dump() for x in lessons.list_lessons(settings.for_track(track))]
 
 
-def _lesson_action(fn: Any, settings: Any, *args: Any) -> dict[str, Any]:
+def _lesson_action(fn: Any, settings: Any, lesson_id: str, *args: Any) -> dict[str, Any]:
+    """Approve or reject. A lesson id starting with C belongs to the clustered run, so its own kit is used."""
     from factory_poc.services import orchestrator
 
+    settings = settings.for_track(lessons.track_of(lesson_id))
     try:
-        lesson = fn(settings, *args)
+        lesson = fn(settings, lesson_id, *args)
         out: dict[str, Any] = lesson.model_dump()
         out["continued_job"] = orchestrator.continue_after_decision(settings, lesson)
         return out

@@ -26,7 +26,31 @@ class KitError(RuntimeError):
 
 
 def kit_dir(settings: Settings) -> Path:
-    return settings.root / "kit"
+    return settings.kit_dir
+
+
+def init_track(settings: Settings) -> None:
+    """Make this track's kit if missing: a clone of the main kit cut back to v0, with no later history.
+
+    The clustered run starts from the same v0 as the main run and then grows on its own. Nothing is shared
+    afterwards (no remote, no later commits or tags), so a lesson in one kit never reaches the other.
+    """
+    dest = kit_dir(settings)
+    if (dest / ".git").exists() or settings.kit_override:
+        return
+    main = settings.for_track("main").kit_dir
+    try:
+        v0 = git(main, "rev-parse", "v0^{commit}").strip()
+    except KitError:
+        v0 = git(main, "rev-list", "--max-parents=0", "HEAD").split()[0]
+    git(dest.parent, "clone", "-q", "--no-hardlinks", str(main), str(dest))
+    git(dest, "checkout", "-q", "-B", "main", v0)
+    for tag in git(dest, "tag").split():
+        git(dest, "tag", "-d", tag)
+    git(dest, "tag", "v0", v0)
+    git(dest, "remote", "remove", "origin")
+    git(dest, "reflog", "expire", "--expire=now", "--all")
+    git(dest, "gc", "-q", "--prune=now")
 
 
 def git(repo: Path, *args: str, check: bool = True) -> str:

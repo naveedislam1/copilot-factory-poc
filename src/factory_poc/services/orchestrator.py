@@ -12,6 +12,10 @@ a person (an approval, or a task that failed twice) or when the spending cap is 
 
 A task that was already tested by a factory run on the same kit version is reused, not run again.
 Practice mode uses stage learning_dev and marks its lessons practice; nothing it does counts toward a result.
+
+Two tracks use this same code. "main" goes through all tasks, oldest to latest. "clusters" (a separate run,
+`poc learn-clusters`) goes through the frozen groups one by one, shows the improver only the failures of the
+same group, and keeps its own kit copy, lessons and stage, so it never touches the main run.
 """
 
 import time
@@ -21,6 +25,7 @@ from typing import Any
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import (
+    Cluster,
     Configuration,
     Lesson,
     LessonStatus,
@@ -29,7 +34,16 @@ from factory_poc.schemas.models import (
     RunStatus,
     Stage,
 )
-from factory_poc.services import control, dataset, evidence, kitstore, lessons, pipeline, run_store
+from factory_poc.services import (
+    clustering,
+    control,
+    dataset,
+    evidence,
+    kitstore,
+    lessons,
+    pipeline,
+    run_store,
+)
 
 MAX_FAILED_ATTEMPTS = 2  # a task whose runs fail (not "wrong", but broken) this often needs a person
 
@@ -40,18 +54,40 @@ class Action:
     task_id: str | None = None
     lesson_id: str | None = None
     note: str = ""
+    cluster_id: str | None = None  # the clustered run only
 
 
-def stage_for(practice: bool) -> Stage:
+def stage_for(practice: bool, track: str = "main") -> Stage:
+    if track == "clusters":
+        return Stage.CLUSTERED
     return Stage.LEARNING_DEV if practice else Stage.MAIN
 
 
+def _stage(settings: Settings, practice: bool) -> Stage:
+    return stage_for(practice, settings.track)
+
+
+def _check_track(settings: Settings, practice: bool) -> None:
+    if settings.track == "clusters" and practice:
+        raise ValueError("the clustered run has no practice mode")
+
+
 def task_order(settings: Settings) -> list[str]:
-    """Every task the experiment runs, oldest first."""
-    order = [t.instance_id for t in dataset.ordered_tasks(settings)]
+    """Every task this track runs. Main: oldest first. Clustered: group by group (each group oldest first)."""
+    if settings.track == "clusters":
+        order = [t for c in clustering.frozen_order(settings) for t in c.task_ids]
+    else:
+        order = [t.instance_id for t in dataset.ordered_tasks(settings)]
     if not order:
         raise ValueError("no tasks are loaded")
     return order
+
+
+def cluster_of(settings: Settings, task_id: str) -> Cluster | None:
+    """The frozen group a task is in (clustered run only)."""
+    if settings.track != "clusters":
+        return None
+    return next((c for c in clustering.frozen_order(settings) if task_id in c.task_ids), None)
 
 
 def kit_has_learned(settings: Settings) -> bool:
@@ -60,8 +96,9 @@ def kit_has_learned(settings: Settings) -> bool:
 
 def next_action(settings: Settings, practice: bool = False) -> Action:
     """What to do next, worked out only from what is on disk."""
+    _check_track(settings, practice)
     order = task_order(settings)
-    stage = stage_for(practice)
+    stage = _stage(settings, practice)
     runs = run_store.list_runs(settings)
     all_lessons = lessons.list_lessons(settings)
     if any(r.status in control.ACTIVE for r in runs):
@@ -82,10 +119,15 @@ def next_action(settings: Settings, practice: bool = False) -> Action:
             if len(broken) >= MAX_FAILED_ATTEMPTS:
                 return Action("blocked", tid,
                               note=f"{tid} failed to run {len(broken)} times: look at the runs, exclude them if the setup was at fault")  # fmt: skip
-            return Action("run", tid)
+            return Action("run", tid, cluster_id=_cluster_id(settings, tid))
         if tid not in learned_from and (done.resolved is False or _corrected(settings, done)):
-            return Action("propose", tid)
+            return Action("propose", tid, cluster_id=_cluster_id(settings, tid))
     return Action("finished", note="every task has been tested")
+
+
+def _cluster_id(settings: Settings, task_id: str) -> str | None:
+    c = cluster_of(settings, task_id)
+    return c.cluster_id if c else None
 
 
 def _corrected(settings: Settings, run: RunRecord) -> bool:
@@ -94,10 +136,12 @@ def _corrected(settings: Settings, run: RunRecord) -> bool:
 
 
 def _v0_commit(settings: Settings) -> str:
+    """The commit of kit v0. Read from the main kit: the clustered run's copy starts from the same commit."""
+    kit = settings.for_track("main").kit_dir
     try:
-        return kitstore.git(kitstore.kit_dir(settings), "rev-parse", "v0^{commit}").strip()
+        return kitstore.git(kit, "rev-parse", "v0^{commit}").strip()
     except kitstore.KitError:
-        return kitstore.git(kitstore.kit_dir(settings), "rev-list", "--max-parents=0", "HEAD").split()[0]
+        return kitstore.git(kit, "rev-list", "--max-parents=0", "HEAD").split()[0]
 
 
 def expected_kits(settings: Settings, order: list[str], practice: bool) -> dict[str, str]:
@@ -137,7 +181,7 @@ def _start_run(settings: Settings, task_id: str, practice: bool) -> RunRecord:
     req = RunRequest(
         task_id=task_id,
         configuration=Configuration.LEARNING_FACTORY if learning else Configuration.FACTORY,
-        stage=stage_for(practice),
+        stage=_stage(settings, practice),
         repetition=pipeline.next_repetition(settings, task_id),
         kit_version=kitstore.head_commit(settings),
     )
@@ -167,7 +211,14 @@ def advance(
         final = _wait_for(settings, rec.run_id, poll)
         act.note = f"{final.run_id}: {final.status.value}, resolved={final.resolved}"
     elif act.kind == "propose" and act.task_id:
-        lesson = propose(settings, act.task_id, token, stages=(stage_for(practice),), practice=practice)
+        extra: dict[str, Any] = {}
+        if settings.track == "clusters":
+            # the improver sees only the failures of this task's own group
+            group = cluster_of(settings, act.task_id)
+            extra = {"scope_ids": group.task_ids if group else None, "cluster_id": act.cluster_id}
+        lesson = propose(
+            settings, act.task_id, token, stages=(_stage(settings, practice),), practice=practice, **extra
+        )
         if lesson is None:
             # nothing to learn from (for example the failure is not usable evidence): record the attempt
             act.note = "no lesson: no usable failed runs"
@@ -206,8 +257,9 @@ def drive(settings: Settings, token: str, practice: bool = False, poll: float = 
 
 def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
     """For the UI: the next action and a per-task table of what has happened."""
+    _check_track(settings, practice)
     order = task_order(settings)
-    stage = stage_for(practice)
+    stage = _stage(settings, practice)
     runs = run_store.list_runs(settings)
     kits = expected_kits(settings, order, practice)
     all_lessons = lessons.list_lessons(settings)
@@ -215,7 +267,8 @@ def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
     for n, tid in enumerate(order, start=1):
         r = _tested(runs, tid, stage, kits[tid])
         les = [x.lesson_id for x in all_lessons if x.trigger_task_id == tid and x.practice == practice]
-        rows.append({"n": n, "task_id": tid,
+        group = cluster_of(settings, tid)
+        rows.append({"n": n, "task_id": tid, "cluster": group.name if group else None,
                      "result": None if r is None else ("correct" if r.resolved else "wrong"),
                      "kit": r.kit_version[:8] if r and r.kit_version else None, "lessons": les})  # fmt: skip
     a = next_action(settings, practice)
@@ -235,7 +288,13 @@ def continue_after_decision(settings: Settings, lesson: Lesson) -> str | None:
     try:
         if next_action(settings, lesson.practice).kind not in ("run", "propose"):
             return None
-        kind = "learn-practice" if lesson.practice else "learn"
+        kind = (
+            "learn-clusters"
+            if settings.track == "clusters"
+            else "learn-practice"
+            if lesson.practice
+            else "learn"
+        )
         if any(j.kind.startswith("learn") and jobs.is_running(j) for j in jobs.list_jobs(settings)):
             return None
         return jobs.start(settings, kind).job_id

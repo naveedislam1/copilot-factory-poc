@@ -33,9 +33,18 @@ KIND_OF_FOLDER = {
 
 
 def lessons_dir(settings: Settings) -> Path:
-    d = settings.root / "experiment" / "lessons"
+    d = settings.lessons_dir
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def id_prefix(settings: Settings) -> str:
+    """Lesson ids: L001... in the main run, C001... in the clustered run (so they never clash)."""
+    return "L" if settings.track == "main" else "C"
+
+
+def track_of(lesson_id: str) -> str:
+    return "clusters" if lesson_id.startswith("C") else "main"
 
 
 def save(settings: Settings, lesson: Lesson) -> None:
@@ -50,11 +59,18 @@ def load(settings: Settings, lesson_id: str) -> Lesson:
 
 
 def list_lessons(settings: Settings) -> list[Lesson]:
-    return [Lesson.model_validate_json(p.read_text()) for p in sorted(lessons_dir(settings).glob("L*.json"))]
+    pattern = f"{id_prefix(settings)}*.json"
+    return [Lesson.model_validate_json(p.read_text()) for p in sorted(lessons_dir(settings).glob(pattern))]
+
+
+def list_all_tracks(settings: Settings) -> list[Lesson]:
+    """Lessons of both runs (for the spending total, which counts every credit used)."""
+    return list_lessons(settings.for_track("main")) + list_lessons(settings.for_track("clusters"))
 
 
 def next_id(settings: Settings) -> str:
-    return f"L{len(list(lessons_dir(settings).glob('L*.json'))) + 1:03d}"
+    prefix = id_prefix(settings)
+    return f"{prefix}{len(list(lessons_dir(settings).glob(f'{prefix}*.json'))) + 1:03d}"
 
 
 def evidence_text(items: list[dict[str, Any]]) -> str:
@@ -134,9 +150,14 @@ def propose(
     stages: tuple[Stage, ...] = (Stage.MAIN,),
     practice: bool = False,
     model: str | None = None,
+    scope_ids: list[str] | None = None,
+    cluster_id: str | None = None,
 ) -> Lesson | None:
-    """Make one lesson from the latest failures up to this task. None when there is nothing to learn from."""
-    items = evidence.evidence_for(settings, up_to_task_id, stages)
+    """Make one lesson from the latest failures up to this task. None when there is nothing to learn from.
+
+    `scope_ids` limits the evidence to those tasks in their order (the clustered run passes one group).
+    """
+    items = evidence.evidence_for(settings, up_to_task_id, stages, scope_ids=scope_ids)
     if not items:
         return None
     lesson_id = next_id(settings)
@@ -156,7 +177,8 @@ def propose(
         branch=branch,
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
         trigger_task_id=up_to_task_id,
-        practice=practice or stages != (Stage.MAIN,),
+        cluster_id=cluster_id,
+        practice=practice or Stage.LEARNING_DEV in stages,
     )
     lesson.credits = _run_improver(settings, out, work, token, model or settings.pinned_model)
     summary = (

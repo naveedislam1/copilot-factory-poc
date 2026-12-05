@@ -152,6 +152,25 @@ def probe_ab(task_id: str) -> None:
     typer.echo(json.dumps(validation.run_probe_ab(s, task_id, token), indent=2))
 
 
+@app.command("cluster-draft")
+def cluster_draft() -> None:
+    """Group the tasks with one AI call that reads only the issue texts; review them on the Clusters page."""
+    import os
+
+    from dotenv import dotenv_values
+
+    from factory_poc.services import clustering
+
+    s = get_settings()
+    token = os.environ.get("COPILOT_GITHUB_TOKEN") or dotenv_values(s.root / ".env").get(
+        "COPILOT_GITHUB_TOKEN"
+    )
+    if not token:
+        raise typer.BadParameter("COPILOT_GITHUB_TOKEN is not set in the environment or in .env")
+    for c in clustering.draft(s, token):
+        typer.echo(f"{c.cluster_id} {c.name}: {len(c.task_ids)} tasks")
+
+
 @app.command("lesson-propose")
 def lesson_propose(
     up_to_task_id: str,
@@ -210,6 +229,39 @@ def learn(practice: bool = False, status_only: bool = False) -> None:
     if not token:
         raise typer.BadParameter("COPILOT_GITHUB_TOKEN is not set in the environment or in .env")
     act = orchestrator.drive(s, token, practice, log=typer.echo)
+    typer.echo(f"stopped: {act.kind}. {act.note}")
+
+
+@app.command("learn-clusters")
+def learn_clusters(status_only: bool = False) -> None:
+    """Run the clustered learning factory: the frozen groups one by one, with its own kit and lessons.
+
+    Separate from `poc learn`: it starts from kit v0 in its own copy (kit-clusters), writes lessons with ids
+    C001, C002 ..., shows the improver only the failures of the same group, and uses the stage `clustered`.
+    Stops when a lesson needs approval (Clusters page); run it again afterwards to carry on.
+    """
+    import os
+
+    from dotenv import dotenv_values
+
+    from factory_poc.services import kitstore, orchestrator
+
+    s = get_settings().for_track("clusters")
+    kitstore.init_track(s)
+    if status_only:
+        for r in orchestrator.status(s)["tasks"]:
+            typer.echo(
+                f"{r['n']:>3} {(r['cluster'] or '')[:28]:28} {r['task_id']:26} {r['result'] or '-':8} "
+                f"{r['kit'] or '':9} {','.join(r['lessons'])}"
+            )
+        typer.echo(str(orchestrator.next_action(s)))
+        return
+    token = os.environ.get("COPILOT_GITHUB_TOKEN") or dotenv_values(s.root / ".env").get(
+        "COPILOT_GITHUB_TOKEN"
+    )
+    if not token:
+        raise typer.BadParameter("COPILOT_GITHUB_TOKEN is not set in the environment or in .env")
+    act = orchestrator.drive(s, token, log=typer.echo)
     typer.echo(f"stopped: {act.kind}. {act.note}")
 
 
