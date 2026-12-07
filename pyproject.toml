@@ -15,6 +15,7 @@ dependencies = [
   "typer",
   "pyyaml",
   "datasets",
+  "xlsxwriter>=3.3.5",
 ]
 
 [project.optional-dependencies]

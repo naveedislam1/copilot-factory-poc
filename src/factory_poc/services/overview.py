@@ -39,7 +39,10 @@ def tasks_overview(settings: Settings) -> list[dict[str, Any]]:
     busy = {(j.kind, j.arg) for j in jobs.list_jobs(settings) if j.status == "running"}
     any_all = any(k == "preflight-all" for k, _ in busy)
     rows = []
-    for tid in dataset.list_task_ids(settings):
+    every = dataset.ordered_tasks(settings, include_held_out=True)
+    order = {t.instance_id: n for n, t in enumerate(every, start=1)}
+    held = set(settings.held_out_tasks)
+    for tid in sorted(dataset.list_task_ids(settings), key=lambda t: (order.get(t, 10**6), t)):
         task = dataset.get_task(settings, tid)
         if task.repo != FOCUS_REPO:
             continue
@@ -51,6 +54,9 @@ def tasks_overview(settings: Settings) -> list[dict[str, Any]]:
         rows.append(
             {
                 "id": tid,
+                "order": order.get(tid),
+                "held_out": tid in held,
+                "task_status": mine[0].task_status if mine else None,
                 "repo": task.repo,
                 "created_at": task.created_at,
                 "image": "ok" if recs.get(tid, {}).get("ok") else ("bad" if tid in recs else "none"),

@@ -23,10 +23,13 @@
 <tr><td>Why the session ended</td><td>{{ r.stop_reason or '-' }}</td></tr>
 {% if r.evaluation_flags %}<tr><td>Evaluation flags</td><td class="warn">{{ r.evaluation_flags|join('; ') }}</td></tr>{% endif %}
 <tr><td>Handoff record</td><td>{% if r.task_status %}<a href="/api/runs/{{ r.run_id }}/handoff">handoff.json</a>{% else %}-{% endif %}</td></tr>
+<tr><td>Reference (after scoring)</td><td>{% if ref.available %}<a href="/api/tasks/{{ r.task_id }}/reference">reference record</a> &middot; {{ ref.discussion_items }} discussion item(s), {{ ref.withheld_items }} withheld by the leak filter{% if ref.pr_url %} &middot; <a href="{{ ref.pr_url }}" target="_blank" rel="noopener">source</a>{% endif %}{% if ref.used_for_learning %} &middot; <span class="warn">development data: used to write a lesson</span>{% endif %}{% if ref.unavailable %}<br><span class="muted">Not available: {{ ref.unavailable|join('; ') }}</span>{% endif %}{% if ref.approach and ref.approach.differs %}<br><span class="warn">Different approach (for review, the kit is not changed):</span> {{ ref.approach.description }}{% endif %}{% else %}<span class="muted">{{ ref.note }}</span>{% endif %}</td></tr>
 <tr><td>Network audit</td><td>{{ r.network_audit|join(', ') if r.network_audit else 'clean' }}</td></tr>
 <tr><td>Host slept</td><td>{{ r.host_slept_seconds }} s</td></tr>
 <tr><td>Image digest</td><td><code>{{ (r.image_digest or '-')[:23] }}</code></td></tr>
 </table>
+{% if handoff and handoff.work.local_commands %}{% set lc = handoff.work.local_commands %}<h2>Commands the agent ran</h2>{% if lc.captured and lc.commands %}<details><summary>{{ lc.commands|length }} command(s)</summary>{% for c in lc.commands %}<p><code>{{ c.command }}</code> {% if c.success is none %}<span class="muted">(no result)</span>{% elif c.success %}<span class="ok">ok</span>{% else %}<span class="bad">failed</span>{% endif %}</p>{% if c.output_tail %}<pre>{{ c.output_tail }}</pre>{% endif %}{% endfor %}</details>{% else %}<p class="muted">{{ lc.note or 'none' }}</p>{% endif %}{% endif %}
+
 {% if evidence %}<h2>Factory checks</h2>
 <p class="muted">Measured by the driver from files and exit codes, not reported by the model. {{ evidence.repair_rounds }} repair round(s), {{ evidence.cost.calls }} Copilot call(s), {{ evidence.cost.credits }} credits.</p>
 <table>

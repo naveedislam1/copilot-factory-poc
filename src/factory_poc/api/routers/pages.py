@@ -15,6 +15,7 @@ from factory_poc.services import (
     clustering,
     control,
     factory_run,
+    handoff,
     jobs,
     lessons,
     metrics,
@@ -22,6 +23,7 @@ from factory_poc.services import (
     overview,
     precision,
     removal,
+    repair,
     report,
     run_store,
     snapshots,
@@ -95,6 +97,7 @@ def tasks(request: Request, settings: SettingsDep) -> HTMLResponse:
         {
             "nav": "tasks",
             "rows": overview.tasks_overview(settings),
+            "repair": repair.setup_errors(settings),
             "kinds": {k: v[2] for k, v in jobs.KINDS.items()},
         },
     )
@@ -130,6 +133,8 @@ def run_detail(request: Request, run_id: str, settings: SettingsDep) -> HTMLResp
             "active": record.status in control.ACTIVE,
             "evidence": factory_run.read_evidence(d),
             "snapshots": snapshots.read(d),
+            "handoff": handoff.read(d),
+            "ref": handoff.reference_part(settings, record),
         },
     )
 
@@ -141,7 +146,13 @@ def run_report(request: Request, run_id: str, settings: SettingsDep) -> HTMLResp
     except KeyError:
         raise HTTPException(404, "unknown run") from None
     rp = report.build(record, run_store.run_dir(settings, run_id))
-    ctx = {"nav": "runs", "r": record, "rp": rp, "m": metrics.compute(settings)}
+    ctx = {
+        "nav": "runs",
+        "r": record,
+        "rp": rp,
+        "m": metrics.compute(settings),
+        "ref": handoff.reference_part(settings, record),
+    }
     return _page(request, "report.html", ctx)
 
 

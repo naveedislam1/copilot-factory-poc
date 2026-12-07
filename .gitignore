@@ -19,3 +19,4 @@ experiment/images.json.lock
 experiment/*.lock
 exports/
 kit-clusters/
+reference/

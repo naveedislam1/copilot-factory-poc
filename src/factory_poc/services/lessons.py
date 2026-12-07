@@ -1,16 +1,21 @@
-"""The outer loop's improver, guard and approval gate (plan Step 8).
+# ruff: noqa: E501
+"""The outer loop's improver, guard and update gate (plan Step 8).
 
-propose():  collect evidence -> improver edits a copy of the kit on its own branch -> harness checks the size
-            and the folders -> guard checks for leaks -> the lesson waits as PROPOSED.
-approve():  a person approves -> main moves to the branch, a new kit version is tagged.
-reject():   a person rejects -> the branch is deleted, the reason is kept.
+propose():  collect the handoff evidence and (after scoring) the reference -> the improver writes a candidate
+            record and edits a copy of the kit on its own branch -> the harness checks the record, the size and
+            the folders -> the guard checks for leaks and false claims -> the lesson waits as PROPOSED, or ends
+            as "no change" / "needs investigation".
+approve():  main moves to the branch and a new kit version is tagged. The learning run does this by itself
+            (automatic provisional update); the kit before it is kept.
+reject():   the branch is deleted, the reason is kept.
+revert():   an applied lesson is taken out again with a new commit and a new version; nothing is deleted.
 
-The lesson never reaches the live kit without a person's approval, and approval is refused while any run is
-active, because a running container has the kit mounted.
+An update is refused while any run is active, because a running container has the kit mounted.
 """
 
 import json
 import os
+import re
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,7 +23,17 @@ from typing import Any
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Lesson, LessonKind, LessonStatus, Stage
-from factory_poc.services import control, evidence, guard, kitstore, run_store, validation
+from factory_poc.services import (
+    control,
+    evidence,
+    guard,
+    handoff,
+    kitstore,
+    outcome,
+    reference,
+    run_store,
+    validation,
+)
 
 MAX_FILES = 2  # INDEX.md does not count
 MAX_ADDED_LINES = 40
@@ -32,6 +47,14 @@ GROUP_NOTE = (
     "and make one change that would help on other bugs of this kind. "
     "Do not fix the mistake of a single run.\n\n"
 )
+# A lesson must not claim to know hidden tests, the benchmark or the real fix. Checked on the whole record.
+CLAIMS = re.compile(
+    r"hidden test|benchmark|swe-?bench|upstream|real fix|actual fix|reference (?:patch|diff|fix|solution)"
+    r"|(?:original|official|accepted|merged) (?:fix|patch|pr|pull request)|pull request|\bPR\b",
+    re.IGNORECASE,
+)
+CANDIDATE_PARTS = ("observed", "hypothesis", "exact_change", "expected_behavior")
+NOT_STATED = "(not stated by the improver)"
 KIND_OF_FOLDER = {
     "companion": LessonKind.COMPANION,
     "knowledge": LessonKind.KNOWLEDGE,
@@ -80,8 +103,16 @@ def next_id(settings: Settings) -> str:
     return f"{prefix}{len(list(lessons_dir(settings).glob(f'{prefix}*.json'))) + 1:03d}"
 
 
-def evidence_text(items: list[dict[str, Any]]) -> str:
-    """The evidence as the improver reads it. Runs are labelled Run 1, 2, ...: task ids are left out."""
+def evidence_text(
+    items: list[dict[str, Any]],
+    handoffs: dict[str, dict[str, Any]] | None = None,
+    reference_block: tuple[str, str] | None = None,
+) -> str:
+    """The evidence as the improver reads it. Runs are labelled Run 1, 2, ...: task ids are left out.
+
+    `handoffs` (by run id) adds the task status, why the session ended and the evaluation flags.
+    `reference_block` is (run_id, text): the reference of that one scored task, added at the end.
+    """
     parts = []
     for i, item in enumerate(items, start=1):
         ev = item["evidence"]
@@ -110,8 +141,26 @@ def evidence_text(items: list[dict[str, Any]]) -> str:
             f"Files changed: {', '.join((ev.get('patch_summary') or {}).get('files', []))}\n"
             f"Kit files the agent opened: {', '.join(ev.get('kit_items_loaded', [])) or 'none'}\n"
             f"Test output tail:\n{str(ev.get('test_output_tail', ''))[-1200:]}\n"
+            + _handoff_lines((handoffs or {}).get(item["run_id"]))
         )
-    return "# Runs to learn from\n\n" + "\n".join(parts)
+    text = "# Runs to learn from\n\n" + "\n".join(parts)
+    if reference_block:
+        label = next((i for i, it in enumerate(items, start=1) if it["run_id"] == reference_block[0]), None)
+        if label:
+            text += f"\n# Reference for Run {label} (collected after it was scored)\n\n{reference_block[1]}\n"
+    return text
+
+
+def _handoff_lines(h: dict[str, Any] | None) -> str:
+    """The handoff facts that are not already in the run text. No task id, no test names."""
+    if not h:
+        return ""
+    fb, work = h.get("feedback", {}), h.get("work", {})
+    status = outcome.TASK_STATUS_LABELS.get(fb.get("task_status") or "", fb.get("task_status") or "unknown")
+    lines = [f"Task status: {status}", f"Why the session ended: {work.get('stop_reason') or 'unknown'}"]
+    if fb.get("evaluation_flags"):
+        lines.append("Evaluation flags: " + "; ".join(fb["evaluation_flags"]))
+    return "\n".join(lines) + "\n"
 
 
 def _run_improver(settings: Settings, out: Path, work: Path, token: str, model: str) -> float:
@@ -172,7 +221,17 @@ def propose(
     base = settings.runs_dir / "_lessons" / lesson_id
     out, work = base / "out", base / "kit-work"
     (out / "evidence").mkdir(parents=True, exist_ok=True)
-    (out / "evidence" / "evidence.md").write_text(evidence_text(items))
+    handoffs = {
+        i["run_id"]: h
+        for i in items
+        if (h := handoff.read(run_store.run_dir(settings, i["run_id"]))) is not None
+    }
+    ref_data = _reference_for(settings, up_to_task_id, items, level)
+    ref_block = (
+        next(i["run_id"] for i in items if i["task_id"] == up_to_task_id),
+        reference.reference_text(ref_data),
+    ) if ref_data else None  # fmt: skip
+    (out / "evidence" / "evidence.md").write_text(evidence_text(items, handoffs, ref_block))
     prompt = SKILL.read_text()
     if level == "group":
         prompt = GROUP_NOTE + prompt
@@ -192,6 +251,14 @@ def propose(
         level="group" if level == "group" else "task",
         practice=practice or Stage.LEARNING_DEV in stages,
     )
+    if ref_data:
+        lesson.reference_used = True
+        lesson.pr_url = ref_data.get("pr_url")
+        lesson.source_note = (
+            f"Reference used: reference diff, {len(ref_data.get('comments', []))} discussion item(s), "
+            f"{len(ref_data.get('withheld', []))} withheld by the leak filter. Provenance only: not in the kit."
+        )
+        reference.mark_used(settings, up_to_task_id)
     lesson.credits = _run_improver(settings, out, work, token, model or settings.pinned_model)
     summary = (
         (out / "summary.txt").read_text(errors="replace").strip() if (out / "summary.txt").is_file() else ""
@@ -201,11 +268,24 @@ def propose(
         "\n",
         summary.partition("\n")[2].strip(),
     )
+    cand = _read_candidate(out)
+    for part in CANDIDATE_PARTS:
+        setattr(lesson, part, str(cand.get(part, "")).strip())
+    lesson.outcome_reason = str(cand.get("reason", "")).strip()
 
     files = kitstore.changed_files(work)
     lesson_files = [f for f in files if f != "INDEX.md"]
+    declared = str(cand.get("outcome", "")).strip()
     if not files:
+        if declared in ("no_change", "needs_investigation"):
+            return _close_without_change(settings, lesson, declared, work)
         return _reject_now(settings, lesson, "the improver made no change", work)
+    if cand and any(not getattr(lesson, part) for part in CANDIDATE_PARTS):
+        return _reject_now(settings, lesson, "incomplete candidate record: " + ", ".join(
+            p for p in CANDIDATE_PARTS if not getattr(lesson, p)) + " missing", work)  # fmt: skip
+    for part in CANDIDATE_PARTS:  # no candidate.json: fall back to the summary so the record is never empty
+        if not getattr(lesson, part):
+            setattr(lesson, part, (lesson.summary or lesson.title) if part == "observed" else NOT_STATED)
     if any(f.split("/", 1)[0] not in kitstore.LESSON_FOLDERS for f in lesson_files):
         return _reject_now(
             settings, lesson, "the change touched files outside companion/, knowledge/ and checks/", work
@@ -215,14 +295,73 @@ def propose(
         return _reject_now(
             settings, lesson, f"too large: over {MAX_FILES} files or {MAX_ADDED_LINES} added lines", work
         )
-    verdict = guard.check(settings, added + "\n" + lesson.title + "\n" + lesson.summary)
+    record_text = "\n".join(
+        [added, lesson.title, lesson.summary, *(getattr(lesson, p) for p in CANDIDATE_PARTS)]
+    )
+    verdict = guard.check(settings, record_text)
     if not verdict.ok:
         return _reject_now(settings, lesson, "guard: " + "; ".join(verdict.reasons), work)
+    if CLAIMS.search(record_text):
+        return _reject_now(
+            settings,
+            lesson,
+            "claims check: the record refers to hidden tests, the benchmark or the real fix",
+            work,
+        )
 
     lesson.files = lesson_files
     lesson.kind = KIND_OF_FOLDER[lesson_files[0].split("/", 1)[0]] if lesson_files else lesson.kind
     kitstore.commit(work, f"Lesson {lesson_id}: {lesson.title}")
     lesson.diff = kitstore.branch_diff(settings, branch)
+    save(settings, lesson)
+    return lesson
+
+
+def _reference_for(
+    settings: Settings, task_id: str, items: list[dict[str, Any]], level: str
+) -> dict[str, Any] | None:
+    """The reference of the task that triggered this lesson: only for a scored task, never for a group."""
+    if level == "group" or not settings.learn_use_reference:
+        return None
+    if not any(i["task_id"] == task_id for i in items):
+        return None
+    return reference.collect_safely(settings, task_id)
+
+
+def _read_candidate(out: Path) -> dict[str, Any]:
+    """The improver's candidate.json, or {} when it wrote none or it cannot be read."""
+    p = out / "candidate.json"
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(p.read_text(errors="replace"))
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _close_without_change(settings: Settings, lesson: Lesson, declared: str, work: Path) -> Lesson:
+    """The improver looked and decided not to change the kit. This is an outcome, not a failure."""
+    kitstore.discard(settings, f"lesson/{lesson.lesson_id}", work)
+    lesson.status = LessonStatus.NO_CHANGE if declared == "no_change" else LessonStatus.NEEDS_INVESTIGATION
+    lesson.branch, lesson.diff = None, ""
+    lesson.title = lesson.title or (
+        "No kit change needed" if declared == "no_change" else "Needs further investigation"
+    )
+    save(settings, lesson)
+    return lesson
+
+
+def record_no_change(
+    settings: Settings, task_id: str, reason: str, practice: bool = False, cluster_id: str | None = None
+) -> Lesson:
+    """Note that the loop looked at a task and had nothing usable to learn from, so the run carries on."""
+    lesson = Lesson(
+        lesson_id=next_id(settings), source_task_ids=[task_id], source_run_ids=[], kind=LessonKind.KNOWLEDGE,
+        files=[], status=LessonStatus.NEEDS_INVESTIGATION, title="Needs further investigation",
+        outcome_reason=reason, created_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        trigger_task_id=task_id, cluster_id=cluster_id, practice=practice,
+    )  # fmt: skip
     save(settings, lesson)
     return lesson
 
@@ -238,6 +377,8 @@ def approve(settings: Settings, lesson_id: str) -> Lesson:
         return _reject_now(
             settings, lesson, "guard at approval: " + "; ".join(verdict.reasons), _work(settings, lesson)
         )
+    lesson.previous_commit_sha = kitstore.head_commit(settings)
+    lesson.previous_kit_version = kitstore.version_label(settings)
     commit, version = kitstore.merge_and_tag(settings, lesson.branch)
     kitstore.discard(settings, lesson.branch, _work(settings, lesson))
     lesson.status, lesson.commit_sha, lesson.kit_version_after = LessonStatus.APPROVED, commit, version
@@ -251,6 +392,43 @@ def reject(settings: Settings, lesson_id: str, reason: str) -> Lesson:
     if lesson.status is not LessonStatus.PROPOSED:
         raise ValueError(f"{lesson_id} is {lesson.status.value}, only a proposed lesson can be rejected")
     return _reject_now(settings, lesson, reason.strip() or "rejected by a reviewer", _work(settings, lesson))
+
+
+def revert(settings: Settings, lesson_id: str, reason: str = "") -> Lesson:
+    """Take an applied lesson out of the kit again. A new commit and version are made; the lesson's own commit,
+    the version before it and the lesson file all stay. Tasks tested later use the reverted kit."""
+    lesson = load(settings, lesson_id)
+    if lesson.status is not LessonStatus.APPROVED or not lesson.commit_sha:
+        raise ValueError(f"{lesson_id} is {lesson.status.value}, only an applied lesson can be reversed")
+    if any(r.status in control.ACTIVE for r in run_store.list_runs(settings)):
+        raise ValueError("a run is active: reverse after it finishes, because running containers use the kit")
+    try:
+        commit, version = kitstore.revert_and_tag(settings, lesson.commit_sha)
+    except kitstore.KitError as exc:
+        raise ValueError(f"cannot reverse {lesson_id}: {exc}") from exc
+    lesson.status = LessonStatus.REVERTED
+    lesson.reverted_reason = reason.strip() or "reversed by a reviewer"
+    lesson.revert_commit_sha = commit
+    lesson.revert_after_task_id = _last_tested_task(settings) or lesson.trigger_task_id
+    lesson.kit_version_after = f"{lesson.kit_version_after} (reversed in {version})"
+    save(settings, lesson)
+    return lesson
+
+
+def _last_tested_task(settings: Settings) -> str | None:
+    """The last task, in this track's order, that has a finished counted run: the kit change applies after it."""
+    from factory_poc.services import clustering, dataset
+
+    if settings.track == "clusters":
+        order = [t for c in clustering.frozen_order(settings) for t in c.task_ids]
+    else:
+        order = [t.instance_id for t in dataset.ordered_tasks(settings)]
+    done = {
+        r.task_id for r in run_store.list_runs(settings)
+        if r.status.value == "done" and not r.excluded and r.resolved is not None
+    }  # fmt: skip
+    tested = [t for t in order if t in done]
+    return tested[-1] if tested else None
 
 
 def _work(settings: Settings, lesson: Lesson) -> Path:

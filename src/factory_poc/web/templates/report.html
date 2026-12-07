@@ -69,6 +69,9 @@ The factory's own verdict is only a <i>claim</i>; the grader decides whether the
 {% include '_curve.html' %}
 <p class="muted">Share of tasks fixed so far, by setup, in task order. Plain agent in navy, factory in orange, learning factory in green.</p>
 
+{% if ref.available %}<h2>After scoring: the reference</h2>
+<p>The reference diff and the discussion of the real fix were collected only after this task was scored, and were never shown to the agent. {{ ref.discussion_items }} discussion item(s) kept, {{ ref.withheld_items }} withheld by the leak filter.{% if ref.used_for_learning %} <b>This task is development data: its reference was used to write a lesson, so running it again is not an independent test.</b>{% endif %}</p>
+{% if ref.approach and ref.approach.differs %}<p><b>Different approach:</b> {{ ref.approach.description }}</p>{% endif %}{% endif %}
 <h2>Words used in this report</h2>
 <dl>
 <dt>Issue</dt><dd>A real bug report taken from an open-source project, written by its users.</dd>

@@ -150,3 +150,19 @@ def discard(settings: Settings, branch: str, work: Path) -> None:
     git(kit_dir(settings), "worktree", "remove", "--force", str(work), check=False)
     git(kit_dir(settings), "branch", "-D", branch, check=False)
     git(kit_dir(settings), "worktree", "prune", check=False)
+
+
+def revert_and_tag(settings: Settings, commit: str) -> tuple[str, str]:
+    """Undo one lesson's commit with a new commit and tag the next version. Nothing is deleted: the lesson's
+    own commit and version stay in history. Returns (commit, version). Raises KitError when later lessons
+    changed the same lines, in which case the kit is left as it was."""
+    if not is_clean(settings) or current_branch(settings) != "main":
+        raise KitError("the live kit must be clean and on main to reverse a lesson")
+    try:
+        git(kit_dir(settings), "revert", "--no-edit", commit)
+    except KitError:
+        git(kit_dir(settings), "revert", "--abort", check=False)
+        raise
+    version = next_version(settings)
+    git(kit_dir(settings), "tag", version)
+    return head_commit(settings), version

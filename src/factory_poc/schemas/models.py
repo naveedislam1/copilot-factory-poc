@@ -71,6 +71,9 @@ class LessonStatus(StrEnum):
     PROPOSED = "proposed"
     APPROVED = "approved"
     REJECTED = "rejected"
+    NO_CHANGE = "no_change"  # the improver looked and decided the kit needs no change
+    NEEDS_INVESTIGATION = "needs_investigation"  # the evidence is not enough to change the kit
+    REVERTED = "reverted"  # applied once, taken out again; the kit before it is kept
 
 
 class Lesson(BaseModel):
@@ -98,6 +101,19 @@ class Lesson(BaseModel):
     auto_approved: bool = False  # approved by the learning run itself, not by a person
     # "task": written after one task failed. "group": written after a whole group was tested (clustered run).
     level: Literal["task", "group"] = "task"
+    # The candidate record, in four parts, plus where the idea came from.
+    observed: str = ""
+    hypothesis: str = ""
+    exact_change: str = ""
+    expected_behavior: str = ""
+    outcome_reason: str = ""  # why there was no change, or what more is needed
+    reference_used: bool = False  # the reference diff and PR discussion were given to the improver
+    source_note: str = ""  # provenance, kept here and never written into the kit
+    previous_kit_version: str | None = None  # the kit this change was applied on: the one to go back to
+    previous_commit_sha: str | None = None
+    reverted_reason: str | None = None
+    revert_commit_sha: str | None = None
+    revert_after_task_id: str | None = None  # the last task tested before the revert (orders kit changes)
 
     @model_validator(mode="after")
     def _only_lesson_folders(self) -> "Lesson":

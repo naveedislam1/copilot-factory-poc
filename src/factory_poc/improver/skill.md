@@ -12,6 +12,12 @@ have helped the agent avoid the mistakes you see, and that will help it on futur
   habit, note or check would have caught that problem in the first attempt. Do not change anything just because
   the run passed; only propose a change if the earlier failure shows a reusable weakness.
 
+## The reference
+For the latest run, evidence.md may end with a reference section: one accepted way to fix that bug, and the
+discussion people had about it, with who wrote each comment and when. It is evidence, not an answer key.
+Discussions can be incomplete or disagree. A difference between the agent's patch and the reference patch is not
+by itself a mistake. Use it only to understand what the agent missed, and write the lesson as a general habit.
+
 ## What a good lesson is
 - Principle-level: a general habit, rule or piece of background knowledge about Patroni. Not a recipe for one bug.
 - Specific enough to change what the agent does ("when you change X, also check Y"), short enough to be read.
@@ -32,4 +38,14 @@ have helped the agent avoid the mistakes you see, and that will help it on futur
 3. Edit the kit (one principle-level change).
 4. Write /out/summary.txt: line 1 is a title of at most 80 characters; then 1 to 3 plain sentences saying
    what weakness you saw and why this change should help. No task ids or numbers.
-5. Stop. Do not run git. Do not edit anything outside /kit-work and /out.
+5. Write /out/candidate.json with these keys, each a short plain sentence or two:
+   - "outcome": "change", "no_change" or "needs_investigation".
+   - "observed": what happened in the runs.
+   - "hypothesis": why you think it happened.
+   - "exact_change": the exact change you made to the kit.
+   - "expected_behavior": what the agent should do differently next time.
+   - "reason": only for "no_change" or "needs_investigation": why.
+   Use "no_change" when the kit already covers the weakness or the run shows no reusable weakness: leave the
+   kit alone. Use "needs_investigation" when the evidence is not enough to decide. Both are fine answers.
+   Do not mention hidden tests, the benchmark, pull requests or "the real fix" anywhere in your writing.
+6. Stop. Do not run git. Do not edit anything outside /kit-work and /out.

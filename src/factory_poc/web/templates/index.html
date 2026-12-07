@@ -15,7 +15,7 @@
 <div class="card"><b>Where the experiment stands</b>
 <p>Baseline ({{ exp.model }}): <b>{{ exp.rate.resolved }} of {{ exp.rate.runs }}</b> counted runs resolved{% if exp.rate.runs %} (<b>{{ "%.0f"|format(100*exp.rate.rate) }}%</b>){% endif %}.</p>
 <p class="muted">Decision rule: {{ exp.decision }}.</p>
-<p class="muted">Needs {{ exp.missing_total }} more baseline runs to reach 2 per task.</p></div>
+<p class="muted">Needs {{ exp.missing_total }} more baseline runs to have one counted run per task.</p></div>
 </div>
 {% if active %}<h2>Running now</h2>
 <table><tr><th>Run</th><th>Task</th><th>Status</th><th></th></tr>

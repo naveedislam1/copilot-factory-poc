@@ -1,11 +1,11 @@
 {% extends "base.html" %}{% block body %}
 <style>
 .ls .card{margin:12px 0}.ls h3{margin:0 0 2px;font-size:16px}.ls pre{max-height:320px}
-.ls .tag{font-size:12px;padding:1px 9px;border-radius:10px;border:1px solid var(--line);margin-left:6px}
+.ls .rec th{text-align:left;width:150px;vertical-align:top;white-space:nowrap}.ls .tag{font-size:12px;padding:1px 9px;border-radius:10px;border:1px solid var(--line);margin-left:6px}
 </style>
 <div class="ls">
 <h1>Lessons</h1>
-<p>A lesson is one small change to the kit, written by the AI after studying failed fixes. Nothing reaches the kit until a person approves it here.</p>
+<p>A lesson is one small change to the kit, written by the AI after a task was scored. It is checked automatically (size, folders, no leaked answers, no false claims) and then applied at once as a provisional update. The kit before it is always kept, and you can reverse any lesson below. Sometimes the AI decides the kit needs no change, or that it needs further investigation: those are recorded here too.</p>
 {% for practice in [True, False] %}
 {% set L = learn[practice] %}
 <div class="card"><h3>Learning run {% if practice %}<span class="tag muted">practice: nothing counts</span>{% else %}<span class="tag ok">real: counted</span>{% endif %}</h3>
@@ -13,29 +13,37 @@
 {% else %}{% set n = L.next %}
 <p><b>{% if n.kind == 'run' %}Next: test task {{ n.task_id.split('-')[-1] }} with the current kit.
 {% elif n.kind == 'propose' %}Next: write a lesson from task {{ n.task_id.split('-')[-1] }}.
-{% elif n.kind == 'wait_approval' %}<span class="warn">Waiting for you: approve or reject {{ n.lesson_id }} below, then press Continue.</span>
+{% elif n.kind == 'apply' %}Next: apply the checked lesson {{ n.lesson_id }} to the kit.
+{% elif n.kind == 'wait_approval' %}<span class="warn">{{ n.note }}.</span>
 {% elif n.kind == 'wait_run' %}A run is in progress.
 {% elif n.kind == 'blocked' %}<span class="bad">Stopped: {{ n.note }}</span>
 {% else %}<span class="ok">Finished: every task has been tested, oldest to latest.</span>{% endif %}</b></p>
 {% if learn_job %}<p>Running now: <a href="/jobs/{{ learn_job.job_id }}">{{ learn_job.job_id }}</a></p>{% endif %}
 <div class="bar">
 <button class="primary" {% if learn_job or n.kind in ('wait_approval','finished','blocked') %}disabled{% endif %} onclick="if(confirm('{{ 'Practice' if practice else 'Real' }} learning run: it tests tasks one at a time and writes a lesson after each wrong fix. It uses Copilot credits and stops when a lesson needs your approval. Start or continue?'))act(this,'POST','/api/jobs',{kind:'{{ 'learn-practice' if practice else 'learn' }}'},d=>'Started',d=>location.href='/jobs/'+d.job_id)">Start / continue</button></div>
-<table style="margin-top:8px"><tr><th>#</th><th>Task</th><th>Fix was</th><th>Kit</th><th>Lesson</th></tr>
-{% for r in L.tasks %}<tr><td>{{ r.n }}</td><td><code>{{ r.task_id.split('-')[-1] }}</code></td>
-<td>{% if r.result == 'correct' %}<span class="ok">correct</span>{% elif r.result == 'wrong' %}<span class="bad">wrong</span>{% else %}<span class="muted">not tested</span>{% endif %}</td>
-<td class="muted">{{ r.kit or '' }}</td><td>{{ r.lessons|join(', ') }}</td></tr>{% endfor %}</table>{% endif %}</div>
+<table style="margin-top:8px"><tr><th>#</th><th>Benchmark task (in benchmark order)</th><th>Benchmark result</th><th>Task status</th><th>Kit it ran on</th><th>Lesson</th><th>Development data</th></tr>
+{% for r in L.tasks %}<tr><td>{{ r.n }}</td><td><code>{{ r.task_id }}</code></td>
+<td>{% if r.result == 'correct' %}<span class="ok">passed</span>{% elif r.result == 'wrong' %}<span class="bad">not passed</span>{% else %}<span class="muted">not tested</span>{% endif %}</td>
+<td>{{ r.task_status or '' }}</td>
+<td class="muted">{{ r.kit or '' }}</td><td>{{ r.lessons|join(', ') }}</td>
+<td>{% if r.development %}<span class="warn" title="The reference of this task was used to write a lesson, so running it again is not an independent test.">yes</span>{% endif %}</td></tr>{% endfor %}</table>{% endif %}</div>
 {% endfor %}
 {% for l in lessons %}<div class="card">
+{% set label = {'approved':'applied','proposed':'checked, not applied yet','rejected':'rejected by the checks','no_change':'no change needed','needs_investigation':'needs further investigation','reverted':'reversed'}[l.status] %}
 <h3>{{ l.lesson_id }} &middot; {{ l.title or 'No title' }}
-<span class="tag {{ 'ok' if l.status == 'approved' else ('bad' if l.status == 'rejected' else 'warn') }}">{{ l.status }}{{ ' (automatic)' if l.auto_approved else '' }}</span>
+<span class="tag {{ 'ok' if l.status == 'approved' else ('bad' if l.status in ('rejected','reverted') else 'warn') }}">{{ label }}{{ ' (automatic)' if l.auto_approved and l.status in ('approved','reverted') else '' }}</span>
 {% if l.practice %}<span class="tag muted">practice</span>{% endif %}</h3>
-<p class="muted">Learned from {{ l.source_run_ids|length }} failed run(s) &middot; {{ l.credits }} credits{% if l.kit_version_after %} &middot; now kit <b>{{ l.kit_version_after }}</b>{% endif %}</p>
-{% if l.summary %}<p>{{ l.summary }}</p>{% endif %}
+<p class="muted">Learned from {{ l.source_run_ids|length }} run(s) &middot; {{ l.credits }} credits{% if l.previous_kit_version %} &middot; kit before it: <b>{{ l.previous_kit_version }}</b>{% endif %}{% if l.kit_version_after %} &middot; kit after it: <b>{{ l.kit_version_after }}</b>{% endif %}</p>
+{% if l.observed or l.hypothesis or l.exact_change or l.expected_behavior %}
+<table class="rec"><tr><th>Observed</th><td>{{ l.observed }}</td></tr><tr><th>Hypothesis</th><td>{{ l.hypothesis }}</td></tr><tr><th>Exact change</th><td>{{ l.exact_change }}</td></tr><tr><th>Expected behavior</th><td>{{ l.expected_behavior }}</td></tr></table>
+{% elif l.summary %}<p>{{ l.summary }}</p>{% endif %}
+{% if l.outcome_reason %}<p><b>{{ 'No change needed' if l.status == 'no_change' else 'Needs further investigation' }}:</b> {{ l.outcome_reason }}</p>{% endif %}
+{% if l.source_note %}<p class="muted">{{ l.source_note }}{% if l.pr_url %} Source: <a href="{{ l.pr_url }}" target="_blank" rel="noopener">{{ l.pr_url }}</a>{% endif %}</p>{% endif %}
 {% if l.rejected_reason %}<p class="bad">Rejected: {{ l.rejected_reason }}</p>{% endif %}
+{% if l.reverted_reason %}<p class="bad">Reversed: {{ l.reverted_reason }}</p>{% endif %}
 {% if l.files %}<p class="muted">Changes: {{ l.files|join(', ') }}</p>{% endif %}
-{% if l.diff %}<details open><summary>The change</summary><pre>{{ l.diff }}</pre></details>{% endif %}
-{% if l.status == 'proposed' %}<div class="bar">
-<button class="primary" onclick="if(confirm('Approve {{ l.lesson_id }}? It is added to the kit and a new kit version is created.'))act(this,'POST','/api/lessons/{{ l.lesson_id }}/approve',undefined,d=>d.continued_job?'Approved. Learning continues by itself.':'Approved',d=>{if(d.continued_job)location.href='/jobs/'+d.continued_job;else location.reload()})">Approve</button>
-<button class="danger" onclick="const r=prompt('Why reject it? (optional)');if(r!==null)act(this,'POST','/api/lessons/{{ l.lesson_id }}/reject',{reason:r},d=>d.continued_job?'Rejected. Learning continues by itself.':'Rejected',d=>{if(d.continued_job)location.href='/jobs/'+d.continued_job;else location.reload()})">Reject</button></div>{% endif %}
-</div>{% else %}<p class="muted">No lessons yet. The improver makes them after factory runs fail.</p>{% endfor %}
+{% if l.diff %}<details {{ 'open' if l.status == 'proposed' }}><summary>The change</summary><pre>{{ l.diff }}</pre></details>{% endif %}
+{% if l.status == 'approved' %}<div class="bar">
+<button class="danger" onclick="const r=prompt('Reverse {{ l.lesson_id }}? The kit goes back to how it was without this lesson (a new version is made, nothing is deleted). Why? (optional)');if(r!==null)act(this,'POST','/api/lessons/{{ l.lesson_id }}/revert',{reason:r},d=>'Reversed',()=>location.reload())">Reverse this lesson</button></div>{% endif %}
+</div>{% else %}<p class="muted">No lessons yet. The improver writes one after a task that failed or needed a correction.</p>{% endfor %}
 </div>{% endblock %}

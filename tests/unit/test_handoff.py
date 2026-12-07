@@ -138,3 +138,37 @@ def test_backfill_gives_old_runs_a_status_and_is_safe_to_repeat(settings):
     assert handoff.read(d)["feedback"]["task_status"] == "passed_without_correction"
     assert handoff.backfill(settings) == {"skipped": 3}  # nothing left to do
     assert run_store.load(settings, "done1").task_status == "other_failure"  # an existing status is untouched
+
+
+def test_local_commands_come_from_the_saved_session_events(tmp_path):
+    from factory_poc.services import session_events
+
+    assert session_events.local_commands(tmp_path)["captured"] is False  # nothing saved: said so, not guessed
+    ev = tmp_path / "session-state" / "abc"
+    ev.mkdir(parents=True)
+    lines = [
+        {
+            "type": "tool.execution_start",
+            "timestamp": "t1",
+            "data": {"toolCallId": "1", "toolName": "bash", "arguments": {"command": "pytest -q"}},
+        },
+        {
+            "type": "tool.execution_complete",
+            "data": {"toolCallId": "1", "success": False, "result": {"content": "1 failed"}},
+        },
+        {
+            "type": "tool.execution_start",
+            "data": {"toolCallId": "2", "toolName": "view", "arguments": {"path": "a.py"}},
+        },
+        "not json",
+    ]
+    (ev / "events.jsonl").write_text("\n".join(x if isinstance(x, str) else json.dumps(x) for x in lines))
+    got = session_events.local_commands(tmp_path)
+    assert got["captured"] and len(got["commands"]) == 1  # file views are not commands
+    assert got["commands"][0] == {
+        "tool": "bash",
+        "command": "pytest -q",
+        "success": False,
+        "output_tail": "1 failed",
+        "time": "t1",
+    }

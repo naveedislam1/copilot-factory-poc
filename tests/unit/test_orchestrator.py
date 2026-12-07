@@ -48,6 +48,7 @@ def _fake_propose(settings: Settings, up_to: str, token: str, **kw: object) -> L
 
 
 def test_runs_tasks_in_order_and_stops_for_approval_after_a_wrong_fix(settings: Settings) -> None:  # noqa: F811
+    settings.learn_auto_approve = False  # manual mode: the lesson waits
     start = _fake_runs({1: True, 2: False, 3: True, 4: True})
     act = orchestrator.drive(
         settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
@@ -223,6 +224,7 @@ def test_it_does_not_continue_while_another_lesson_waits_or_when_finished(
     from factory_poc.services import jobs
 
     monkeypatch.setattr(jobs, "start", lambda *_a, **_k: pytest.fail("must not start"))
+    settings.learn_auto_approve = False
     start = _fake_runs({1: False, 2: False, 3: True, 4: True})
     orchestrator.drive(
         settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
@@ -263,12 +265,14 @@ def _failed_run_on_v0(settings: Settings) -> None:
     run_store.save(settings, r)
 
 
-def test_auto_approve_is_off_by_default_and_on_when_asked(settings: Settings, monkeypatch) -> None:  # noqa: F811
+def test_auto_approve_is_on_by_default_and_can_be_turned_off(settings: Settings, monkeypatch) -> None:  # noqa: F811
     from test_lessons import _fake_improver
 
     monkeypatch.setattr(
         lessons, "_run_improver", _fake_improver({"knowledge/slots.md": "# slots\nline one\nmore\n"})
     )
+    assert settings.learn_auto_approve is True
+    settings.learn_auto_approve = False
     _failed_run_on_v0(settings)
     act = orchestrator.advance(settings, "tok", poll=0)
     assert act.kind == "propose" and lessons.load(settings, act.lesson_id).status is LessonStatus.PROPOSED
@@ -281,3 +285,15 @@ def test_auto_approve_is_off_by_default_and_on_when_asked(settings: Settings, mo
     act = orchestrator.advance(settings, "tok", poll=0)
     lesson = lessons.load(settings, act.lesson_id)
     assert lesson.status is LessonStatus.APPROVED and lesson.auto_approved
+
+
+def test_a_checked_lesson_is_applied_by_the_loop_itself_or_it_says_why_not(settings: Settings) -> None:  # noqa: F811
+    start = _fake_runs({1: False, 2: True, 3: True, 4: True})
+    act = orchestrator.drive(
+        settings, "tok", poll=0, log=lambda _m: None, start_run=start, propose=_fake_propose
+    )
+    # the fake lesson has no branch, so it cannot be applied: the loop stops and says so, it does not wait for a person
+    assert act.kind == "blocked" and "could not be applied" in act.note
+    assert orchestrator.next_action(settings).kind == "apply"
+    settings.learn_auto_approve = False
+    assert orchestrator.next_action(settings).kind == "wait_approval"

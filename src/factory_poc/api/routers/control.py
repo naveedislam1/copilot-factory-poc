@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from factory_poc.api.deps import SettingsDep
@@ -12,6 +12,7 @@ from factory_poc.services import (
     budget,
     clustering,
     control,
+    evaluation,
     jobs,
     kitstore,
     lessons,
@@ -19,6 +20,7 @@ from factory_poc.services import (
     overview,
     pipeline,
     precision,
+    reference,
     repair,
     run_store,
     validation,
@@ -134,9 +136,61 @@ def reject_lesson(lesson_id: str, req: RejectRequest, settings: SettingsDep) -> 
     return _lesson_action(lessons.reject, settings, lesson_id, req.reason)
 
 
+@router.post("/lessons/{lesson_id}/revert")
+def revert_lesson(lesson_id: str, req: RejectRequest, settings: SettingsDep) -> dict[str, Any]:
+    """Take an applied lesson out of the kit again. The kit before it is kept; a new version is made."""
+    settings = settings.for_track(lessons.track_of(lesson_id))
+    try:
+        return lessons.revert(settings, lesson_id, req.reason).model_dump()
+    except KeyError:
+        raise HTTPException(404, "unknown lesson") from None
+    except (ValueError, kitstore.KitError) as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@router.get("/tasks/{task_id}/reference")
+def get_reference(task_id: str, settings: SettingsDep) -> dict[str, Any]:
+    """The reference of a task, only once the task has been scored. Before that it stays hidden."""
+    try:
+        data = reference.read(settings, task_id)
+    except reference.ReferenceNotAllowed as exc:
+        raise HTTPException(403, str(exc)) from None
+    if data is None:
+        raise HTTPException(404, "no reference has been collected for this task yet")
+    return data
+
+
 @router.get("/budget")
 def get_budget(settings: SettingsDep) -> dict[str, Any]:
     return budget.snapshot(settings)
+
+
+@router.get("/results/export.xlsx")
+def results_workbook(settings: SettingsDep) -> Response:
+    """Results for all tasks in a standard format: an Excel workbook with a chart."""
+    try:
+        data = evaluation.workbook_bytes(settings)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return Response(
+        data,
+        media_type=evaluation.XLSX_TYPE,
+        headers={"Content-Disposition": 'attachment; filename="factory-results.xlsx"'},
+    )
+
+
+@router.get("/results/curve.svg")
+def results_graph(settings: SettingsDep) -> Response:
+    """The improvement curve as a graph file."""
+    try:
+        svg = evaluation.curve_svg(settings)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return Response(
+        svg,
+        media_type="image/svg+xml",
+        headers={"Content-Disposition": 'attachment; filename="factory-curve.svg"'},
+    )
 
 
 @router.get("/environment-repair")

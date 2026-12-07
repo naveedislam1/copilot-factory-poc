@@ -41,7 +41,9 @@ from factory_poc.services import (
     evidence,
     kitstore,
     lessons,
+    outcome,
     pipeline,
+    reference,
     run_store,
 )
 
@@ -105,9 +107,12 @@ def next_action(settings: Settings, practice: bool = False) -> Action:
     if any(r.status in control.ACTIVE for r in runs):
         return Action("wait_run", note="a run is still active")
     pending = next((x for x in all_lessons if x.status is LessonStatus.PROPOSED), None)
+    if pending and settings.learn_auto_approve:
+        return Action("apply", lesson_id=pending.lesson_id,
+                      note=f"lesson {pending.lesson_id} is checked and ready: applying it to the kit")  # fmt: skip
     if pending:
         return Action("wait_approval", lesson_id=pending.lesson_id,
-                      note=f"lesson {pending.lesson_id} needs approval or rejection on the Lessons page")  # fmt: skip
+                      note=f"lesson {pending.lesson_id} is not applied yet (automatic update is switched off)")  # fmt: skip
     # task lessons only: a group lesson is triggered by the group's last task but does not replace its own lesson
     learned_from = {x.trigger_task_id for x in all_lessons if x.practice == practice and x.level == "task"}
     group_done = {x.cluster_id for x in all_lessons if x.level == "group"}
@@ -169,16 +174,25 @@ def _v0_commit(settings: Settings) -> str:
 def expected_kits(settings: Settings, order: list[str], practice: bool) -> dict[str, str]:
     """The kit commit each task should be tested on: v0, or the kit after the last lesson approved from an
     earlier task. A finished run on any other kit is not that task's test (the kit changed since)."""
-    approved = [
-        x for x in lessons.list_lessons(settings)
-        if x.status is LessonStatus.APPROVED and x.practice == practice and x.trigger_task_id in order
-    ]  # fmt: skip
-    approved.sort(key=lambda x: order.index(x.trigger_task_id or ""))
+    # Kit changes in order: (position, commit). A lesson applies after its own task; a reversal applies after the
+    # last task that was tested when it was made. Tasks tested in between keep the kit they ran on.
+    events: list[tuple[int, int, str]] = []
+    for x in lessons.list_lessons(settings):
+        if x.practice != practice or x.trigger_task_id not in order or not x.commit_sha:
+            continue
+        if x.status in (LessonStatus.APPROVED, LessonStatus.REVERTED):
+            events.append((order.index(x.trigger_task_id or ""), 0, x.commit_sha))
+        if x.status is LessonStatus.REVERTED and x.revert_commit_sha:
+            at = x.revert_after_task_id if x.revert_after_task_id in order else x.trigger_task_id
+            events.append(
+                (max(order.index(at or ""), order.index(x.trigger_task_id or "")), 1, x.revert_commit_sha)
+            )
+    events.sort()
     base = _v0_commit(settings)
     out = {}
     for idx, tid in enumerate(order):
-        before = [x for x in approved if order.index(x.trigger_task_id or "") < idx and x.commit_sha]
-        out[tid] = before[-1].commit_sha if before else base  # type: ignore[assignment]
+        before = [e for e in events if e[0] < idx]
+        out[tid] = before[-1][2] if before else base
     return out
 
 
@@ -232,6 +246,21 @@ def advance(
         rec = start_run(settings, act.task_id, practice)
         final = _wait_for(settings, rec.run_id, poll)
         act.note = f"{final.run_id}: {final.status.value}, resolved={final.resolved}"
+        if final.resolved and not _corrected(settings, final):
+            reference.note_approach(
+                settings, final
+            )  # passed without a correction: flag a different approach only
+    elif act.kind == "apply" and act.lesson_id:
+        applied = _auto_approve(settings, lessons.load(settings, act.lesson_id))
+        if (
+            applied.status is LessonStatus.PROPOSED
+        ):  # could not be applied (a run is active, or the check failed)
+            return Action(
+                "blocked",
+                lesson_id=applied.lesson_id,
+                note=f"{applied.lesson_id} could not be applied yet: try again when no run is active",
+            )
+        act.note = f"{applied.lesson_id} {applied.status.value}: {applied.title or applied.rejected_reason}"
     elif act.kind in ("propose", "propose_group") and act.task_id:
         extra: dict[str, Any] = {}
         if settings.track == "clusters":
@@ -244,8 +273,12 @@ def advance(
             settings, act.task_id, token, stages=(_stage(settings, practice),), practice=practice, **extra
         )
         if lesson is None:
-            # nothing to learn from (for example the failure is not usable evidence): record the attempt
-            act.note = "no lesson: no usable failed runs"
+            # nothing usable to learn from: record that as an outcome so the run carries on
+            lesson = lessons.record_no_change(
+                settings, act.task_id, "no usable failed runs to learn from", practice, act.cluster_id
+            )
+            act.lesson_id = lesson.lesson_id
+            act.note = f"{lesson.lesson_id} {lesson.status.value}: {lesson.outcome_reason}"
         else:
             if lesson.status is LessonStatus.PROPOSED and settings.learn_auto_approve:
                 lesson = _auto_approve(settings, lesson)
@@ -287,6 +320,7 @@ def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
     runs = run_store.list_runs(settings)
     kits = expected_kits(settings, order, practice)
     all_lessons = lessons.list_lessons(settings)
+    development = reference.development_tasks(settings)
     rows = []
     for n, tid in enumerate(order, start=1):
         r = _tested(runs, tid, stage, kits[tid])
@@ -295,6 +329,8 @@ def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
         group = cluster_of(settings, tid)
         rows.append({"n": n, "task_id": tid, "cluster": group.name if group else None,
                      "result": None if r is None else ("correct" if r.resolved else "wrong"),
+                     "task_status": outcome.TASK_STATUS_LABELS.get((r.task_status if r else None) or ""),
+                     "development": tid in development,
                      "kit": r.kit_version[:8] if r and r.kit_version else None, "lessons": les})  # fmt: skip
     a = next_action(settings, practice)
     return {"next": a.__dict__, "tasks": rows, "practice": practice}
@@ -311,7 +347,7 @@ def continue_after_decision(settings: Settings, lesson: Lesson) -> str | None:
     if not settings.learn_auto_continue or lesson.trigger_task_id is None:
         return None
     try:
-        if next_action(settings, lesson.practice).kind not in ("run", "propose", "propose_group"):
+        if next_action(settings, lesson.practice).kind not in ("run", "propose", "propose_group", "apply"):
             return None
         kind = (
             "learn-clusters"

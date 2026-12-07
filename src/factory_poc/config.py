@@ -31,9 +31,10 @@ class Settings(BaseSettings):
     budget_estimate_per_run: int = 30
     # After a lesson is approved or rejected in the UI, carry on with the learning run by itself.
     learn_auto_continue: bool = True
-    # Off by default: every lesson waits for a person. When on, a lesson that passes the answer check is
-    # approved by the learning run itself (POC_LEARN_AUTO_APPROVE=1), marked automatic, removable later.
-    learn_auto_approve: bool = False
+    # On by default: a lesson that passes the checks is applied by the learning run itself, marked automatic.
+    # The kit before it is kept and the change can be reversed from the Lessons page.
+    learn_auto_approve: bool = True
+    learn_use_reference: bool = True
     # Which learning track this process works on: "main" (all tasks, oldest to latest) or "clusters" (the
     # separate clustered run, with its own kit copy and its own lessons). Set only by `poc learn-clusters`.
     track: str = "main"
@@ -90,6 +91,11 @@ class Settings(BaseSettings):
     @property
     def runs_dir(self) -> Path:
         return self.root / "runs"
+
+    @property
+    def reference_dir(self) -> Path:
+        """Reference diffs and PR discussions of scored tasks. No run mounts this folder."""
+        return self.root / "reference"
 
     @property
     def jobs_dir(self) -> Path:

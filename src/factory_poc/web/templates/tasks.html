@@ -11,15 +11,21 @@
 <span class="muted" id="sel">0 selected</span><span class="muted">&middot; model <b>{{ 'pinned in protocol.yaml' }}</b></span>
 </div>
 <div class="scroll"><table id="t">
-<tr><th><input type="checkbox" onclick="document.querySelectorAll('.c').forEach(c=>{if(!c.disabled)c.checked=this.checked});upd()"></th><th>Task</th><th>Repo</th><th>Image</th><th>Counted runs</th><th>Resolved</th><th>Latest</th><th>Actions</th></tr>
+<tr><th><input type="checkbox" onclick="document.querySelectorAll('.c').forEach(c=>{if(!c.disabled)c.checked=this.checked});upd()"></th><th>Order</th><th>Task</th><th>Repo</th><th>Image</th><th>Counted runs</th><th>Resolved</th><th>Latest</th><th>Actions</th></tr>
 {% for r in rows %}<tr>
 <td><input type="checkbox" class="c" value="{{ r.id }}" onchange="upd()" {{ 'disabled' if r.image != 'ok' }}></td>
-<td>{{ r.id }}</td><td class="muted">{{ r.repo.split('/')[1] }}</td>
+<td>{{ r.order or '' }}</td><td>{{ r.id }}{% if r.held_out %} <span class="muted">(held out)</span>{% endif %}</td><td class="muted">{{ r.repo.split('/')[1] }}</td>
 <td class="{{ 'ok' if r.image=='ok' else ('bad' if r.image=='bad' else 'muted') }}">{{ r.image }}</td>
 <td>{{ r.runs }}</td><td>{{ r.resolved }}</td>
 <td>{% if r.active %}<a href="/runs/{{ r.active }}" class="warn">running</a>{% elif r.last %}<a href="/runs/{{ r.last }}">open</a>{% else %}-{% endif %}</td>
 <td><button onclick="job('build-image','{{ r.id }}')">Build</button></td></tr>{% endfor %}
 </table></div>
+<p class="muted">Order is the benchmark order: oldest task first. The learning run goes through the tasks in this order. Held-out tasks are kept apart until the end.</p>
+<h2>Environment repair</h2>
+{% if repair %}<p class="warn">These runs ended in a setup or evaluator error. They are not failed patches and are never shown to the improver. Repair the setup, exclude the broken run, then run the task again.</p>
+<table><tr><th>Run</th><th>Task</th><th>Setup</th><th>Stage</th><th>Error</th></tr>
+{% for e in repair %}<tr><td><a href="/runs/{{ e.run_id }}">{{ e.run_id }}</a></td><td>{{ e.task_id }}</td><td>{{ e.configuration }}</td><td>{{ e.failed_stage or '' }}</td><td class="muted">{{ (e.error or '')[:160] }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">Nothing to repair.</p>{% endif %}
 <script>
 // Refresh the table by itself while any background job is running, so new statuses show up without a manual reload.
 (async function watch(){let busy=false;try{busy=(await api('GET','/api/jobs')).some(j=>j.status==='running')}catch(e){}

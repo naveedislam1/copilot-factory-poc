@@ -5,7 +5,7 @@ not copies of them. Nothing from the evaluator's folder goes in: no hidden test 
 only the overall result and the coarse bug-test and regression-test status.
 
 Reference (the reference diff and the PR discussion) is available only after a task has been scored. It is
-collected by a separate step; until that exists the record says so.
+collected by `services/reference.py`, which then links it here; until then the record says so.
 """
 
 import json
@@ -14,7 +14,7 @@ from typing import Any
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import RunRecord, RunStatus
-from factory_poc.services import dataset, factory_run, outcome, run_store
+from factory_poc.services import dataset, factory_run, outcome, reference, run_store, session_events
 
 SESSION_FILES = ("session.md", "session-state")  # the readable export, and the CLI's own session events
 
@@ -60,6 +60,17 @@ def _links(run_dir: Path) -> dict[str, str | None]:
     }
 
 
+def reference_part(settings: Settings, record: RunRecord) -> dict[str, Any]:
+    """Links to the reference once it has been collected (only possible after scoring), else a plain note."""
+    path = reference.reference_path(settings, record.task_id)
+    if record.resolved is not None and path.is_file():
+        try:
+            return reference.summary_of(json.loads(path.read_text()))
+        except (OSError, ValueError):
+            pass
+    return {"available": False, "note": "the reference is collected after the task is scored"}
+
+
 def build(settings: Settings, record: RunRecord, run_dir: Path) -> dict[str, Any]:
     ev = factory_run.read_evidence(run_dir)
     patch = run_dir / "patch.diff"
@@ -99,6 +110,7 @@ def build(settings: Settings, record: RunRecord, run_dir: Path) -> dict[str, Any
             "minutes": record.minutes,
             "timed_out": record.timed_out,
             "files": _links(run_dir),
+            "local_commands": session_events.local_commands(run_dir),
         },
         "feedback": {
             "local_checks": gates,
@@ -114,10 +126,7 @@ def build(settings: Settings, record: RunRecord, run_dir: Path) -> dict[str, Any
             "status_detail": record.status_detail,
             "evaluation_flags": record.evaluation_flags,
         },
-        "reference": {
-            "available": False,
-            "note": "reference diff and PR discussion are collected after scoring; not built yet",
-        },
+        "reference": reference_part(settings, record),
         "patch_empty": patch_empty,
     }
 

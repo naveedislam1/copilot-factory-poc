@@ -17,7 +17,7 @@ from typing import Any
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Configuration, LessonStatus, RunRecord, RunStatus, Stage
-from factory_poc.services import dataset, lessons, outcome, precision, run_store
+from factory_poc.services import dataset, lessons, outcome, precision, reference, run_store
 
 CONFIGS = (Configuration.BASELINE, Configuration.FACTORY, Configuration.LEARNING_FACTORY)
 
@@ -186,7 +186,24 @@ def compute(settings: Settings) -> dict[str, Any]:
     }
     all_lessons = lessons.list_lessons(settings)
     real = [x for x in all_lessons if not x.practice]
+    development = reference.development_tasks(settings)
+    for row in rows:
+        row["development"] = row["task_id"] in development
+    task_statuses = {
+        c.value: {
+            st: sum(1 for r in everything if r.configuration is c and r.task_status == st)
+            for st in outcome.TASK_STATUSES
+        }
+        for c in CONFIGS
+    }
     return {
+        "task_statuses": task_statuses,
+        "development_tasks": sorted(development),
+        "evaluation_flags": [
+            {"run_id": r.run_id, "task_id": r.task_id, "flags": r.evaluation_flags}
+            for r in sorted(everything, key=lambda r: r.run_id)
+            if r.evaluation_flags
+        ],
         "summary": summary,
         "held_out": {"tasks": sorted(held), "by_setup": held_out},
         "gains": gains,

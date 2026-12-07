@@ -70,6 +70,18 @@ def migrate_records() -> None:
     typer.echo(f"{changed} of {total} records rewritten; originals in runs/_backup_records_0.1/")
 
 
+@app.command("export-results")
+def export_results_cmd(out: str = "") -> None:
+    """Write the results for all tasks as an Excel workbook (results.xlsx) and a graph (curve.svg)."""
+    from pathlib import Path
+
+    from factory_poc.services import evaluation
+
+    paths = evaluation.export_results(get_settings(), Path(out) if out else None)
+    for name, path in paths.items():
+        typer.echo(f"{name}: {path}")
+
+
 @app.command("backfill-handoff")
 def backfill_handoff(dry_run: bool = False) -> None:
     """Give runs made before task statuses existed a status and a handoff record (safe to run again)."""

@@ -335,7 +335,7 @@ def test_a_clustered_lesson_is_approved_on_the_clustered_kit_through_the_api(
     )
     lessons.propose(cs, T[0], "tok", stages=(Stage.CLUSTERED,), cluster_id="c1")
     page = client.get("/clusters").text
-    assert "C001" in page and "Approve" in page
+    assert "C001" in page and "checked, not applied yet" in page and ">Approve<" not in page
     assert "C001" not in client.get("/lessons").text  # not on the main Lessons page
     res = client.post("/api/lessons/C001/approve")
     assert res.status_code == 200 and res.json()["kit_version_after"] == "v1"
@@ -430,6 +430,7 @@ def test_advance_asks_the_improver_for_the_whole_group_and_marks_the_lesson(
     monkeypatch.setattr(
         lessons, "_run_improver", _fake_improver({"knowledge/slots.md": "# slots\ngroup lesson\n"})
     )
+    cs.learn_auto_approve = False
     act = orchestrator.advance(cs, "tok")  # the real propose, with a fake improver
     assert act.kind == "propose_group" and act.lesson_id == "C003"
     lesson = lessons.load(cs, "C003")

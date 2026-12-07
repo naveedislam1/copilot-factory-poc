@@ -7,6 +7,7 @@ ALLOWED = {
     "services/dataset.py",  # splits the dataset, defines read_answer_key
     "services/grader.py",  # official grading
     "services/guard.py",  # compares lessons with the answer key; reports only which rule fired
+    "services/reference.py",  # collects the reference of a scored task, after scoring only, and filters leaks
     "services/validation.py",  # scores probes and baseline runs
     "config.py",  # defines answer_key_dir
 }

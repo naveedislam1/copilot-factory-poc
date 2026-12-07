@@ -15,14 +15,15 @@
 <table>{% for tid in c.task_ids %}<tr><td class="t">{{ tasks[tid].date }}</td><td><code>{{ tid.split('-')[-1] }}</code></td><td>{{ tasks[tid].title }}</td></tr>{% endfor %}</table></div>{% endfor %}
 
 <h2 style="margin-top:28px">Clustered learning run</h2>
-<p>A separate run of the learning factory. It starts from kit v0 in its own copy of the kit, goes through the groups above one by one (each group oldest first), and learns on two levels. After a task whose fix was wrong or needed a repair, the improver writes a <b>task lesson</b> from the failures of the same group so far. After the last task of a group, if at least 2 of its runs failed or needed a repair, it writes one <b>group lesson</b> from all of the group together. Its lessons are numbered C001, C002 &hellip; and approved here. It uses its own runs (stage <code>clustered</code>), so the main run, its kit and its results are not touched. Its results are not in the Results page yet.</p>
+<p>A separate run of the learning factory. It starts from kit v0 in its own copy of the kit, goes through the groups above one by one (each group oldest first), and learns on two levels. After a task whose fix was wrong or needed a repair, the improver writes a <b>task lesson</b> from the failures of the same group so far. After the last task of a group, if at least 2 of its runs failed or needed a repair, it writes one <b>group lesson</b> from all of the group together. Its lessons are numbered C001, C002 &hellip;, checked automatically and applied at once to its own kit (each can be reversed here). It uses its own runs (stage <code>clustered</code>), so the main run, its kit and its results are not touched. Its results are not in the Results page yet.</p>
 {% if not frozen.intact %}<p class="bad">The frozen file was changed after freezing, so this run is blocked.</p>
 {% elif run.error %}<p class="muted">{{ run.error }}.</p>
 {% else %}{% set n = run.next %}
 <p><b>{% if n.kind == 'run' %}Next: test task {{ n.task_id.split('-')[-1] }} with the current clustered kit.
 {% elif n.kind == 'propose' %}Next: write a lesson from task {{ n.task_id.split('-')[-1] }}, using the failures of its own group.
 {% elif n.kind == 'propose_group' %}Next: write a group lesson, now that every task of this group has been tested.
-{% elif n.kind == 'wait_approval' %}<span class="warn">Waiting for you: approve or reject {{ n.lesson_id }} below, then press Continue.</span>
+{% elif n.kind == 'apply' %}Next: apply the checked lesson {{ n.lesson_id }} to the clustered kit.
+{% elif n.kind == 'wait_approval' %}<span class="warn">{{ n.note }}.</span>
 {% elif n.kind == 'wait_run' %}A run is in progress.
 {% elif n.kind == 'blocked' %}<span class="bad">Stopped: {{ n.note }}</span>
 {% else %}<span class="ok">Finished: every task in every group has been tested.</span>{% endif %}</b></p>
@@ -35,15 +36,15 @@
 <td class="muted">{{ r.kit or '' }}</td><td>{{ r.lessons|join(', ') }}</td></tr>{% endfor %}</table>
 {% for l in lessons %}<div class="card">
 <h3>{{ l.lesson_id }} &middot; {{ l.title or 'No title' }}
-<span class="muted" style="font-size:12px">{{ l.status }}{{ ', group lesson' if l.level == 'group' else ', task lesson' }}</span></h3>
+<span class="muted" style="font-size:12px">{{ {'approved':'applied','proposed':'checked, not applied yet','rejected':'rejected by the checks','no_change':'no change needed','needs_investigation':'needs further investigation','reverted':'reversed'}[l.status] }}{{ ', group lesson' if l.level == 'group' else ', task lesson' }}</span></h3>
 <p class="muted">Learned from {{ l.source_run_ids|length }} failed run(s) of its group &middot; {{ l.credits }} credits{% if l.kit_version_after %} &middot; now clustered kit <b>{{ l.kit_version_after }}</b>{% endif %}</p>
-{% if l.summary %}<p>{{ l.summary }}</p>{% endif %}
+{% if l.observed %}<p><b>Observed:</b> {{ l.observed }}<br><b>Hypothesis:</b> {{ l.hypothesis }}<br><b>Exact change:</b> {{ l.exact_change }}<br><b>Expected behavior:</b> {{ l.expected_behavior }}</p>{% elif l.summary %}<p>{{ l.summary }}</p>{% endif %}
+{% if l.outcome_reason %}<p>{{ l.outcome_reason }}</p>{% endif %}
+{% if l.reverted_reason %}<p class="bad">Reversed: {{ l.reverted_reason }}</p>{% endif %}
 {% if l.rejected_reason %}<p class="bad">Rejected: {{ l.rejected_reason }}</p>{% endif %}
 {% if l.files %}<p class="muted">Changes: {{ l.files|join(', ') }}</p>{% endif %}
 {% if l.diff %}<details open><summary>The change</summary><pre>{{ l.diff }}</pre></details>{% endif %}
-{% if l.status == 'proposed' %}<div class="bar">
-<button class="primary" onclick="if(confirm('Approve {{ l.lesson_id }}? It is added to the clustered kit only.'))act(this,'POST','/api/lessons/{{ l.lesson_id }}/approve',undefined,d=>d.continued_job?'Approved. The clustered run continues by itself.':'Approved',d=>{if(d.continued_job)location.href='/jobs/'+d.continued_job;else location.reload()})">Approve</button>
-<button class="danger" onclick="const r=prompt('Why reject it? (optional)');if(r!==null)act(this,'POST','/api/lessons/{{ l.lesson_id }}/reject',{reason:r},d=>d.continued_job?'Rejected. The clustered run continues by itself.':'Rejected',d=>{if(d.continued_job)location.href='/jobs/'+d.continued_job;else location.reload()})">Reject</button></div>{% endif %}
+{% if l.status == 'approved' %}<div class="bar"><button class="danger" onclick="const r=prompt('Reverse {{ l.lesson_id }}? The clustered kit goes back to how it was without it (a new version is made). Why? (optional)');if(r!==null)act(this,'POST','/api/lessons/{{ l.lesson_id }}/revert',{reason:r},d=>'Reversed',()=>location.reload())">Reverse this lesson</button></div>{% endif %}
 </div>{% endfor %}
 {% endif %}
 
