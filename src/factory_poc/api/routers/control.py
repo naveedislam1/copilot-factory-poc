@@ -19,6 +19,7 @@ from factory_poc.services import (
     overview,
     pipeline,
     precision,
+    repair,
     run_store,
     validation,
 )
@@ -136,6 +137,26 @@ def reject_lesson(lesson_id: str, req: RejectRequest, settings: SettingsDep) -> 
 @router.get("/budget")
 def get_budget(settings: SettingsDep) -> dict[str, Any]:
     return budget.snapshot(settings)
+
+
+@router.get("/environment-repair")
+def environment_repair(settings: SettingsDep) -> list[dict[str, Any]]:
+    """Runs that ended in a setup or evaluator error: to repair the environment, not to learn from."""
+    return repair.setup_errors(settings)
+
+
+@router.get("/runs/{run_id}/handoff")
+def run_handoff(run_id: str, settings: SettingsDep) -> dict[str, Any]:
+    from factory_poc.services import handoff
+
+    try:
+        run_store.load(settings, run_id)
+    except KeyError:
+        raise HTTPException(404, "unknown run") from None
+    record = handoff.read(run_store.run_dir(settings, run_id))
+    if record is None:
+        raise HTTPException(404, "this run has no handoff record yet")
+    return record
 
 
 @router.post("/runs/batch", response_model=list[RunRecord], status_code=202)

@@ -15,12 +15,13 @@
 <table>{% for tid in c.task_ids %}<tr><td class="t">{{ tasks[tid].date }}</td><td><code>{{ tid.split('-')[-1] }}</code></td><td>{{ tasks[tid].title }}</td></tr>{% endfor %}</table></div>{% endfor %}
 
 <h2 style="margin-top:28px">Clustered learning run</h2>
-<p>A separate run of the learning factory. It starts from kit v0 in its own copy of the kit, goes through the groups above one by one (each group oldest first), and when a fix is wrong or needed a repair, the improver sees only the failures of the same group. Its lessons are numbered C001, C002 &hellip; and approved here. It uses its own runs (stage <code>clustered</code>), so the main run, its kit and its results are not touched. Its results are not in the Results page yet.</p>
+<p>A separate run of the learning factory. It starts from kit v0 in its own copy of the kit, goes through the groups above one by one (each group oldest first), and learns on two levels. After a task whose fix was wrong or needed a repair, the improver writes a <b>task lesson</b> from the failures of the same group so far. After the last task of a group, if at least 2 of its runs failed or needed a repair, it writes one <b>group lesson</b> from all of the group together. Its lessons are numbered C001, C002 &hellip; and approved here. It uses its own runs (stage <code>clustered</code>), so the main run, its kit and its results are not touched. Its results are not in the Results page yet.</p>
 {% if not frozen.intact %}<p class="bad">The frozen file was changed after freezing, so this run is blocked.</p>
 {% elif run.error %}<p class="muted">{{ run.error }}.</p>
 {% else %}{% set n = run.next %}
 <p><b>{% if n.kind == 'run' %}Next: test task {{ n.task_id.split('-')[-1] }} with the current clustered kit.
 {% elif n.kind == 'propose' %}Next: write a lesson from task {{ n.task_id.split('-')[-1] }}, using the failures of its own group.
+{% elif n.kind == 'propose_group' %}Next: write a group lesson, now that every task of this group has been tested.
 {% elif n.kind == 'wait_approval' %}<span class="warn">Waiting for you: approve or reject {{ n.lesson_id }} below, then press Continue.</span>
 {% elif n.kind == 'wait_run' %}A run is in progress.
 {% elif n.kind == 'blocked' %}<span class="bad">Stopped: {{ n.note }}</span>
@@ -34,7 +35,7 @@
 <td class="muted">{{ r.kit or '' }}</td><td>{{ r.lessons|join(', ') }}</td></tr>{% endfor %}</table>
 {% for l in lessons %}<div class="card">
 <h3>{{ l.lesson_id }} &middot; {{ l.title or 'No title' }}
-<span class="muted" style="font-size:12px">{{ l.status }}</span></h3>
+<span class="muted" style="font-size:12px">{{ l.status }}{{ ', group lesson' if l.level == 'group' else ', task lesson' }}</span></h3>
 <p class="muted">Learned from {{ l.source_run_ids|length }} failed run(s) of its group &middot; {{ l.credits }} credits{% if l.kit_version_after %} &middot; now clustered kit <b>{{ l.kit_version_after }}</b>{% endif %}</p>
 {% if l.summary %}<p>{{ l.summary }}</p>{% endif %}
 {% if l.rejected_reason %}<p class="bad">Rejected: {{ l.rejected_reason }}</p>{% endif %}

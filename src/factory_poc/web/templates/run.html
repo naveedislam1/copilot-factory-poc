@@ -19,6 +19,10 @@
 <tr><td>Agent steps</td><td>{{ r.agent_steps if r.agent_steps is not none else '-' }}</td></tr>
 <tr><td>Kit items loaded</td><td>{{ r.kit_items_loaded|join(', ') if r.kit_items_loaded else '-' }}</td></tr>
 <tr><td>Factory verdict</td><td>{% if r.ready is none %}-{% else %}{{ 'ready' if r.ready else 'not ready' }}: {{ r.ready_reason }}{% endif %}</td></tr>
+<tr><td>Task status</td><td>{% set L = {'passed_after_correction':'Passed after a correction','passed_without_correction':'Passed without a correction','failed_regression':'Failed because of a regression','other_failure':'Other failure or no patch','setup_error':'Setup or evaluator error'} %}{% if r.task_status %}<b>{{ L.get(r.task_status, r.task_status) }}</b>{% if r.status_detail %} ({{ r.status_detail.replace('_',' ') }}){% endif %}{% else %}-{% endif %}</td></tr>
+<tr><td>Why the session ended</td><td>{{ r.stop_reason or '-' }}</td></tr>
+{% if r.evaluation_flags %}<tr><td>Evaluation flags</td><td class="warn">{{ r.evaluation_flags|join('; ') }}</td></tr>{% endif %}
+<tr><td>Handoff record</td><td>{% if r.task_status %}<a href="/api/runs/{{ r.run_id }}/handoff">handoff.json</a>{% else %}-{% endif %}</td></tr>
 <tr><td>Network audit</td><td>{{ r.network_audit|join(', ') if r.network_audit else 'clean' }}</td></tr>
 <tr><td>Host slept</td><td>{{ r.host_slept_seconds }} s</td></tr>
 <tr><td>Image digest</td><td><code>{{ (r.image_digest or '-')[:23] }}</code></td></tr>

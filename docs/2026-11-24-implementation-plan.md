@@ -102,6 +102,9 @@ metrics) is still to be built.
   numbers its lessons C001, C002 ... in `experiment/lessons-clusters/`, and uses the stage `clustered`. The main
   learning run, its kit, its lessons and its results are not touched. Clustered results are not in the
   Results page or the curve yet.
+- The clustered run learns on two levels: a task lesson after a task whose fix was wrong or needed a repair
+  (from the failures of its own group so far), and one group lesson after the last task of a group (from all
+  of the group), asked for only when at least 2 runs of the group failed or needed a repair, once per group.
 
 ### Step 8: Improver, guard and approval gate (doc Parts 1.5 and 3.6)
 - `evidence_for(up_to)` as a pluggable function that raises if it touches `answer-key/`.

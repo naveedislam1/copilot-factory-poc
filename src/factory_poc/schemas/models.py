@@ -96,6 +96,8 @@ class Lesson(BaseModel):
     trigger_task_id: str | None = None  # the failed task that started this lesson (learning orchestrator)
     practice: bool = False  # made from practice runs: never part of the experiment
     auto_approved: bool = False  # approved by the learning run itself, not by a person
+    # "task": written after one task failed. "group": written after a whole group was tested (clustered run).
+    level: Literal["task", "group"] = "task"
 
     @model_validator(mode="after")
     def _only_lesson_folders(self) -> "Lesson":
@@ -184,6 +186,12 @@ class RunRecord(BaseModel):
     network_audit: list[str] = Field(default_factory=list)  # repo URLs the agent touched
     image_digest: str | None = None
     failed_stage: str | None = None  # agent | usage | grading: where the failure happened
+    # The manager's task status: passed_after_correction | passed_without_correction | failed_regression |
+    # other_failure | setup_error. status_detail, for other_failure: failed_evaluation | timeout | no_patch
+    task_status: str | None = None
+    status_detail: str | None = None
+    stop_reason: str | None = None  # why it ended: patch ready, progress stalled, work limit reached
+    evaluation_flags: list[str] = Field(default_factory=list)  # for example: regression tests unknown
     error: str | None = None
 
     def exclude(self, reason: str) -> None:

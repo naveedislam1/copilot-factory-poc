@@ -70,6 +70,15 @@ def migrate_records() -> None:
     typer.echo(f"{changed} of {total} records rewritten; originals in runs/_backup_records_0.1/")
 
 
+@app.command("backfill-handoff")
+def backfill_handoff(dry_run: bool = False) -> None:
+    """Give runs made before task statuses existed a status and a handoff record (safe to run again)."""
+    from factory_poc.services import handoff
+
+    counts = handoff.backfill(get_settings(), dry_run=dry_run)
+    typer.echo(("would set: " if dry_run else "set: ") + json.dumps(counts))
+
+
 @app.command("validation-status")
 def validation_status() -> None:
     """Baseline coverage, resolve rate, probes C and D, and the provisional Part 3.3 decision."""

@@ -343,3 +343,121 @@ def test_a_clustered_lesson_is_approved_on_the_clustered_kit_through_the_api(
     assert kitstore.git(settings.root / "kit", "tag").split() == ["v0"]
     assert [x.lesson_id for x in lessons.list_lessons(cs)] == ["C001"]
     assert run_store.load(settings, "a").status is RunStatus.DONE
+
+
+# ---------------- learning on two levels: after a task, and after a whole group ----------------
+
+
+def _rejected_task_lesson(s: Settings, lid: str, task: str) -> None:
+    """A task lesson that was tried and rejected, so the kit stays on v0 and the task counts as learned from."""
+    lessons.save(
+        s,
+        Lesson(
+            lesson_id=lid,
+            source_task_ids=[task],
+            source_run_ids=[],
+            kind=LessonKind.KNOWLEDGE,
+            files=[],
+            trigger_task_id=task,
+            status=LessonStatus.REJECTED,
+            rejected_reason="test",
+        ),  # fmt: skip
+    )
+
+
+def test_after_the_last_task_of_a_group_with_two_failures_one_group_lesson_is_asked_for(
+    settings: Settings,
+) -> None:  # noqa: F811
+    _freeze(settings)
+    cs = _clustered(settings)
+    _run_on(cs, "a", 1, False)  # Config group: tasks 1 and 3
+    _rejected_task_lesson(cs, "C001", T[0])
+    _run_on(cs, "b", 3, False)
+    _rejected_task_lesson(cs, "C002", T[2])
+    act = orchestrator.next_action(cs)
+    assert act.kind == "propose_group" and act.task_id == T[2] and act.cluster_id == "c1"
+
+
+def test_a_group_with_fewer_than_two_failures_gets_no_group_lesson(settings: Settings) -> None:  # noqa: F811
+    _freeze(settings)
+    cs = _clustered(settings)
+    _run_on(cs, "a", 1, False)
+    _rejected_task_lesson(cs, "C001", T[0])
+    _run_on(cs, "b", 3, True)  # the only failure was already learned from by its own task lesson
+    act = orchestrator.next_action(cs)
+    assert act.kind == "run" and act.task_id == T[1]  # on to the next group
+
+
+def test_the_group_lesson_is_asked_for_once_even_if_rejected_and_does_not_replace_the_task_lesson(
+    settings: Settings,  # noqa: F811
+) -> None:
+    _freeze(settings)
+    cs = _clustered(settings)
+    _run_on(cs, "a", 1, False)
+    _rejected_task_lesson(cs, "C001", T[0])
+    _run_on(cs, "b", 3, False)  # the last task of the group failed and has no task lesson yet
+    assert orchestrator.next_action(cs).kind == "propose" and orchestrator.next_action(cs).task_id == T[2]
+    _rejected_task_lesson(cs, "C002", T[2])
+    assert orchestrator.next_action(cs).kind == "propose_group"
+    lessons.save(
+        cs,
+        Lesson(
+            lesson_id="C003",
+            source_task_ids=[T[0], T[2]],
+            source_run_ids=[],
+            kind=LessonKind.KNOWLEDGE,
+            files=[],
+            trigger_task_id=T[2],
+            cluster_id="c1",
+            level="group",
+            status=LessonStatus.REJECTED,
+            rejected_reason="test",
+        ),  # fmt: skip
+    )
+    assert orchestrator.next_action(cs).kind == "run" and orchestrator.next_action(cs).task_id == T[1]
+
+
+def test_advance_asks_the_improver_for_the_whole_group_and_marks_the_lesson(
+    settings: Settings,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _freeze(settings)
+    cs = _clustered(settings)
+    _run_on(cs, "a", 1, False)
+    _rejected_task_lesson(cs, "C001", T[0])
+    _run_on(cs, "b", 3, False)
+    _rejected_task_lesson(cs, "C002", T[2])
+    monkeypatch.setattr(
+        lessons, "_run_improver", _fake_improver({"knowledge/slots.md": "# slots\ngroup lesson\n"})
+    )
+    act = orchestrator.advance(cs, "tok")  # the real propose, with a fake improver
+    assert act.kind == "propose_group" and act.lesson_id == "C003"
+    lesson = lessons.load(cs, "C003")
+    assert lesson.level == "group" and lesson.cluster_id == "c1" and lesson.trigger_task_id == T[2]
+    assert sorted(lesson.source_task_ids) == [T[0], T[2]]  # both failures of the group, nothing from group 2
+    prompt = (cs.runs_dir / "_lessons" / "C003" / "out" / "prompt.txt").read_text()
+    assert "learning from a whole group" in prompt and "Find the weakness the failed runs share" in prompt
+    # the task lessons' prompt does not carry the group note
+    assert "whole group" not in lessons.SKILL.read_text()
+    assert orchestrator.next_action(cs).kind == "wait_approval"  # the next group waits for a decision
+
+
+def test_the_group_lesson_is_shown_next_to_the_last_task_of_its_group(settings: Settings) -> None:  # noqa: F811
+    _freeze(settings)
+    cs = _clustered(settings)
+    lessons.save(
+        cs,
+        Lesson(
+            lesson_id="C001",
+            source_task_ids=[T[2]],
+            source_run_ids=[],
+            kind=LessonKind.KNOWLEDGE,
+            files=[],
+            trigger_task_id=T[2],
+            cluster_id="c1",
+            level="group",
+            status=LessonStatus.REJECTED,
+        ),  # fmt: skip
+    )
+    rows = {r["task_id"]: r for r in orchestrator.status(cs)["tasks"]}
+    assert rows[T[2]]["lessons"] == ["C001 (group)"] and rows[T[0]]["lessons"] == []

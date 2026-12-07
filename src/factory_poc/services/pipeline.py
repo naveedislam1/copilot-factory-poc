@@ -13,6 +13,7 @@ from factory_poc.services import (
     dataset,
     factory_run,
     grader,
+    handoff,
     kitstore,
     outcome,
     probes,
@@ -117,6 +118,7 @@ def _execute(settings: Settings, run_id: str) -> None:
         if record.configuration is not Configuration.BASELINE:
             factory_run.record_grade(record, d)
         record.status = RunStatus.DONE
+        handoff.write(settings, record, d)
     except Exception as exc:  # noqa: BLE001 - record the exact failure on the run, never crash the worker
         record.status = RunStatus.CANCELLED if (d / "stop.requested").exists() else RunStatus.FAILED
         record.outcome = outcome.categorize(record, False)
@@ -124,4 +126,5 @@ def _execute(settings: Settings, run_id: str) -> None:
         record.error = f"[{stage}] {type(exc).__name__}: {exc}"
         d.mkdir(parents=True, exist_ok=True)
         (d / "error.txt").write_text(record.error + "\n\n" + traceback.format_exc())
+        handoff.write(settings, record, d)  # a setup error gets its status and record too
     run_store.save(settings, record)

@@ -60,6 +60,7 @@ def _agent_command(settings: Settings, arm: Arm) -> str:
             f'copilot -p "$(cat /out/prompt.txt)" --model {settings.copilot_model} '
             "--allow-all-tools --no-ask-user --no-auto-update --disable-builtin-mcps "
             f"--log-dir /out/copilot-logs --log-level debug --usage-output-file /out/usage.json "
+            "--share /out/session.md "
             f"--max-ai-credits {settings.max_ai_credits_per_run}"
         )
     return (
@@ -150,6 +151,8 @@ def run_agent(settings: Settings, task: Task, record: RunRecord) -> RunRecord:
     # driver writes its own patch_raw.diff; the fallback covers a driver that died early.
     script = (
         f"cd {settings.repo_path} && {run_part}; echo $? > /out/agent_exit_code; "
+        # keep the CLI's own session events (the container is thrown away); a missing folder is fine
+        'cp -r "${HOME:-/root}/.copilot/session-state" /out/session-state 2>/dev/null || true; '
         "[ -f /out/patch_raw.diff ] || "
         f"(git add -A && git diff --cached {task.base_commit} --text > /out/patch_raw.diff); "
         # The container runs as root; on Linux hosts its files would be unreadable (and undeletable) for us.

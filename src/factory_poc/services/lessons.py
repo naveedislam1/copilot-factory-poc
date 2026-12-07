@@ -25,6 +25,13 @@ MAX_ADDED_LINES = 40
 IMPROVER_CREDITS = 60
 IMPROVER_SECS = 900
 SKILL = Path(__file__).resolve().parents[1] / "improver" / "skill.md"
+# Put in front of the improver's prompt when it learns from a whole group of similar bugs at once.
+GROUP_NOTE = (
+    "This time you are learning from a whole group. Every run below comes from one group of similar bug "
+    "reports, and every task in the group has been tested. Look for the weakness the runs have in common, "
+    "and make one change that would help on other bugs of this kind. "
+    "Do not fix the mistake of a single run.\n\n"
+)
 KIND_OF_FOLDER = {
     "companion": LessonKind.COMPANION,
     "knowledge": LessonKind.KNOWLEDGE,
@@ -152,6 +159,7 @@ def propose(
     model: str | None = None,
     scope_ids: list[str] | None = None,
     cluster_id: str | None = None,
+    level: str = "task",
 ) -> Lesson | None:
     """Make one lesson from the latest failures up to this task. None when there is nothing to learn from.
 
@@ -165,7 +173,10 @@ def propose(
     out, work = base / "out", base / "kit-work"
     (out / "evidence").mkdir(parents=True, exist_ok=True)
     (out / "evidence" / "evidence.md").write_text(evidence_text(items))
-    (out / "prompt.txt").write_text(SKILL.read_text())
+    prompt = SKILL.read_text()
+    if level == "group":
+        prompt = GROUP_NOTE + prompt
+    (out / "prompt.txt").write_text(prompt)
     branch = f"lesson/{lesson_id}"
     kitstore.start_branch(settings, branch, work)
     lesson = Lesson(
@@ -178,6 +189,7 @@ def propose(
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
         trigger_task_id=up_to_task_id,
         cluster_id=cluster_id,
+        level="group" if level == "group" else "task",
         practice=practice or Stage.LEARNING_DEV in stages,
     )
     lesson.credits = _run_improver(settings, out, work, token, model or settings.pinned_model)

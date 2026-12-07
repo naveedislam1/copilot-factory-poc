@@ -46,11 +46,12 @@ from factory_poc.services import (
 )
 
 MAX_FAILED_ATTEMPTS = 2  # a task whose runs fail (not "wrong", but broken) this often needs a person
+MIN_GROUP_EVIDENCE = 2  # a group lesson needs at least this many failed or repaired runs to find a pattern
 
 
 @dataclass
 class Action:
-    kind: str  # run | propose | wait_run | wait_approval | blocked | finished
+    kind: str  # run | propose | propose_group | wait_run | wait_approval | blocked | finished
     task_id: str | None = None
     lesson_id: str | None = None
     note: str = ""
@@ -107,7 +108,9 @@ def next_action(settings: Settings, practice: bool = False) -> Action:
     if pending:
         return Action("wait_approval", lesson_id=pending.lesson_id,
                       note=f"lesson {pending.lesson_id} needs approval or rejection on the Lessons page")  # fmt: skip
-    learned_from = {x.trigger_task_id for x in all_lessons if x.practice == practice}
+    # task lessons only: a group lesson is triggered by the group's last task but does not replace its own lesson
+    learned_from = {x.trigger_task_id for x in all_lessons if x.practice == practice and x.level == "task"}
+    group_done = {x.cluster_id for x in all_lessons if x.level == "group"}
     kits = expected_kits(settings, order, practice)
     for tid in order:
         # a task is done once it was tested and (if it failed) a lesson was tried for it
@@ -118,11 +121,30 @@ def next_action(settings: Settings, practice: bool = False) -> Action:
                       and not r.excluded]  # fmt: skip
             if len(broken) >= MAX_FAILED_ATTEMPTS:
                 return Action("blocked", tid,
-                              note=f"{tid} failed to run {len(broken)} times: look at the runs, exclude them if the setup was at fault")  # fmt: skip
+                              note=f"{tid} failed to run {len(broken)} times: see the environment-repair list, repair the setup and exclude the broken runs")  # fmt: skip
             return Action("run", tid, cluster_id=_cluster_id(settings, tid))
         if tid not in learned_from and (done.resolved is False or _corrected(settings, done)):
             return Action("propose", tid, cluster_id=_cluster_id(settings, tid))
+        group_step = _group_step(settings, tid, stage, group_done)
+        if group_step:
+            return group_step
     return Action("finished", note="every task has been tested")
+
+
+def _group_step(settings: Settings, task_id: str, stage: Stage, group_done: set[str | None]) -> Action | None:
+    """After the last task of a group (clustered run only): one lesson from the whole group, if it has a pattern.
+
+    Asked once per group (a rejected lesson counts), and only when at least MIN_GROUP_EVIDENCE runs of the
+    group failed or needed a repair: with fewer there is nothing the task lessons did not already see.
+    """
+    group = cluster_of(settings, task_id)
+    if group is None or task_id != group.task_ids[-1] or group.cluster_id in group_done:
+        return None
+    seen = evidence.evidence_for(settings, task_id, (stage,), scope_ids=group.task_ids)
+    if len(seen) < MIN_GROUP_EVIDENCE:
+        return None
+    return Action("propose_group", task_id, cluster_id=group.cluster_id,
+                  note=f"group '{group.name}' is done: one lesson from all of it")  # fmt: skip
 
 
 def _cluster_id(settings: Settings, task_id: str) -> str | None:
@@ -210,12 +232,14 @@ def advance(
         rec = start_run(settings, act.task_id, practice)
         final = _wait_for(settings, rec.run_id, poll)
         act.note = f"{final.run_id}: {final.status.value}, resolved={final.resolved}"
-    elif act.kind == "propose" and act.task_id:
+    elif act.kind in ("propose", "propose_group") and act.task_id:
         extra: dict[str, Any] = {}
         if settings.track == "clusters":
             # the improver sees only the failures of this task's own group
             group = cluster_of(settings, act.task_id)
             extra = {"scope_ids": group.task_ids if group else None, "cluster_id": act.cluster_id}
+            if act.kind == "propose_group":
+                extra["level"] = "group"
         lesson = propose(
             settings, act.task_id, token, stages=(_stage(settings, practice),), practice=practice, **extra
         )
@@ -250,7 +274,7 @@ def drive(settings: Settings, token: str, practice: bool = False, poll: float = 
         log(f"{act.kind} {act.task_id or ''} {act.note}".strip())
         if act.kind in ("wait_run", "wait_approval", "blocked", "finished"):
             return act
-        if act.kind == "propose" and act.lesson_id is None:
+        if act.kind in ("propose", "propose_group") and act.lesson_id is None:
             # avoid asking again for the same task: a marker lesson is not saved, so stop and tell the person
             return Action("blocked", act.task_id, note=act.note)
 
@@ -266,7 +290,8 @@ def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
     rows = []
     for n, tid in enumerate(order, start=1):
         r = _tested(runs, tid, stage, kits[tid])
-        les = [x.lesson_id for x in all_lessons if x.trigger_task_id == tid and x.practice == practice]
+        les = [x.lesson_id + (" (group)" if x.level == "group" else "") for x in all_lessons
+               if x.trigger_task_id == tid and x.practice == practice]  # fmt: skip
         group = cluster_of(settings, tid)
         rows.append({"n": n, "task_id": tid, "cluster": group.name if group else None,
                      "result": None if r is None else ("correct" if r.resolved else "wrong"),
@@ -286,7 +311,7 @@ def continue_after_decision(settings: Settings, lesson: Lesson) -> str | None:
     if not settings.learn_auto_continue or lesson.trigger_task_id is None:
         return None
     try:
-        if next_action(settings, lesson.practice).kind not in ("run", "propose"):
+        if next_action(settings, lesson.practice).kind not in ("run", "propose", "propose_group"):
             return None
         kind = (
             "learn-clusters"
