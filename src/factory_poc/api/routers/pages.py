@@ -135,6 +135,11 @@ def run_detail(request: Request, run_id: str, settings: SettingsDep) -> HTMLResp
             "evidence": factory_run.read_evidence(d),
             "snapshots": snapshots.read(d),
             "handoff": handoff.read(d),
+            "saved": {
+                "session": (d / "session.md").is_file(),
+                "snapshots": (d / "snapshots.json").is_file(),
+                "events": (d / "session-state").is_dir(),
+            },
             "ref": handoff.reference_part(settings, record),
         },
     )

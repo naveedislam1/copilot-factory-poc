@@ -185,5 +185,6 @@ def test_pages_and_reference_api(settings, monkeypatch):
     ).unlink()  # the fake evidence is too sparse for the factory block
     run = c.get("/runs/r1").text
     assert "Reference (after scoring)" in run and "development data" in run
+    assert "Session (readable)" in run and "/api/runs/r1/session" in run and "Snapshots" in run
     assert c.get("/runs/r1/report").status_code == 200
     assert "development data" in c.get("/runs/r1/report").text.lower()
