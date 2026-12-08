@@ -120,6 +120,13 @@ def first_results(settings: Settings) -> dict[tuple[str, Configuration], SystemO
     return {k: system_output(v) for k, v in first.items()}
 
 
+def shown_setups(settings: Settings) -> tuple[tuple[Configuration, str, str], ...]:
+    """The setups to show. Plain Copilot and the Factory that learns come first; the plain Factory is an
+    optional later run, so it is left out until it has counted results."""
+    has_factory = any(cfg is Configuration.FACTORY for (_, cfg) in first_results(settings))
+    return tuple(x for x in SETUPS if x[0] is not Configuration.FACTORY or has_factory)
+
+
 def comparison(settings: Settings) -> dict[str, Any]:
     """The primary comparison on ONE eligible task set, the same for every setup that has results.
 
@@ -221,7 +228,7 @@ def summary_rows(settings: Settings) -> list[dict[str, Any]]:
     cmp = comparison(settings)
     summary = metrics.compute(settings)["summary"]
     rows = []
-    for _, key, label in SETUPS:
+    for _, key, label in shown_setups(settings):
         b = cmp["by_setup"][key]
         c = b["counts"]
         name = {"baseline": "baseline", "factory": "factory", "learning": "learning_factory"}[key]
@@ -299,7 +306,8 @@ def workbook_bytes(settings: Settings) -> bytes:
 
     ws = wb.add_worksheet("Results")
     titles = ["#", "Task", "Development data", "Different approach (review only)"]
-    for _, _, label in SETUPS:
+    setups = shown_setups(settings)
+    for _, _, label in setups:
         titles += [f"{label}: result", "task status", "outcome", "kit"]
     for c, t in enumerate(titles):
         ws.write(0, c, t, head)
@@ -309,7 +317,7 @@ def workbook_bytes(settings: Settings) -> bytes:
         ws.write(r, 2, "yes" if row["development"] else "")
         ws.write(r, 3, row["approach"], wrap)
         c = 4
-        for _, key, _ in SETUPS:
+        for _, key, _ in setups:
             ws.write(r, c, row[key])
             ws.write(r, c + 1, outcome.TASK_STATUS_LABELS.get(row[f"{key}_status"] or "", ""))
             ws.write(r, c + 2, row[f"{key}_outcome"] or "")
@@ -327,9 +335,10 @@ def workbook_bytes(settings: Settings) -> bytes:
     )
 
     ws = wb.add_worksheet("Curve")
-    cols = (("n", "Task number"), ("task_id", "Task"), ("baseline_cum_pct", "Plain Copilot (baseline) %"),
-            ("factory_cum_pct", "Factory %"), ("learning_cum_pct", "Factory that learns %"),
-            ("lessons_in_kit", "Lessons in the kit"))  # fmt: skip
+    cols = [("n", "Task number"), ("task_id", "Task")]
+    for _, key, label in setups:
+        cols.append((f"{key}_cum_pct", f"{label} %"))
+    cols.append(("lessons_in_kit", "Lessons in the kit"))
     for c, (_, title) in enumerate(cols):
         ws.write(0, c, title, head)
     for r, p in enumerate(curve, start=1):
@@ -337,10 +346,10 @@ def workbook_bytes(settings: Settings) -> bytes:
             if p.get(key) is not None:
                 ws.write(r, c, p[key])
     ws.set_column(0, 1, 22)
-    ws.set_column(2, 5, 20)
+    ws.set_column(2, len(cols), 20)
     if curve:
         chart = wb.add_chart({"type": "line"})
-        for c, key in ((2, "baseline"), (3, "factory"), (4, "learning")):
+        for c, (_, key, _) in enumerate(setups, start=2):
             chart.add_series({
                 "name": ["Curve", 0, c],
                 "categories": ["Curve", 1, 0, len(curve), 0],
@@ -390,7 +399,7 @@ def curve_svg(settings: Settings) -> str:
         "task number, oldest to latest</text>"
     )
     legend_x = left
-    for _, key, label in SETUPS:
+    for _, key, label in shown_setups(settings):
         pts = [
             (x(i), y(p[f"{key}_cum_pct"])) for i, p in enumerate(curve) if p.get(f"{key}_cum_pct") is not None
         ]
