@@ -413,3 +413,40 @@ def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
     import uvicorn
 
     uvicorn.run("factory_poc.main:app", host=host, port=port)
+
+
+@app.command("stage1")
+def stage1(what: str = "all", repeats: int = 3, parallel: int = 4, build: bool = False) -> None:
+    """Stage 1 checks: practice scenarios, skills and custom agent, parallel containers, then the note.
+
+    what: scenarios | skills | parallel | all | report. Uses a few Copilot credits per run.
+    """
+    import os
+
+    from dotenv import dotenv_values
+
+    from factory_poc.services import stage1 as st
+
+    s = get_settings()
+    if what == "report":
+        typer.echo(st.report(s))
+        return
+    token = os.environ.get("COPILOT_GITHUB_TOKEN") or dotenv_values(s.root / ".env").get(
+        "COPILOT_GITHUB_TOKEN"
+    )
+    if not token:
+        raise typer.BadParameter("COPILOT_GITHUB_TOKEN is not set in the environment or in .env")
+    if build:
+        st.build_image(s)
+    if what in ("scenarios", "all"):
+        for sc in (st.DB_SETUP, st.CODE_FIX):
+            for n in range(1, repeats + 1):
+                r = st.run_one(s, sc, n, token=token)
+                typer.echo(f"{sc.name} #{n}: {'pass' if r['passed'] else 'FAIL'} {r['seconds']}s")
+    if what in ("skills", "all"):
+        for sc in st.skill_scenarios():
+            r = st.run_one(s, sc, 1, token=token)
+            typer.echo(f"{sc.name}: {'worked' if r['passed'] else 'did not work'}")
+    if what in ("parallel", "all"):
+        typer.echo(str(st.run_parallel(s, parallel, token=token)))
+    typer.echo(st.report(s))

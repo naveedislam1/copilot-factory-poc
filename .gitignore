@@ -20,3 +20,4 @@ experiment/*.lock
 exports/
 kit-clusters/
 reference/
+stage1/
