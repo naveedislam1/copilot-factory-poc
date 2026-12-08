@@ -11,7 +11,7 @@
 <h2>What this tool does</h2>
 <p>A real bug report is given to an AI coding agent. Two ways are compared:</p>
 <ul>
-<li><b>Baseline</b>: the plain agent tries to fix the bug.</li>
+<li><b>Plain Copilot (baseline)</b>: Copilot tries to fix the bug.</li>
 <li><b>Factory</b>: the same agent inside a fixed process. It writes a test that shows the bug, fixes it, runs the related tests,
 a second AI reviews the work, and it repairs problems (at most twice) before giving a verdict: ready or not ready.</li></ul>
 <p>Afterwards a separate <b>grader</b> runs hidden tests the AI never sees. That is the real score.</p>
@@ -65,7 +65,7 @@ so a finished one is ready to show.</p>
 <li><b>Intro (30 s)</b> &mdash; open <a href="/tasks">Tasks</a>.
 <div class="say">&ldquo;These are real bug reports from the Patroni project. We give one to an AI agent and measure whether its fix is truly correct.&rdquo;</div></li>
 <li><b>Two ways (30 s)</b>
-<div class="say">&ldquo;Baseline is the plain agent. The factory wraps the same agent in a process: reproduce, fix, check, second-AI review, repair, verdict.&rdquo;</div></li>
+<div class="say">&ldquo;Plain Copilot (baseline) is Copilot with no factory. The factory wraps the same agent in a process: reproduce, fix, check, second-AI review, repair, verdict.&rdquo;</div></li>
 <li><b>Start a run (45 s)</b> &mdash; tick a task, choose the Factory practice mode, press Run selected.
 <div class="say">&ldquo;It costs about twenty to sixty cents and takes a few minutes. Practice runs never count toward results.&rdquo;</div></li>
 <li><b>The report (2 min)</b> &mdash; open the finished run, then <b>Plain-language report</b>. Scroll slowly: banner, numbers, steps, six checks, root cause, reviewer.

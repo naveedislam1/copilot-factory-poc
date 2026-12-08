@@ -4,6 +4,12 @@
   <button class="primary" onclick="if(confirm('Queue every baseline run still missing for 1 counted run per task, with {{ exp.model }}? Each run uses Copilot credits.'))act(this,'POST','/api/runs/missing',undefined,d=>d.length+' runs queued',()=>location.href='/runs')">Run missing plain Copilot baseline ({{ exp.missing_total }} runs)</button>
   <a class="btn" href="/tasks">Pick tasks to run</a>
 </div>
+<div class="card flow"><b>How the Factory works</b>
+<p class="muted" style="margin:4px 0 8px">The Orchestrator takes the next task, in benchmark order, and starts a new workspace for it. Then:</p>
+<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+<div class="card" style="margin:0"><b>Inner loop</b><br><span class="muted">Copilot reproduces the bug, changes the code, runs the checks, gets a second review and repairs. One task at a time, with the current Kit.</span></div>
+<div class="card" style="margin:0"><b>Grader</b><br><span class="muted">The benchmark tests score the final patch. Only the grader sees the hidden tests.</span></div>
+<div class="card" style="margin:0"><b>Outer loop</b><br><span class="muted">Collect what happened, diagnose, improve the Kit, check and test, then apply automatically. The new Kit version is used for the next task.</span></div></div></div>
 <div class="cols">
 <div class="card"><b>Spending cap</b>
 {% if budget.enabled %}<p><b>{{ budget.spent }}</b> of <b>{{ "%.0f"|format(budget.total) }}</b> credits spent (about ${{ "%.2f"|format(budget.usd_spent) }} of ${{ "%.0f"|format(budget.usd_total) }}){% if budget.reserved %}, plus {{ budget.reserved }} held for {{ budget.waiting }} queued or running run(s){% endif %}.</p>

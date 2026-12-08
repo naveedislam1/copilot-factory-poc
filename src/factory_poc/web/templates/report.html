@@ -67,7 +67,7 @@ The factory's own verdict is only a <i>claim</i>; the grader decides whether the
 <h2>Where all runs stand so far</h2>
 <style>.rp svg{width:100%;max-width:640px;height:auto;border-radius:8px}</style>
 {% include '_curve.html' %}
-<p class="muted">Share of tasks fixed so far, by setup, in task order. Plain agent in navy, factory in orange, learning factory in green.</p>
+<p class="muted">Share of tasks fixed so far, by setup, in task order. Plain Copilot in navy, factory in orange, factory that learns in green.</p>
 
 {% if ref.available %}<h2>After scoring: the reference</h2>
 <p>The reference diff and the discussion of the real fix were collected only after this task was scored, and were never shown to the agent. {{ ref.discussion_items }} discussion item(s) kept, {{ ref.withheld_items }} withheld by the leak filter.{% if ref.used_for_learning %} <b>This task is development data: its reference was used to write a lesson, so running it again is not an independent test.</b>{% endif %}</p>
@@ -77,7 +77,7 @@ The factory's own verdict is only a <i>claim</i>; the grader decides whether the
 <dt>Issue</dt><dd>A real bug report taken from an open-source project, written by its users.</dd>
 <dt>AI agent / AI call</dt><dd>The coding assistant (GitHub Copilot) that reads the project and edits files. Each time it is started is one call.</dd>
 <dt>Software factory</dt><dd>A fixed process around the agent: fix, check, review, repair. The aim is to catch weak patches before a person sees them.</dd>
-<dt>Baseline</dt><dd>The plain agent with no factory process. It is what the factory is compared against.</dd>
+<dt>Plain Copilot (baseline)</dt><dd>Copilot with only the issue and no factory process. It is what the factory is compared against.</dd>
 <dt>Hidden tests</dt><dd>Tests written by the project's own developers for this bug. The AI never sees them. They are the only real measure of success.</dd>
 <dt>Credits</dt><dd>What the AI service charges. About 100 credits is one US dollar.</dd>
 <dt>Ready / not ready</dt><dd>The factory's own claim that a patch is good enough to hand to a person.</dd>

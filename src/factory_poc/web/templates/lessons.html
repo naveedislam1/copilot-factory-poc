@@ -6,6 +6,7 @@
 <div class="ls">
 <h1>Lessons</h1>
 <p>A lesson is one small change to the kit, written by the AI after a task was scored. It is checked automatically (size, folders, no leaked answers, no false claims) and then applied at once as a provisional update. The kit before it is always kept, and you can reverse any lesson below. Sometimes the AI decides the kit needs no change, or that it needs further investigation: those are recorded here too.</p>
+<p class="muted"><b>Outer loop:</b> Collect &rarr; Diagnose &rarr; Improve the Kit &rarr; Check and test &rarr; Apply automatically &rarr; new Kit version for the next task.</p>
 {% for practice in [True, False] %}
 {% set L = learn[practice] %}
 <div class="card"><h3>Learning run {% if practice %}<span class="tag muted">practice: nothing counts</span>{% else %}<span class="tag ok">real: counted</span>{% endif %}</h3>

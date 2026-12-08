@@ -100,7 +100,7 @@ def test_workbook_and_graph_are_written(settings, tmp_path):
     book = zipfile.ZipFile(paths["workbook"]).read("xl/workbook.xml").decode()
     assert all(sheet in book for sheet in ("Summary", "Results", "Curve"))
     svg = paths["graph"].read_text()
-    assert svg.startswith("<svg") and "Copilot (baseline)" in svg and "Learning factory" in svg
+    assert svg.startswith("<svg") and "Plain Copilot (baseline)" in svg and "Factory that learns" in svg
 
 
 def test_download_endpoints(settings):

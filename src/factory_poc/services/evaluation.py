@@ -26,9 +26,9 @@ from factory_poc.services import dataset, metrics, outcome, reference
 from factory_poc.services.chart import smooth_path
 
 SETUPS = (
-    (Configuration.BASELINE, "baseline", "Copilot (baseline)"),
-    (Configuration.FACTORY, "factory", "Factory (fixed process, kit v0)"),
-    (Configuration.LEARNING_FACTORY, "learning", "Learning factory (the kit grows)"),
+    (Configuration.BASELINE, "baseline", "Plain Copilot (baseline)"),
+    (Configuration.FACTORY, "factory", "Factory"),
+    (Configuration.LEARNING_FACTORY, "learning", "Factory that learns and updates its kit"),
 )
 COLORS = {"baseline": "#1f2f5f", "factory": "#e08a2c", "learning": "#22aa77"}
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -248,8 +248,8 @@ def workbook_bytes(settings: Settings) -> bytes:
     )
 
     ws = wb.add_worksheet("Curve")
-    cols = (("n", "Task number"), ("task_id", "Task"), ("baseline_cum_pct", "Copilot (baseline) %"),
-            ("factory_cum_pct", "Factory %"), ("learning_cum_pct", "Learning factory %"),
+    cols = (("n", "Task number"), ("task_id", "Task"), ("baseline_cum_pct", "Plain Copilot (baseline) %"),
+            ("factory_cum_pct", "Factory %"), ("learning_cum_pct", "Factory that learns %"),
             ("lessons_in_kit", "Lessons in the kit"))  # fmt: skip
     for c, (_, title) in enumerate(cols):
         ws.write(0, c, title, head)
@@ -279,7 +279,7 @@ def workbook_bytes(settings: Settings) -> bytes:
 
 
 def curve_svg(settings: Settings) -> str:
-    """The improvement curve as a standalone SVG: Copilot, Factory and Learning factory, 0 to 100%."""
+    """The improvement curve as a standalone SVG: Plain Copilot, Factory and Factory that learns, 0 to 100%."""
     curve = curve_points(settings)
     w, h, left, top, plot_w, plot_h = 760, 400, 56, 36, 680, 280
     n = len(curve)
