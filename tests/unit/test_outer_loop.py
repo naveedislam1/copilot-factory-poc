@@ -168,7 +168,7 @@ def test_pages_and_reference_api(settings, monkeypatch):
     assert lesson.lesson_id in lessons_page
     results = c.get("/results").text
     assert (
-        "Task status" in results and "Passed after a correction" in results and "Development data" in results
+        "Task status" in results and "Passed after correction" in results and "Development data" in results
     )
     tasks = c.get("/tasks").text
     assert "Environment repair" in tasks and "Nothing to repair" in tasks

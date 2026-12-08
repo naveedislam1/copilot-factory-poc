@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block body %}
 <h1>Dashboard</h1>
 <div class="bar">
-  <button class="primary" onclick="if(confirm('Queue every baseline run still missing for 1 counted run per task, with {{ exp.model }}? Each run uses Copilot credits.'))act(this,'POST','/api/runs/missing',undefined,d=>d.length+' runs queued',()=>location.href='/runs')">Run missing baseline ({{ exp.missing_total }} runs)</button>
+  <button class="primary" onclick="if(confirm('Queue every baseline run still missing for 1 counted run per task, with {{ exp.model }}? Each run uses Copilot credits.'))act(this,'POST','/api/runs/missing',undefined,d=>d.length+' runs queued',()=>location.href='/runs')">Run missing plain Copilot baseline ({{ exp.missing_total }} runs)</button>
   <a class="btn" href="/tasks">Pick tasks to run</a>
 </div>
 <div class="cols">
@@ -13,10 +13,15 @@
 <div class="card"><b>Readiness</b>
 <table>{% for r in ready %}<tr><td>{{ r.name }}</td><td style="width:110px"><div class="meter"><i style="width:{{ (100*r.done/r.of) if r.of else 0 }}%"></i></div></td><td class="{{ 'ok' if r.ok else 'warn' }}">{{ r.done }}/{{ r.of }}</td></tr>{% endfor %}</table></div>
 <div class="card"><b>Where the experiment stands</b>
-<p>Baseline ({{ exp.model }}): <b>{{ exp.rate.resolved }} of {{ exp.rate.runs }}</b> counted runs resolved{% if exp.rate.runs %} (<b>{{ "%.0f"|format(100*exp.rate.rate) }}%</b>){% endif %}.</p>
+<p>Plain Copilot (baseline, {{ exp.model }}): <b>{{ exp.rate.resolved }} of {{ exp.rate.runs }}</b> counted runs resolved{% if exp.rate.runs %} (<b>{{ "%.0f"|format(100*exp.rate.rate) }}%</b>){% endif %}.</p>
 <p class="muted">Decision rule: {{ exp.decision }}.</p>
 <p class="muted">Needs {{ exp.missing_total }} more baseline runs to have one counted run per task.</p></div>
 </div>
+<div class="card"><b>Task status for the 21 tasks</b>
+<div class="scroll"><table><tr><th>Setup</th><th>Passed after correction</th><th>Passed without correction</th><th>Regression</th><th>Other failure / no patch</th><th>Setup/evaluator error</th></tr>
+{% for key,label in [('baseline','Plain Copilot (baseline)'),('factory','Factory'),('learning_factory','Factory that learns and updates its kit')] %}{% set o = m.task_statuses[key] %}<tr><td>{{ label }}</td><td>{{ o.passed_after_correction }}</td><td>{{ o.passed_without_correction }}</td><td>{{ o.failed_regression }}</td><td>{{ o.other_failure }}</td><td>{{ o.setup_error }}</td></tr>{% endfor %}</table></div>
+<p class="muted">A setup/evaluator error is sent for environment repair. It is not a code failure. See Results for the Excel file and graph.</p></div>
+
 {% if active %}<h2>Running now</h2>
 <table><tr><th>Run</th><th>Task</th><th>Status</th><th></th></tr>
 {% for r in active %}<tr><td><a href="/runs/{{ r.run_id }}">{{ r.run_id }}</a></td><td>{{ r.task_id }}</td><td>{{ r.status.value }}</td>

@@ -81,6 +81,7 @@ def dashboard(request: Request, settings: SettingsDep) -> HTMLResponse:
             "ready": overview.readiness(settings),
             "budget": budget.snapshot(settings),
             "exp": overview.experiment(settings),
+            "m": metrics.compute(settings),
             "summary": _compare(runs),
             "active": active,
             "recent": runs[:8],
