@@ -121,10 +121,9 @@ def first_results(settings: Settings) -> dict[tuple[str, Configuration], SystemO
 
 
 def shown_setups(settings: Settings) -> tuple[tuple[Configuration, str, str], ...]:
-    """The setups to show. Plain Copilot and the Factory that learns come first; the plain Factory is an
-    optional later run, so it is left out until it has counted results."""
-    has_factory = any(cfg is Configuration.FACTORY for (_, cfg) in first_results(settings))
-    return tuple(x for x in SETUPS if x[0] is not Configuration.FACTORY or has_factory)
+    """The setups to show everywhere: plain Copilot and the Factory that learns. The plain Factory is an optional
+    later run, not part of the first engagement, so it is never shown."""
+    return tuple(x for x in SETUPS if x[0] is not Configuration.FACTORY)
 
 
 def comparison(settings: Settings) -> dict[str, Any]:

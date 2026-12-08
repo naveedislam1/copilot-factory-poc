@@ -20,74 +20,74 @@
 <h2>Pass rate by setup (all counted runs)</h2>
 <p class="muted">Priority: Plain Copilot (baseline) and Factory that learns. The Factory without learning is an optional run for later, so it only appears here once it has results.</p>
 <table><tr><th>Setup</th><th>Runs</th><th>Fixed (hidden tests pass)</th><th>Average per task</th><th>Credits</th><th>Credits per run</th></tr>
-{% for key,label in [('baseline','Plain Copilot (baseline)')] + ([('factory','Factory')] if m.summary.factory.runs else []) + [('learning_factory','Factory that learns and updates its kit')] %}{% set s = m.summary[key] %}
+{% for key,label in [('baseline','Plain Copilot (baseline)')] + [('learning_factory','Factory that learns and updates its kit')] %}{% set s = m.summary[key] %}
 <tr><td>{{ label }}</td><td>{{ s.runs }}</td><td>{% if s.runs %}<b>{{ s.resolve_rate_pct }}%</b>{% else %}-{% endif %}</td>
 <td>{% if s.mean_task_pass_fraction is not none %}{{ "%.0f"|format(100*s.mean_task_pass_fraction) }}%{% else %}-{% endif %}</td><td>{{ s.credits }}</td><td>{{ s.credits_per_run if s.credits_per_run is not none else '-' }}</td></tr>{% endfor %}</table>
 <p class="muted">Lesson-writing cost (improver calls): {{ m.lesson_credits }} credits.</p>
 
 <h2>What happened to each run</h2>
 <table><tr><th>Setup</th><th>Passed</th><th>Regression</th><th>Other failure</th><th>No patch</th><th>Timeout</th><th>Setup/evaluator error (not in the rate)</th></tr>
-{% for key,label in [('baseline','Plain Copilot (baseline)')] + ([('factory','Factory')] if m.summary.factory.runs else []) + [('learning_factory','Factory that learns and updates its kit')] %}{% set o = m.summary[key].outcomes %}
+{% for key,label in [('baseline','Plain Copilot (baseline)')] + [('learning_factory','Factory that learns and updates its kit')] %}{% set o = m.summary[key].outcomes %}
 <tr><td>{{ label }}</td><td>{{ o.passed }}</td><td>{{ o.regression }}</td><td>{{ o.failed }}</td><td>{{ o.no_patch }}</td><td>{{ o.timeout }}</td><td>{{ o.infra_error }}</td></tr>{% endfor %}</table>
 <h2>Task status</h2>
 <table><tr><th>Setup</th>{% for st,lab in [('passed_after_correction','Passed after correction'),('passed_without_correction','Passed without correction'),('failed_regression','Regression'),('other_failure','Other failure / no patch'),('setup_error','Setup/evaluator error')] %}<th>{{ lab }}</th>{% endfor %}</tr>
-{% for key,label in [('baseline','Plain Copilot (baseline)')] + ([('factory','Factory')] if m.summary.factory.runs else []) + [('learning_factory','Factory that learns and updates its kit')] %}{% set o = m.task_statuses[key] %}
+{% for key,label in [('baseline','Plain Copilot (baseline)')] + [('learning_factory','Factory that learns and updates its kit')] %}{% set o = m.task_statuses[key] %}
 <tr><td>{{ label }}</td><td>{{ o.passed_after_correction }}</td><td>{{ o.passed_without_correction }}</td><td>{{ o.failed_regression }}</td><td>{{ o.other_failure }}</td><td>{{ o.setup_error }}</td></tr>{% endfor %}</table>
-<p class="muted">The Factory's status shows whether a correction round was needed. A setup or evaluator error is for environment repair: it is not a task failure and not part of the rate. Runs from before statuses existed show here after the backfill.</p>
+<p class="muted">The status of the Factory that learns shows whether a correction round was needed. A setup or evaluator error is for environment repair: it is not a task failure and not part of the rate. Runs from before statuses existed show here after the backfill.</p>
 {% if m.evaluation_flags %}<p class="warn"><b>Evaluation flags</b> (the evaluator could not tell, so these are not counted as clean passes):</p><table>{% for e in m.evaluation_flags %}<tr><td><a href="/runs/{{ e.run_id }}">{{ e.run_id }}</a></td><td>{{ e.flags|join('; ') }}</td></tr>{% endfor %}</table>{% endif %}
 <p class="muted">"Broke old behavior" means the issue's tests pass but tests that worked before fail. A group with no test results counts as unknown, never as passed.</p>
 
 {% if m.held_out.tasks %}<h2>Held-out tasks (kept apart until the end)</h2>
 <table><tr><th>Setup</th><th>Tasks run</th><th>Runs</th><th>Fixed</th><th>Rate</th></tr>
-{% for key,label in [('baseline','Plain Copilot (baseline)')] + ([('factory','Factory')] if m.summary.factory.runs else []) + [('learning_factory','Factory that learns and updates its kit')] %}{% set h = m.held_out.by_setup[key] %}
+{% for key,label in [('baseline','Plain Copilot (baseline)')] + [('learning_factory','Factory that learns and updates its kit')] %}{% set h = m.held_out.by_setup[key] %}
 <tr><td>{{ label }}</td><td>{{ h.tasks_run }} of {{ m.held_out.tasks|length }}</td><td>{{ h.runs }}</td><td>{{ h.resolved }}</td><td>{% if h.runs %}{{ h.rate_pct }}%{% else %}-{% endif %}</td></tr>{% endfor %}</table>
 <p class="muted">Not part of the numbers above and never used for learning. Run these once, after the sequence, on the final kit.</p>
 {% endif %}
 
 <h2>How many problems were fixed</h2>
 <div class="bars">
-{% for key,label,col in [('baseline','Plain Copilot (baseline)','#888')] + ([('factory','Factory','#4a7fd4')] if m.summary.factory.runs else []) + [('learning_factory','Factory that learns','#2a7')] %}{% set sm = m.summary[key] %}
+{% for key,label,col in [('baseline','Plain Copilot (baseline)','#888')] + [('learning_factory','Factory that learns','#2a7')] %}{% set sm = m.summary[key] %}
 <div class="bar2"><span>{{ label }}</span><div class="track"><i style="width:{{ sm.resolve_rate_pct or 0 }}%;background:{{ col }}"></i></div><b>{% if sm.runs %}{{ sm.resolve_rate_pct }}%{% else %}-{% endif %}</b></div>{% endfor %}</div>
 <p class="muted">Share of counted runs whose fix passed the hidden tests.</p>
 
 <h2>Task by task: what was fixed</h2>
 <div style="overflow-x:auto"><table class="heat">
 <tr><th></th>{% for r in m.tasks %}<th>{{ r.task_id.split('-')[-1] }}</th>{% endfor %}</tr>
-{% for key,label in [('baseline','Plain Copilot (baseline)')] + ([('factory','Factory')] if m.summary.factory.runs else []) + [('learning','Learning')] %}<tr><td class="rl">{{ label }}</td>
+{% for key,label in [('baseline','Plain Copilot (baseline)')] + [('learning','Learning')] %}<tr><td class="rl">{{ label }}</td>
 {% for r in m.tasks %}{% set v = r[key] %}<td style="background:{{ '#999' if v is none else ('#2a7' if v >= 1 else ('#d33' if v <= 0 else '#d90')) }};opacity:{{ '.45' if v is none else '1' }}" title="{{ r.task_id }}">{% if v is none %}-{% else %}{{ "%.0f"|format(100*v) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
 <tr><td class="rl">Lesson written</td>{% for r in m.tasks %}<td class="ml">{{ ('&#9650; ' ~ r.lesson_after)|safe if r.lesson_after else '' }}</td>{% endfor %}</tr></table></div>
 <p class="muted">Green: fixed every time. Red: never fixed. Amber: fixed in some repetitions. Grey: not run yet. A lesson is written after a wrong fix; look for red cells that turn green to its right.</p>
 
 <h2>What changed, task by task</h2>
 <div class="cols">
-{% for key,label,q in [('structure','Factory vs plain Copilot','Did the fixed process help?'),('learning','Factory that learns vs Factory','Did learning from earlier failures help?')] %}
+{% for key,label,q in [('learning','Factory that learns vs its first run (kit v0)','Did learning from earlier failures help?')] %}
 <div class="card"><b>{{ label }}</b><br><span class="muted">{{ q }}</span>
 <p><span class="ok">{{ m.gains[key].gain }} better</span> &middot; {{ m.gains[key].unchanged }} same &middot; <span class="bad">{{ m.gains[key].regression }} worse</span> &middot; <span class="muted">{{ m.gains[key]['not comparable'] }} not comparable yet</span></p></div>{% endfor %}</div>
 
 <h2>Factory precision and coverage (counted)</h2>
 <table><tr><th>Setup</th><th>Runs</th><th>Precision</th><th>Coverage</th></tr>
-{% for key,label in ([('factory','Factory')] if m.summary.factory.runs else []) + [('learning_factory','Factory that learns')] %}{% set b = m.precision[key] %}
+{% for key,label in [('learning_factory','Factory that learns')] %}{% set b = m.precision[key] %}
 <tr><td>{{ label }}</td><td>{{ b.runs }}</td><td>{% if b.precision.of %}{{ b.precision.n }} of {{ b.precision.of }}{% else %}-{% endif %}</td><td>{% if b.coverage.of %}{{ b.coverage.n }} of {{ b.coverage.of }}{% else %}-{% endif %}</td></tr>{% endfor %}</table>
 
 <h2>Improvement curve</h2>
 {% include '_curve.html' %}{% set pts = m.curve|selectattr('learning_cum_pct','ne',none)|list %}{% if pts %}{% set last = pts[-1] %}
-<p class="muted">Share of tasks fixed so far, counted in learning order. Dashed orange: a lesson joined the kit after that task. A line that rises above the blue one is the factory that learns improving on the fixed factory.</p>
-{% if last.learning_cum_pct is not none and last.factory_cum_pct is not none %}<p><b>So far:</b> factory that learns {{ last.learning_cum_pct }}% vs factory {{ last.factory_cum_pct }}%{% if last.baseline_cum_pct is not none %} vs baseline {{ last.baseline_cum_pct }}%{% endif %} &mdash; {{ '%+d'|format(last.learning_cum_pct - last.factory_cum_pct) }} points over the fixed factory{% if last.baseline_cum_pct is not none %}, {{ '%+d'|format(last.learning_cum_pct - last.baseline_cum_pct) }} points over the baseline{% endif %}.</p>{% endif %}
+<p class="muted">Share of tasks fixed so far, counted in learning order. Dashed orange: a lesson joined the kit after that task. A line that rises above the grey one is the factory that learns doing better than plain Copilot.</p>
+{% if last.learning_cum_pct is not none and last.baseline_cum_pct is not none %}<p><b>So far:</b> factory that learns {{ last.learning_cum_pct }}% vs plain Copilot {{ last.baseline_cum_pct }}% &mdash; {{ '%+d'|format(last.learning_cum_pct - last.baseline_cum_pct) }} points.</p>{% endif %}
 <p class="noprint"><a href="#" onclick="window.print();return false">Save this page as PDF / print</a></p>
 {% else %}<p class="muted">No learning-factory runs yet.</p>{% endif %}
 
 <h2>One row per task</h2>
-<table><tr><th>Task</th><th class="c">Baseline</th><th class="c">Factory</th><th class="c">Learning</th><th>Factory vs plain Copilot</th><th>Learning vs factory</th><th>Lesson written after</th><th>Development data</th></tr>
+<table><tr><th>Task</th><th class="c">Baseline</th><th class="c">Learning</th><th>Learning vs its first run (kit v0)</th><th>Lesson written after</th><th>Development data</th></tr>
 {% for r in m.tasks %}<tr><td><code>{{ r.task_id.split('-')[-1] }}</code></td>
-{% for k in ['baseline','factory','learning'] %}<td class="c">{% if r[k] is none %}-{% else %}{{ "%.0f"|format(100*r[k]) }}%{% endif %}</td>{% endfor %}
-<td>{{ r.structure }}</td><td>{{ r.learning_category }}{% if r.attribution %}<br><span class="muted">{{ r.attribution }}</span>{% endif %}</td><td>{{ r.lesson_after or '' }}</td><td>{% if r.development %}<span class="warn" title="The reference of this task was used to write a lesson. A later run on it is not an independent test.">yes</span>{% endif %}</td></tr>{% endfor %}</table>
+{% for k in ['baseline','learning'] %}<td class="c">{% if r[k] is none %}-{% else %}{{ "%.0f"|format(100*r[k]) }}%{% endif %}</td>{% endfor %}
+<td>{{ r.learning_category }}{% if r.attribution %}<br><span class="muted">{{ r.attribution }}</span>{% endif %}</td><td>{{ r.lesson_after or '' }}</td><td>{% if r.development %}<span class="warn" title="The reference of this task was used to write a lesson. A later run on it is not an independent test.">yes</span>{% endif %}</td></tr>{% endfor %}</table>
 {% if m.development_tasks %}<p class="muted">Development data: the reference of {{ m.development_tasks|length }} task(s) was used to write lessons. A rerun of those tasks is in-sample, not a test of whether the learning transfers.</p>{% endif %}
 
 <h2>Did a lesson cause the gain?</h2>
 {% if removal %}<p>{{ removal|length }} check(s) needed. Each reruns a task on a kit with one lesson taken out: if the fix then fails, the lesson is credited.</p>
 <ul>{% for c in removal %}<li><code>{{ c.task_id.split('-')[-1] }}</code> without {{ c.lesson_id }}</li>{% endfor %}</ul>
 <button class="primary" onclick="if(confirm('Run {{ removal|length }} removal check(s)? Each uses Copilot credits.'))act(this,'POST','/api/jobs',{kind:'removal-checks'},d=>'Started',d=>location.href='/jobs/'+d.job_id)">Run removal checks</button>
-{% else %}<p class="muted">None needed now. A check becomes needed when the factory that learns fixes a task the plain factory did not, with a lesson in the kit.</p>{% endif %}
+{% else %}<p class="muted">None needed now. A check becomes needed when the factory that learns fixes a task its own first run on kit v0 did not, with a lesson in the kit.</p>{% endif %}
 
 <h2>Lessons</h2>
 {% if m.lessons %}<table><tr><th>Lesson</th><th>From task</th><th>Status</th><th>Kit after</th><th>What it says</th></tr>

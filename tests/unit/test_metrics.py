@@ -132,7 +132,7 @@ def test_pinned_model_baseline_from_validation_counts_but_other_models_do_not(se
     assert metrics.compute(settings)["summary"]["baseline"]["runs"] == 1
 
 
-def test_curve_has_all_three_setups_and_the_page_says_how_much_better(settings: Settings) -> None:  # noqa: F811
+def test_curve_keeps_its_data_but_the_page_shows_only_baseline_and_learning(settings: Settings) -> None:  # noqa: F811
     _r(settings, "b1", 1, B, False)
     _r(settings, "f1", 1, F, False)
     _r(settings, "l1", 1, L, True)
@@ -147,4 +147,5 @@ def test_curve_has_all_three_setups_and_the_page_says_how_much_better(settings: 
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: settings
     text = TestClient(app).get("/results").text
-    assert "+50 points over the fixed factory" in text and "+50 points over the baseline" in text
+    assert "+50 points" in text and "vs plain Copilot" in text
+    assert "fixed factory" not in text and "Factory vs plain Copilot" not in text

@@ -155,7 +155,9 @@ def test_same_eligible_task_set_for_every_setup_with_exclusions_explained(settin
         cmp["by_setup"]["factory"]["active"] is False
     )  # the optional setup has no results: not part of the set
     rows = evaluation.summary_rows(settings)
-    assert rows[0]["pass_rate_pct"] == 50.0 and rows[1]["points"] == 50.0  # the optional Factory row is hidden
+    assert (
+        rows[0]["pass_rate_pct"] == 50.0 and rows[1]["points"] == 50.0
+    )  # the optional Factory row is hidden
 
 
 def test_no_patch_and_timeout_stay_in_the_denominator(settings):
@@ -176,9 +178,11 @@ def test_workbook_summary_lists_the_tasks_left_out(settings, tmp_path):
     assert "percentage points" in strings
 
 
-def test_optional_factory_setup_is_left_out_until_it_has_results(settings, tmp_path):
+def test_optional_factory_setup_is_never_shown(settings, tmp_path):
     _run(settings, "20261201T000001-a", 1)
     _run(settings, "20261202T000001-d", 1, config=Configuration.LEARNING_FACTORY)
+    # even with a counted result, the optional plain Factory is not shown in the Excel file or the graph
+    _run(settings, "20261203T000001-e", 1, config=Configuration.FACTORY)
     assert [r["setup"] for r in evaluation.summary_rows(settings)] == [
         "Plain Copilot (baseline)",
         "Factory that learns and updates its kit",
@@ -188,9 +192,3 @@ def test_optional_factory_setup_is_left_out_until_it_has_results(settings, tmp_p
     assert "Factory %" not in strings and "Factory: result" not in strings
     assert "Factory that learns and updates its kit %" in strings
     assert ">Factory<" not in evaluation.curve_svg(settings)
-    # once the optional run has a counted result it appears everywhere
-    _run(settings, "20261203T000001-e", 1, config=Configuration.FACTORY)
-    assert len(evaluation.summary_rows(settings)) == 3
-    paths = evaluation.export_results(settings, tmp_path / "b")
-    strings = zipfile.ZipFile(paths["workbook"]).read("xl/sharedStrings.xml").decode()
-    assert "Factory %" in strings and "Factory: result" in strings
