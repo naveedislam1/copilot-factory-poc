@@ -187,7 +187,7 @@ def test_runbook_page_and_mode_selector(client: TestClient) -> None:
     assert "Start a run" in html and "Plain-language report" in html and "Recording the demo video" in html
     assert 'href="/runbook"' in html  # in the navigation
     tasks = client.get("/tasks").text
-    assert "Factory practice run" in tasks and "learning_dev" in tasks
+    assert "Factory practice run" not in tasks and "Plain Copilot (baseline, counted)" in tasks
 
 
 def test_batch_accepts_configuration_and_stage(client: TestClient) -> None:

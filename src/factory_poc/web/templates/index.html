@@ -25,8 +25,8 @@
 </div>
 <div class="card"><b>Task status for the 21 tasks</b>
 <div class="scroll"><table><tr><th>Setup</th><th>Passed after correction</th><th>Passed without correction</th><th>Regression</th><th>Other failure / no patch</th><th>Setup/evaluator error</th></tr>
-{% for key,label in [('baseline','Plain Copilot (baseline)'),('factory','Factory'),('learning_factory','Factory that learns and updates its kit')] %}{% set o = m.task_statuses[key] %}<tr><td>{{ label }}</td><td>{{ o.passed_after_correction }}</td><td>{{ o.passed_without_correction }}</td><td>{{ o.failed_regression }}</td><td>{{ o.other_failure }}</td><td>{{ o.setup_error }}</td></tr>{% endfor %}</table></div>
-<p class="muted">A setup/evaluator error is sent for environment repair. It is not a code failure. See Results for the Excel file and graph.</p></div>
+{% for key,label in [('baseline','Plain Copilot (baseline)')] + ([('factory','Factory')] if m.summary.factory.runs else []) + [('learning_factory','Factory that learns and updates its kit')] %}{% set o = m.task_statuses[key] %}<tr><td>{{ label }}</td><td>{{ o.passed_after_correction }}</td><td>{{ o.passed_without_correction }}</td><td>{{ o.failed_regression }}</td><td>{{ o.other_failure }}</td><td>{{ o.setup_error }}</td></tr>{% endfor %}</table></div>
+<p class="muted">A setup/evaluator error is sent for environment repair. It is not a code failure. Priority: Plain Copilot (baseline) and Factory that learns. The Factory without learning is optional and shows here once it has results. See Results for the Excel file and graph.</p></div>
 
 {% if active %}<h2>Running now</h2>
 <table><tr><th>Run</th><th>Task</th><th>Status</th><th></th></tr>

@@ -1,9 +1,11 @@
 """Everything the UI does besides reading: start and stop runs, exclude runs, start setup jobs."""
 
+import json
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from factory_poc.api.deps import SettingsDep
@@ -211,6 +213,31 @@ def run_handoff(run_id: str, settings: SettingsDep) -> dict[str, Any]:
     if record is None:
         raise HTTPException(404, "this run has no handoff record yet")
     return record
+
+
+@router.get("/runs/{run_id}/session", response_class=PlainTextResponse)
+def run_session(run_id: str, settings: SettingsDep) -> PlainTextResponse:
+    """The readable session of a run (Copilot's own export, or the copy written from the saved events)."""
+    try:
+        run_store.load(settings, run_id)
+    except KeyError:
+        raise HTTPException(404, "unknown run") from None
+    path = run_store.run_dir(settings, run_id) / "session.md"
+    if not path.is_file():
+        raise HTTPException(404, "no session was saved for this run (marked as missing, not recreated)")
+    return PlainTextResponse(path.read_text(errors="replace"), media_type="text/markdown; charset=utf-8")
+
+
+@router.get("/runs/{run_id}/snapshots")
+def run_snapshots(run_id: str, settings: SettingsDep) -> Any:
+    try:
+        run_store.load(settings, run_id)
+    except KeyError:
+        raise HTTPException(404, "unknown run") from None
+    path = run_store.run_dir(settings, run_id) / "snapshots.json"
+    if not path.is_file():
+        raise HTTPException(404, "no snapshots were saved for this run (marked as missing, not recreated)")
+    return json.loads(path.read_text())
 
 
 @router.post("/runs/batch", response_model=list[RunRecord], status_code=202)

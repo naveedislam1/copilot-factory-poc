@@ -19,11 +19,11 @@ TASK_STATUSES = (
     "setup_error",
 )
 TASK_STATUS_LABELS = {
-    "passed_after_correction": "Passed after a correction",
-    "passed_without_correction": "Passed without a correction",
-    "failed_regression": "Failed because of a regression",
-    "other_failure": "Other failure or no patch",
-    "setup_error": "Setup or evaluator error",
+    "passed_after_correction": "Passed after correction",
+    "passed_without_correction": "Passed without correction",
+    "failed_regression": "Regression",
+    "other_failure": "Other failure / no patch",
+    "setup_error": "Setup/evaluator error",
 }
 
 

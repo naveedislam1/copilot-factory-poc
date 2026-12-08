@@ -170,6 +170,16 @@ def test_pages_and_reference_api(settings, monkeypatch):
     assert "Task status" in results and "Passed after correction" in results and "Development data" in results
     tasks = c.get("/tasks").text
     assert "Environment repair" in tasks and "Nothing to repair" in tasks
+    assert (
+        'value="factory' not in tasks and "Factory on kit v0" not in tasks
+    )  # setup 2 is not offered as a first run
+    assert "optional run for later" in results  # setup 2 is described as optional on the results page
+    run_dir = settings.runs_dir / "r1"
+    assert c.get("/api/runs/r1/session").status_code == 404  # nothing saved: marked missing, not recreated
+    (run_dir / "session.md").write_text("# a saved session\n")
+    assert c.get("/api/runs/r1/session").text.startswith("# a saved session")
+    assert c.get("/api/runs/r1/snapshots").status_code == 404
+    assert c.get("/api/runs/nope/session").status_code == 404
     (
         settings.runs_dir / "r1" / "evidence.json"
     ).unlink()  # the fake evidence is too sparse for the factory block
