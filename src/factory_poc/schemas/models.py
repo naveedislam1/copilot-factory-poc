@@ -106,6 +106,7 @@ class Lesson(BaseModel):
     hypothesis: str = ""
     exact_change: str = ""
     expected_behavior: str = ""
+    applicability: str = ""  # where it applies; kept with the lesson
     outcome_reason: str = ""  # why there was no change, or what more is needed
     reference_used: bool = False  # the reference diff and PR discussion were given to the improver
     source_note: str = ""  # provenance, kept here and never written into the kit

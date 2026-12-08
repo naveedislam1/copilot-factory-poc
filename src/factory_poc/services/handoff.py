@@ -17,6 +17,7 @@ from factory_poc.schemas.models import RunRecord, RunStatus
 from factory_poc.services import (
     dataset,
     factory_run,
+    kitstore,
     outcome,
     reference,
     run_store,
@@ -68,6 +69,29 @@ def _links(run_dir: Path) -> dict[str, str | None]:
     }
 
 
+def kit_available(settings: Settings, record: RunRecord) -> dict[str, Any]:
+    """What the kit offered the agent for this run: its contents list and files at the version that was used.
+
+    Read from the kit's own git history at the recorded commit, so a later lesson never changes what an
+    earlier run is shown to have had. Plain Copilot gets no kit.
+    """
+    if record.kit_version is None:
+        return {"note": "no kit: plain Copilot gets only the issue"}
+    repo = kitstore.kit_dir(settings)
+    try:
+        listing = kitstore.git(repo, "ls-tree", "-r", "--name-only", record.kit_version, check=False)
+        index = kitstore.git(repo, "show", f"{record.kit_version}:INDEX.md", check=False)
+    except (OSError, RuntimeError, kitstore.KitError):
+        return {"note": "the kit version used by this run could not be read"}
+    files = [f for f in listing.splitlines() if f]
+    if not files:
+        return {"note": "the kit version used by this run could not be read"}
+    groups: dict[str, list[str]] = {}
+    for f in files:
+        groups.setdefault(f.split("/")[0] if "/" in f else "(top level)", []).append(f)
+    return {"index": index[:4000], "files_by_folder": groups}
+
+
 def reference_part(settings: Settings, record: RunRecord) -> dict[str, Any]:
     """Links to the reference once it has been collected (only possible after scoring), else a plain note."""
     path = reference.reference_path(settings, record.task_id)
@@ -108,6 +132,7 @@ def build(settings: Settings, record: RunRecord, run_dir: Path) -> dict[str, Any
         "kit": {
             "configuration": record.configuration.value,
             "version": record.kit_version,
+            "available_to_the_agent": kit_available(settings, record),
             "items_loaded_by_the_agent": record.kit_items_loaded,
         },
         "work": {

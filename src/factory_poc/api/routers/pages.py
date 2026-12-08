@@ -14,6 +14,7 @@ from factory_poc.services import (
     chart,
     clustering,
     control,
+    evaluation,
     factory_run,
     handoff,
     jobs,
@@ -224,7 +225,12 @@ def results(request: Request, settings: SettingsDep) -> HTMLResponse:
     return _page(
         request,
         "results.html",
-        {"nav": "results", "m": metrics.compute(settings), "removal": removal.candidates(settings)},
+        {
+            "nav": "results",
+            "m": metrics.compute(settings),
+            "cmp": evaluation.comparison(settings),
+            "removal": removal.candidates(settings),
+        },
     )
 
 

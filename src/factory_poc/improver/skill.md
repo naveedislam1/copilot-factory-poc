@@ -44,6 +44,7 @@ by itself a mistake. Use it only to understand what the agent missed, and write 
    - "hypothesis": why you think it happened.
    - "exact_change": the exact change you made to the kit.
    - "expected_behavior": what the agent should do differently next time.
+   - "applicability": where this lesson applies: which kinds of tasks or parts of the code (a short phrase).
    - "reason": only for "no_change" or "needs_investigation": why.
    Use "no_change" when the kit already covers the weakness or the run shows no reusable weakness: leave the
    kit alone. Use "needs_investigation" when the evidence is not enough to decide. Both are fine answers.

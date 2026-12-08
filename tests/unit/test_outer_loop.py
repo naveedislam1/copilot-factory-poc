@@ -19,6 +19,7 @@ CAND = {
     "hypothesis": "It only read the primary code path.",
     "exact_change": "Added a line about checking replica slots.",
     "expected_behavior": "It checks both sides before finishing.",
+    "applicability": "Tasks that change replication slot handling.",
 }
 
 
@@ -49,6 +50,12 @@ def test_candidate_record_is_kept_in_four_parts(settings, monkeypatch):
     assert (
         lesson.exact_change == CAND["exact_change"] and lesson.expected_behavior == CAND["expected_behavior"]
     )
+
+
+def test_applicability_is_kept_with_the_lesson(settings, monkeypatch):
+    lesson = _propose(settings, monkeypatch, EDIT, CAND)
+    assert lesson.applicability == CAND["applicability"]
+    assert lessons.load(settings, lesson.lesson_id).applicability == CAND["applicability"]
 
 
 def test_without_candidate_file_the_summary_fills_the_record(settings, monkeypatch):

@@ -172,3 +172,41 @@ def test_local_commands_come_from_the_saved_session_events(tmp_path):
         "output_tail": "1 failed",
         "time": "t1",
     }
+
+
+def _kit_repo(settings: Settings) -> tuple[Path, str]:
+    import subprocess
+
+    kit = settings.kit_dir
+    (kit / "skills").mkdir(parents=True)
+    (kit / "knowledge").mkdir()
+    (kit / "INDEX.md").write_text("# Kit index (v0)\n- `skill.reproduce`\n")
+    (kit / "skills" / "reproduce.md").write_text("write a failing test first\n")
+    (kit / "knowledge" / "layout.md").write_text("project layout\n")
+    env = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(kit)]
+    subprocess.run([*env[:5], "init", "-q"], check=True, cwd=kit)  # noqa: S603
+    subprocess.run([*env, "add", "-A"], check=True)  # noqa: S603
+    subprocess.run([*env, "commit", "-qm", "v0"], check=True)  # noqa: S603
+    sha = subprocess.run(
+        [*env, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()  # noqa: S603
+    return kit, sha
+
+
+def test_handoff_lists_what_the_kit_offered_at_the_version_used(settings):
+    _, sha = _kit_repo(settings)
+    rec = _rec(outcome="passed", configuration=Configuration.FACTORY, kit_version=sha)
+    avail = handoff.build(settings, rec, settings.runs_dir / "r1")["kit"]["available_to_the_agent"]
+    assert "Kit index (v0)" in avail["index"]
+    assert avail["files_by_folder"]["skills"] == ["skills/reproduce.md"]
+    assert avail["files_by_folder"]["knowledge"] == ["knowledge/layout.md"]
+    # a later lesson changes the kit, but this run still shows what it had
+    (settings.kit_dir / "knowledge" / "layout.md").write_text("changed\n")
+    again = handoff.build(settings, rec, settings.runs_dir / "r1")["kit"]["available_to_the_agent"]
+    assert again == avail
+
+
+def test_handoff_says_plain_copilot_has_no_kit(settings):
+    rec = _rec(outcome="passed")
+    avail = handoff.build(settings, rec, settings.runs_dir / "r1")["kit"]["available_to_the_agent"]
+    assert "no kit" in avail["note"]

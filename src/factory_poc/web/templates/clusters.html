@@ -38,7 +38,7 @@
 <h3>{{ l.lesson_id }} &middot; {{ l.title or 'No title' }}
 <span class="muted" style="font-size:12px">{{ {'approved':'applied','proposed':'checked, not applied yet','rejected':'rejected by the checks','no_change':'no change needed','needs_investigation':'needs further investigation','reverted':'reversed'}[l.status] }}{{ ', group lesson' if l.level == 'group' else ', task lesson' }}</span></h3>
 <p class="muted">Learned from {{ l.source_run_ids|length }} failed run(s) of its group &middot; {{ l.credits }} credits{% if l.kit_version_after %} &middot; now clustered kit <b>{{ l.kit_version_after }}</b>{% endif %}</p>
-{% if l.observed %}<p><b>Observed:</b> {{ l.observed }}<br><b>Hypothesis:</b> {{ l.hypothesis }}<br><b>Exact change:</b> {{ l.exact_change }}<br><b>Expected behavior:</b> {{ l.expected_behavior }}</p>{% elif l.summary %}<p>{{ l.summary }}</p>{% endif %}
+{% if l.observed %}<p><b>Observed:</b> {{ l.observed }}<br><b>Hypothesis:</b> {{ l.hypothesis }}<br><b>Exact change:</b> {{ l.exact_change }}<br><b>Expected behavior:</b> {{ l.expected_behavior }}{% if l.applicability %}<br><b>Applies to:</b> {{ l.applicability }}{% endif %}</p>{% elif l.summary %}<p>{{ l.summary }}</p>{% endif %}
 {% if l.outcome_reason %}<p>{{ l.outcome_reason }}</p>{% endif %}
 {% if l.reverted_reason %}<p class="bad">Reversed: {{ l.reverted_reason }}</p>{% endif %}
 {% if l.rejected_reason %}<p class="bad">Rejected: {{ l.rejected_reason }}</p>{% endif %}

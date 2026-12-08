@@ -10,7 +10,14 @@
 <p>Only counted runs (stage main, finished, graded, not excluded). Practice runs never appear here.</p>
 
 <p class="bar noprint"><a class="btn" href="/api/results/export.xlsx">Download Excel</a> <a class="btn" href="/api/results/curve.svg">Download graph</a></p>
-<h2>Pass rate by setup</h2>
+<h2>Primary comparison: the same tasks for every setup</h2>
+<p class="muted">Only tasks that have a counted first result in every setup shown here are compared, so each rate is over the same tasks. No patch and timeouts count as not passed. Setup/evaluator errors are listed apart and are not failures. Each score is the first result on a task, with the kit used at that time.</p>
+{% if cmp.eligible_tasks %}<table><tr><th>Setup</th><th>Attempted</th><th>Eligible tasks</th><th>Passes</th><th>Pass rate</th><th>Regression</th><th>Other failure</th><th>No patch</th><th>Timeout</th><th>Setup/evaluator error</th><th>Passes vs plain Copilot</th></tr>
+{% for key,b in cmp.by_setup.items() if b.active %}<tr><td>{{ b.label }}</td><td>{{ b.attempted }}</td><td>{{ b.eligible }}</td><td><b>{{ b.passes }}</b></td><td><b>{{ b.pass_rate_pct }}%</b></td><td>{{ b.counts.regression }}</td><td>{{ b.counts.failed }}</td><td>{{ b.counts.no_patch }}</td><td>{{ b.counts.timeout }}</td><td>{{ b.infrastructure_errors }}</td>
+<td>{% if b.more_tasks_than_baseline is not none %}{{ '%+d'|format(b.more_tasks_than_baseline) }} task(s), {{ '%+.1f'|format(b.points_vs_baseline) }} percentage points{% else %}-{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No task has a counted result in every setup yet.</p>{% endif %}
+{% if cmp.left_out %}<p class="warn"><b>Tasks left out of the comparison, and why:</b></p><table>{% for e in cmp.left_out %}<tr><td><code>{{ e.task_id }}</code></td><td>{{ e.reason }}</td></tr>{% endfor %}</table>{% endif %}
+<h2>Pass rate by setup (all counted runs)</h2>
 <p class="muted">Priority: Plain Copilot (baseline) and Factory that learns. The Factory without learning is an optional run for later, so it only appears here once it has results.</p>
 <table><tr><th>Setup</th><th>Runs</th><th>Fixed (hidden tests pass)</th><th>Average per task</th><th>Credits</th><th>Credits per run</th></tr>
 {% for key,label in [('baseline','Plain Copilot (baseline)')] + ([('factory','Factory')] if m.summary.factory.runs else []) + [('learning_factory','Factory that learns and updates its kit')] %}{% set s = m.summary[key] %}

@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Configuration, RunRecord
-from factory_poc.services import dataset, metrics, outcome, reference
+from factory_poc.services import dataset, metrics, outcome, reference, run_store
 from factory_poc.services.chart import smooth_path
 
 SETUPS = (
@@ -33,8 +33,10 @@ SETUPS = (
 COLORS = {"baseline": "#1f2f5f", "factory": "#e08a2c", "learning": "#22aa77"}
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 NOTES = (
-    "Pass rate = passes / (attempted tasks - infrastructure errors). No-patch runs and timeouts are unresolved "
-    "tasks and stay in the denominator. Infrastructure errors are listed apart.",
+    "Pass rate = passes / eligible tasks. The eligible task set is the same for every setup: a task is eligible "
+    "when every setup that has results has a counted first result for it. No-patch runs and timeouts are unresolved "
+    "tasks and stay in the denominator. Setup or evaluator errors are listed apart and never count as failures. "
+    "Tasks left out are listed below with the reason.",
     "Same model, same task set and comparable work limits for every setup. The Results sheet shows the first "
     "result on each task; a rerun never replaces it.",
     "The Factory score is a sequential score: the first result on each task with the kit that existed at that "
@@ -118,6 +120,66 @@ def first_results(settings: Settings) -> dict[tuple[str, Configuration], SystemO
     return {k: system_output(v) for k, v in first.items()}
 
 
+def comparison(settings: Settings) -> dict[str, Any]:
+    """The primary comparison on ONE eligible task set, the same for every setup that has results.
+
+    A task is eligible when every setup that has results has a counted first result for it. Held-out tasks are
+    kept apart. A task left out is listed with the reason (a setup or evaluator error, or no counted result
+    yet), so every exclusion is explained. No-patch runs and timeouts are counted runs that did not pass, so
+    they stay in the denominator. Setup errors never count as failures. Each score is the first result on
+    each task, with the kit used at that time.
+    """
+    held = set(settings.held_out_tasks)
+    sequence = [t for t in task_order(settings) if t not in held]
+    first = first_results(settings)
+    configs = [c for c, _, _ in SETUPS]
+    active = [c for c in configs if any((t, c) in first for t in sequence)]
+    setup_errors: set[tuple[str, Configuration]] = {
+        (r.task_id, r.configuration)
+        for r in run_store.list_runs(settings)
+        if metrics._in_experiment(settings, r)  # noqa: SLF001
+        and (r.task_status == "setup_error" or r.outcome == "infra_error")
+    }
+    eligible = [t for t in sequence if active and all((t, c) in first for c in active)]
+    left_out = []
+    for t in sequence:
+        if t in eligible or not any((t, c) in first for c in active):
+            continue
+        why = []
+        for c in active:
+            if (t, c) not in first:
+                label = next(lab for cfg, _, lab in SETUPS if cfg is c)
+                kind = "setup or evaluator error" if (t, c) in setup_errors else "no counted result yet"
+                why.append(f"{label}: {kind}")
+        left_out.append({"task_id": t, "reason": "; ".join(why)})
+    by_setup: dict[str, Any] = {}
+    for c, key, label in SETUPS:
+        results = [first[(t, c)] for t in eligible if (t, c) in first]
+        counts = dict.fromkeys(outcome.CATEGORIES, 0)
+        for r in results:
+            if r.outcome in counts:
+                counts[r.outcome] += 1
+        passes = sum(1 for r in results if r.resolved)
+        by_setup[key] = {
+            "label": label,
+            "active": c in active,
+            "attempted": sum(1 for t in sequence if (t, c) in first),
+            "eligible": len(results),
+            "passes": passes,
+            "pass_rate_pct": round(100 * passes / len(results), 1) if results else None,
+            "counts": counts,
+            "infrastructure_errors": len({t for t, cfg in setup_errors if cfg is c and t in sequence}),
+        }
+    base = by_setup["baseline"]
+    for key, block in by_setup.items():
+        block["more_tasks_than_baseline"] = None
+        block["points_vs_baseline"] = None
+        if key != "baseline" and block["active"] and base["active"] and base["eligible"]:
+            block["more_tasks_than_baseline"] = block["passes"] - base["passes"]
+            block["points_vs_baseline"] = round(block["pass_rate_pct"] - base["pass_rate_pct"], 1)
+    return {"eligible_tasks": eligible, "left_out": left_out, "by_setup": by_setup, "held_out": sorted(held)}
+
+
 def result_rows(settings: Settings) -> list[dict[str, Any]]:
     """One row per task, in task order, with the first result of each setup."""
     first = first_results(settings)
@@ -154,24 +216,28 @@ def _approach(settings: Settings, task_id: str) -> str:
 
 
 def summary_rows(settings: Settings) -> list[dict[str, Any]]:
-    """Per setup: attempted, passes, fixed-with-regression, other failures, no-patch or timeouts, infra errors."""
+    """Per setup: attempted, passes, regressions, other failures, no-patch or timeouts, infra errors, and the
+    pass rate over the one eligible task set shared by every setup."""
+    cmp = comparison(settings)
     summary = metrics.compute(settings)["summary"]
     rows = []
     for _, key, label in SETUPS:
+        b = cmp["by_setup"][key]
+        c = b["counts"]
         name = {"baseline": "baseline", "factory": "factory", "learning": "learning_factory"}[key]
-        o = summary[name]["outcomes"]
-        attempted = sum(o.values())
-        eligible = attempted - o["infra_error"]
         rows.append(
             {
                 "setup": label,
-                "attempted": attempted,
-                "passes": o["passed"],
-                "fixed_with_regression": o["regression"],
-                "other_failures": o["failed"],
-                "no_patch_or_timeout": o["no_patch"] + o["timeout"],
-                "infrastructure_errors": o["infra_error"],
-                "pass_rate_pct": round(100 * o["passed"] / eligible, 1) if eligible else None,
+                "attempted": b["attempted"],
+                "eligible": b["eligible"],
+                "passes": b["passes"],
+                "fixed_with_regression": c["regression"],
+                "other_failures": c["failed"],
+                "no_patch_or_timeout": c["no_patch"] + c["timeout"],
+                "infrastructure_errors": b["infrastructure_errors"],
+                "pass_rate_pct": b["pass_rate_pct"],
+                "more_tasks": b["more_tasks_than_baseline"],
+                "points": b["points_vs_baseline"],
                 "credits": summary[name]["credits"],
             }
         )
@@ -185,12 +251,15 @@ def curve_points(settings: Settings) -> list[dict[str, Any]]:
 SUMMARY_COLUMNS = (
     ("setup", "Setup"),
     ("attempted", "Attempted tasks"),
-    ("passes", "Passes"),
+    ("eligible", "Eligible tasks (same set for every setup)"),
+    ("passes", "Passes (eligible tasks)"),
     ("fixed_with_regression", "Issue fixed, regression introduced"),
     ("other_failures", "Other failures"),
     ("no_patch_or_timeout", "No patch or timeout"),
     ("infrastructure_errors", "Infrastructure errors (not in the rate)"),
-    ("pass_rate_pct", "Pass rate %"),
+    ("pass_rate_pct", "Pass rate % (eligible tasks)"),
+    ("more_tasks", "Passes vs plain Copilot (tasks)"),
+    ("points", "Pass rate vs plain Copilot (percentage points)"),
     ("credits", "AI credits"),
 )
 
@@ -214,9 +283,19 @@ def workbook_bytes(settings: Settings) -> bytes:
     ws.set_column(0, 0, 34)
     ws.set_column(1, len(SUMMARY_COLUMNS) - 1, 18)
     ws.write(len(summary) + 2, 0, f"Created {datetime.now(UTC).strftime('%Y-%m-%d %H:%M UTC')}")
+    last = len(SUMMARY_COLUMNS) - 1
     for i, note in enumerate(NOTES):
-        ws.merge_range(len(summary) + 4 + i, 0, len(summary) + 4 + i, 8, note, wrap)
-        ws.set_row(len(summary) + 4 + i, 32)
+        ws.merge_range(len(summary) + 4 + i, 0, len(summary) + 4 + i, last, note, wrap)
+        ws.set_row(len(summary) + 4 + i, 46)
+    left = comparison(settings)["left_out"]
+    at = len(summary) + 5 + len(NOTES)
+    ws.write(at, 0, "Tasks left out of the comparison", head)
+    ws.write(at, 1, "Reason", head)
+    if not left:
+        ws.write(at + 1, 0, "none")
+    for i, item in enumerate(left, start=1):
+        ws.write(at + i, 0, item["task_id"])
+        ws.merge_range(at + i, 1, at + i, last, item["reason"], wrap)
 
     ws = wb.add_worksheet("Results")
     titles = ["#", "Task", "Development data", "Different approach (review only)"]

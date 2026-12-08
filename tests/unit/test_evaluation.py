@@ -122,3 +122,55 @@ def test_download_endpoints(settings):
         assert "Download Excel" in c.get("/results").text
     finally:
         app.dependency_overrides.clear()
+
+
+def test_same_eligible_task_set_for_every_setup_with_exclusions_explained(settings):
+    # plain Copilot ran tasks 1, 2, 3; the learning Factory ran 1 and 2 only, and task 3 hit a setup error there
+    _run(settings, "20261201T000001-a", 1)
+    _run(settings, "20261201T000002-b", 2, resolved=False, outcome="failed")
+    _run(settings, "20261201T000003-c", 3)
+    _run(settings, "20261202T000001-d", 1, config=Configuration.LEARNING_FACTORY)
+    _run(settings, "20261202T000002-e", 2, config=Configuration.LEARNING_FACTORY)
+    broken = _run(
+        settings,
+        "20261202T000003-f",
+        3,
+        config=Configuration.LEARNING_FACTORY,
+        resolved=None,
+        outcome="infra_error",
+        task_status="setup_error",
+    )
+    broken.status = RunStatus.FAILED
+    run_store.save(settings, broken)
+    cmp = evaluation.comparison(settings)
+    assert cmp["eligible_tasks"] == ["p__p-1", "p__p-2"]  # the same two tasks for both setups
+    assert [e["task_id"] for e in cmp["left_out"]] == ["p__p-3"]
+    assert "setup or evaluator error" in cmp["left_out"][0]["reason"]
+    base, learn = cmp["by_setup"]["baseline"], cmp["by_setup"]["learning"]
+    assert (base["eligible"], base["passes"], base["pass_rate_pct"]) == (2, 1, 50.0)
+    assert (learn["eligible"], learn["passes"], learn["pass_rate_pct"]) == (2, 2, 100.0)
+    assert learn["more_tasks_than_baseline"] == 1 and learn["points_vs_baseline"] == 50.0
+    assert learn["infrastructure_errors"] == 1 and base["attempted"] == 3
+    assert (
+        cmp["by_setup"]["factory"]["active"] is False
+    )  # the optional setup has no results: not part of the set
+    rows = evaluation.summary_rows(settings)
+    assert rows[0]["pass_rate_pct"] == 50.0 and rows[2]["points"] == 50.0
+
+
+def test_no_patch_and_timeout_stay_in_the_denominator(settings):
+    _run(settings, "20261201T000001-a", 1, resolved=False, outcome="no_patch")
+    _run(settings, "20261201T000002-b", 2, resolved=False, outcome="timeout")
+    _run(settings, "20261201T000003-c", 3)
+    base = evaluation.comparison(settings)["by_setup"]["baseline"]
+    assert base["eligible"] == 3 and base["passes"] == 1 and base["pass_rate_pct"] == 33.3
+    assert base["counts"]["no_patch"] == 1 and base["counts"]["timeout"] == 1
+
+
+def test_workbook_summary_lists_the_tasks_left_out(settings, tmp_path):
+    _run(settings, "20261201T000001-a", 1)
+    _run(settings, "20261202T000001-d", 2, config=Configuration.LEARNING_FACTORY)
+    paths = evaluation.export_results(settings, tmp_path / "out")
+    strings = zipfile.ZipFile(paths["workbook"]).read("xl/sharedStrings.xml").decode()
+    assert "Tasks left out of the comparison" in strings and "no counted result yet" in strings
+    assert "percentage points" in strings

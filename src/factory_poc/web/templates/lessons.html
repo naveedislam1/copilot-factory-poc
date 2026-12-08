@@ -36,7 +36,7 @@
 {% if l.practice %}<span class="tag muted">practice</span>{% endif %}</h3>
 <p class="muted">Learned from {{ l.source_run_ids|length }} run(s) &middot; {{ l.credits }} credits{% if l.previous_kit_version %} &middot; kit before it: <b>{{ l.previous_kit_version }}</b>{% endif %}{% if l.kit_version_after %} &middot; kit after it: <b>{{ l.kit_version_after }}</b>{% endif %}</p>
 {% if l.observed or l.hypothesis or l.exact_change or l.expected_behavior %}
-<table class="rec"><tr><th>Observed</th><td>{{ l.observed }}</td></tr><tr><th>Hypothesis</th><td>{{ l.hypothesis }}</td></tr><tr><th>Exact change</th><td>{{ l.exact_change }}</td></tr><tr><th>Expected behavior</th><td>{{ l.expected_behavior }}</td></tr></table>
+<table class="rec"><tr><th>Observed</th><td>{{ l.observed }}</td></tr><tr><th>Hypothesis</th><td>{{ l.hypothesis }}</td></tr><tr><th>Exact change</th><td>{{ l.exact_change }}</td></tr><tr><th>Expected behavior</th><td>{{ l.expected_behavior }}</td></tr>{% if l.applicability %}<tr><th>Applies to</th><td>{{ l.applicability }}</td></tr>{% endif %}</table>
 {% elif l.summary %}<p>{{ l.summary }}</p>{% endif %}
 {% if l.outcome_reason %}<p><b>{{ 'No change needed' if l.status == 'no_change' else 'Needs further investigation' }}:</b> {{ l.outcome_reason }}</p>{% endif %}
 {% if l.source_note %}<p class="muted">{{ l.source_note }}{% if l.pr_url %} Source: <a href="{{ l.pr_url }}" target="_blank" rel="noopener">{{ l.pr_url }}</a>{% endif %}</p>{% endif %}

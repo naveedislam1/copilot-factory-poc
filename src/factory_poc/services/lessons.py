@@ -272,6 +272,7 @@ def propose(
     for part in CANDIDATE_PARTS:
         setattr(lesson, part, str(cand.get(part, "")).strip())
     lesson.outcome_reason = str(cand.get("reason", "")).strip()
+    lesson.applicability = str(cand.get("applicability", "")).strip()
 
     files = kitstore.changed_files(work)
     lesson_files = [f for f in files if f != "INDEX.md"]
@@ -296,7 +297,13 @@ def propose(
             settings, lesson, f"too large: over {MAX_FILES} files or {MAX_ADDED_LINES} added lines", work
         )
     record_text = "\n".join(
-        [added, lesson.title, lesson.summary, *(getattr(lesson, p) for p in CANDIDATE_PARTS)]
+        [
+            added,
+            lesson.title,
+            lesson.summary,
+            lesson.applicability,
+            *(getattr(lesson, p) for p in CANDIDATE_PARTS),
+        ]
     )
     verdict = guard.check(settings, record_text)
     if not verdict.ok:
