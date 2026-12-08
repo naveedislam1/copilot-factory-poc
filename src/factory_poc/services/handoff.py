@@ -14,7 +14,15 @@ from typing import Any
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import RunRecord, RunStatus
-from factory_poc.services import dataset, factory_run, outcome, reference, run_store, session_events
+from factory_poc.services import (
+    dataset,
+    factory_run,
+    outcome,
+    reference,
+    run_store,
+    session_events,
+    session_markdown,
+)
 
 SESSION_FILES = ("session.md", "session-state")  # the readable export, and the CLI's own session events
 
@@ -133,6 +141,9 @@ def build(settings: Settings, record: RunRecord, run_dir: Path) -> dict[str, Any
 
 def write(settings: Settings, record: RunRecord, run_dir: Path) -> None:
     """Set the status fields and write handoff.json. Never raises: a record must not fail a run."""
+    session_markdown.ensure(
+        run_dir
+    )  # a readable session.md from the saved events (never replaces an existing one)
     try:
         ev = factory_run.read_evidence(run_dir)
         patch = run_dir / "patch.diff"
@@ -186,4 +197,11 @@ def backfill(settings: Settings, dry_run: bool = False) -> dict[str, int]:
             run_store.save(settings, record)
             status = record.task_status
         counts[status or "no_status"] = counts.get(status or "no_status", 0) + 1
+    if not dry_run:
+        written = sum(
+            session_markdown.ensure(run_store.run_dir(settings, r.run_id))
+            for r in run_store.list_runs(settings)
+        )
+        if written:
+            counts["session_markdown_written"] = written
     return counts
