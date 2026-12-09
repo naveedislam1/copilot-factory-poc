@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Matching lessons to text: the improver sees the existing ones, the agent sees the ones that fit its issue."""
 
 import pytest

@@ -1,8 +1,8 @@
 """Replay validation: before a lesson is applied, run its source task again on the candidate kit.
 
-The replay is a real run in stage learning_dev, so it is never counted anywhere. It answers one question: does
-the kit with this lesson do worse on the task the lesson came from? If the task passed before and fails now, the
-lesson hurt and is rejected. Otherwise it is applied, and the result is kept with the lesson:
+The replay is a real run in stage learning_dev, so it is never counted anywhere. It answers one question:
+does the kit with this lesson do worse on the task the lesson came from? If the task passed before and fails
+now, the lesson hurt and is rejected. Otherwise it is applied, and the result is kept with the lesson:
   fixed       the task failed before and passes with the lesson
   no_effect   the task did not pass, with or without the lesson (a lesson can still help other tasks)
   regression  the task passed before and fails now (the lesson is rejected)
