@@ -10,6 +10,7 @@ from factory_poc.schemas.models import Configuration, LessonStatus, RunRecord, R
 from factory_poc.services import dataset, evidence, lessons, run_store
 
 FACTORY = (Configuration.FACTORY, Configuration.LEARNING_FACTORY)
+VALIDATIONS = ("fixed", "no_effect", "regression", "skipped")
 
 
 def _first_runs(settings: Settings) -> list[tuple[int, RunRecord]]:
@@ -88,7 +89,7 @@ def compute(settings: Settings) -> dict[str, Any]:
             "by_status": by_status,
             "revisions": len(revised),
             "revisions_approved": sum(x.status is LessonStatus.APPROVED for x in revised),
-            "validation": {k: sum(1 for x in every if x.validation == k) for k in ("fixed", "no_effect", "regression", "skipped")},
+            "validation": {k: sum(1 for x in every if x.validation == k) for k in VALIDATIONS},
         },
         "per_lesson": per_lesson,
         "rows": rows,
