@@ -31,7 +31,7 @@ from typing import Any
 MIN_CALL_CREDITS = 30  # the Copilot CLI refuses --max-ai-credits below this
 SAFETY_SECS = 45  # kept free at the end of the wall clock for the verdict and the patch
 MIN_PHASE_SECS = 60  # a Copilot call with less time than this is skipped, not started
-BLOCKING = ("G1", "G2", "G3", "G5", "G6")
+BLOCKING = ("G1", "G2", "G3", "G5", "G6", "G7")
 KIT_PATH_RE = re.compile(r"/kit/([A-Za-z0-9_./-]+\.(?:md|sh))")
 JUNK_DIRS = ("__pycache__", ".pytest_cache")
 
@@ -252,6 +252,20 @@ def gate_root_cause(cfg: Config) -> dict[str, Any]:
     return gate("fail", "scratch/root_cause.md is missing or empty")
 
 
+SIBLINGS_RE = re.compile(r"^\s*other places checked\s*:\s*(\S.*)$", re.IGNORECASE | re.MULTILINE)
+
+
+def gate_siblings(cfg: Config) -> dict[str, Any]:
+    """G7: the agent says which other places use what it changed, and what it decided for each."""
+    p = cfg.scratch / "root_cause.md"
+    m = SIBLINGS_RE.search(p.read_text()) if p.is_file() else None
+    if m and len(m.group(1).strip()) >= 12:
+        return gate("pass", "other places named: " + m.group(1).strip()[:200])
+    return gate(
+        "fail", "root_cause.md has no 'Other places checked:' line naming the other users of what changed"
+    )
+
+
 def gate_review(cfg: Config) -> dict[str, Any]:
     p = cfg.scratch / "review.json"
     if not p.is_file():
@@ -279,6 +293,7 @@ def measure(cfg: Config) -> tuple[dict[str, dict[str, Any]], str]:
     rc, out = kit_check(cfg, "lint.sh")
     gates["G4"] = gate("pass" if rc == 0 else "fail", tail(out, 8))  # advisory, never blocks
     gates["G6"] = gate_root_cause(cfg)
+    gates["G7"] = gate_siblings(cfg)
     return gates, out_tail
 
 
@@ -309,8 +324,9 @@ def implement_prompt(problem: str, repo: str) -> str:
         "6. Before you finish, re-read the issue and your diff: what else uses what you changed,\n"
         "   and what did you not verify? Do not stop at the first plausible fix: a quick fix is a\n"
         "   warning sign.\n"
-        "7. Write the root cause in 1 to 3 sentences to /out/scratch/root_cause.md, then one more\n"
-        "   line naming the other places you checked and what you decided for each.\n"
+        "7. Write the root cause in 1 to 3 sentences to /out/scratch/root_cause.md, then add one line\n"
+        "   that starts with 'Other places checked:' and names the other places that use what you\n"
+        "   changed and what you decided for each (if there are none, say how you know).\n"
         "   If the bug truly cannot be reproduced in a unit test (it needs a real database, say), write\n"
         "   why to /out/scratch/cannot_reproduce.md instead of adding a test.\n\n"
         "Rules: do not git commit or change git history; do not edit anything under /kit; do not look up\n"
@@ -351,7 +367,8 @@ def repair_prompt(problem: str, failed: list[str], gates: dict[str, Any], test_t
         "What failed:\n" + "\n".join(lines) + "\n\n"
         "(G1 = a new test must fail on the original code and pass on the fix; G2 = nearby tests pass;\n"
         "G3 = only patroni/, tests/, docs/, features/ changed; G5 = reviewer approval, see the reasons;\n"
-        "G6 = root cause written.)\n\n"
+        "G6 = root cause written; G7 = root_cause.md has an 'Other places checked:' line naming the\n"
+        "other users of what you changed.)\n\n"
         f"## Test output (tail)\n{test_tail}\n\n## The issue\n{problem}"
     )
 

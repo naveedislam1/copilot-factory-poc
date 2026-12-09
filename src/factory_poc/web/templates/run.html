@@ -36,7 +36,7 @@
 <p class="muted">Measured by the driver from files and exit codes, not reported by the model. {{ evidence.repair_rounds }} repair round(s), {{ evidence.cost.calls }} Copilot call(s), {{ evidence.cost.credits }} credits.</p>
 <table>
 <tr><th>Check</th><th>Result</th><th>What it found</th></tr>
-{% for name, label in [('G1','Bug reproduced by a new test'),('G2','Nearby tests pass'),('G3','Only source and tests changed'),('G4','Lint (advisory)'),('G5','Reviewer approves'),('G6','Root cause written')] %}{% set g = evidence.gates.get(name) %}{% if g %}<tr><td>{{ name }} {{ label }}</td><td class="{{ 'ok' if g.status in ('pass','na') else 'bad' }}">{{ g.status }}</td><td><pre style="margin:0;white-space:pre-wrap">{{ g.detail[:400] }}</pre></td></tr>{% endif %}{% endfor %}
+{% for name, label in [('G1','Bug reproduced by a new test'),('G2','Nearby tests pass'),('G3','Only source and tests changed'),('G4','Lint (advisory)'),('G5','Reviewer approves'),('G6','Root cause written'),('G7','Other places checked')] %}{% set g = evidence.gates.get(name) %}{% if g %}<tr><td>{{ name }} {{ label }}</td><td class="{{ 'ok' if g.status in ('pass','na') else 'bad' }}">{{ g.status }}</td><td><pre style="margin:0;white-space:pre-wrap">{{ g.detail[:400] }}</pre></td></tr>{% endif %}{% endfor %}
 </table>
 {% if evidence.root_cause %}<p><b>Root cause the agent wrote:</b> {{ evidence.root_cause }}</p>{% endif %}
 {% if evidence.review.reasons %}<p><b>Reviewer:</b> {{ 'approved' if evidence.review.approved else 'rejected' }}: {{ evidence.review.reasons|join('; ') }}</p>{% endif %}{% endif %}

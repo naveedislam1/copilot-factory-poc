@@ -31,7 +31,10 @@ def add_test():
         "from patroni.foo import half\\n\\n\\ndef test_half():\\n    assert half(4) == 2\\n\\n\\n"
         "def test_half_odd():\\n    assert half(5) == 2.5\\n")
 def root_cause():
-    (scratch / "root_cause.md").write_text("Integer division dropped the fraction, so odd numbers fail.")
+    (scratch / "root_cause.md").write_text(
+        "Integer division dropped the fraction, so odd numbers fail.\\n"
+        "Other places checked: no other callers of average() in this project."
+    )
 if prompt.startswith("REVIEW TASK"):
     ok = (repo / "tests/test_foo.py").read_text().count("def test_") > 1
     why = "has a real test" if ok else "no test"
@@ -99,8 +102,8 @@ def test_good_run_is_ready_with_no_repairs(world, monkeypatch):
     ev = run(world, "good", monkeypatch)
     assert ev["verdict"]["ready"] is True and ev["verdict"]["ready_basis"] == "proven"
     assert ev["repair_rounds"] == 0 and ev["first_failed_gate"] is None
-    assert {g: ev["gates"][g]["status"] for g in ("G1", "G2", "G3", "G5", "G6")} == dict.fromkeys(
-        ("G1", "G2", "G3", "G5", "G6"), "pass"
+    assert {g: ev["gates"][g]["status"] for g in ("G1", "G2", "G3", "G5", "G6", "G7")} == dict.fromkeys(
+        ("G1", "G2", "G3", "G5", "G6", "G7"), "pass"
     )
     assert ev["scorers"]["repro_failed_before"] is True and ev["scorers"]["repro_passed_after"] is True
     assert ev["resolved"] is None  # the harness fills this after grading, never the driver
@@ -148,7 +151,9 @@ def test_unreproducible_bug_can_be_ready_but_is_labelled_reasoned(world, monkeyp
     (world.repo / "tests/test_foo.py").write_text(
         (world.repo / "tests/test_foo.py").read_text() + "\n\ndef test_odd():\n    assert half(5) == 2.5\n"
     )
-    (world.scratch / "root_cause.md").write_text("Integer division dropped the fraction here.")
+    (world.scratch / "root_cause.md").write_text(
+        "Integer division dropped the fraction here.\nOther places checked: none other use this helper."
+    )
     gates, _ = d.measure(world)
     assert gates["G1"]["status"] == "na" and gates["G1"]["basis"] == "reasoned"
     assert d.failed_gates({**gates, "G5": {"status": "pass", "detail": ""}}) == []
@@ -162,7 +167,13 @@ def test_helpers():
     )
     merged = d.merge_usage([{"totalNanoAiu": 1, "a": {"n": 2}}, {"totalNanoAiu": 3, "a": {"n": 4}}])
     assert merged == {"totalNanoAiu": 4, "a": {"n": 6}}
-    assert d.failed_gates({"G1": {"status": "fail"}, "G2": {"status": "pass"}}) == ["G1", "G3", "G5", "G6"]
+    assert d.failed_gates({"G1": {"status": "fail"}, "G2": {"status": "pass"}}) == [
+        "G1",
+        "G3",
+        "G5",
+        "G6",
+        "G7",
+    ]
 
 
 def test_root_cause_gate_needs_a_real_sentence(world):
@@ -236,3 +247,16 @@ def test_prompts_ask_for_investigation_and_the_reviewer_rejects_open_gaps() -> N
     )
     assert "set approved to false" in rev and "Approve only when you have no open gap" in rev
     assert "sibling paths" in d.repair_prompt("issue", ["G5"], {"G5": {"detail": "x"}}, "")
+
+
+def test_sibling_gate_needs_the_other_places_line(world):
+    world.scratch.mkdir(parents=True, exist_ok=True)
+    (world.scratch / "root_cause.md").write_text("The slot was dropped before the replica caught up.")
+    assert d.gate_siblings(world)["status"] == "fail"
+    (world.scratch / "root_cause.md").write_text("The slot was dropped early.\nOther places checked: x")
+    assert d.gate_siblings(world)["status"] == "fail"  # too short to say anything
+    (world.scratch / "root_cause.md").write_text(
+        "The slot was dropped early.\n"
+        "Other places checked: slots.py cleanup uses the same filter; changed it too."
+    )
+    assert d.gate_siblings(world)["status"] == "pass"

@@ -39,6 +39,11 @@ CHECKS = [
         "A fresh AI that did not write the fix read the change and decided if it is sound.",
     ),
     ("G6", "The root cause is written down", "The agent explained in plain words why the bug happened."),
+    (
+        "G7",
+        "Other places that use the change were checked",
+        "The agent named the other places that use what it changed and what it decided for each.",
+    ),
 ]
 
 PHASE_TEXT = {
