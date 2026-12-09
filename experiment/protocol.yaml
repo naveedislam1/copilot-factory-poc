@@ -1,5 +1,5 @@
 # Everything here must not change during a measurement. Changing anything = new protocol version.
-protocol_version: "0.6"   # 0.6: the driver prompt no longer names the repository (the kit and its profile say which directories are source); the loop is unchanged. 0.5: better inner-loop prompts (investigate siblings, read the whole check output, reviewer rejects open gaps) and a new blocking gate G7 (names the other places checked); the loop is unchanged (2026-12-09)
+protocol_version: "0.6"   # 0.6: the driver prompt no longer names the repository (the kit and its profile say which directories are source) and the lessons that match the issue are put into the implement prompt; the loop is unchanged. 0.5: better inner-loop prompts (investigate siblings, read the whole check output, reviewer rejects open gaps) and a new blocking gate G7 (names the other places checked); the loop is unchanged (2026-12-09)
                           # 0.4: code location is the {repo_path} parameter; prompt text unchanged (2026-12-04)
                           # 0.3: factory driver frozen (2026-11-27)
 dataset:
@@ -31,7 +31,7 @@ factory:
   # tests/unit/test_driver.py fails if the file no longer matches.
   driver:
     path: src/factory_poc/driver/driver.py
-    sha256: b8cbb8370d3dd4694dd7a97e8ab527336b043c84e597e62cf696c4d904f426af
+    sha256: 6755dfc38727776d120ba0c55c24d7c3e841d1346997c6aff2f1e900882787c6
     frozen_on: "2026-12-09"
   budgets:                          # defaults in config.py; per Copilot call and per run
     minutes: {implement: 18, review: 4, repair: 7}
@@ -42,5 +42,10 @@ factory:
   prototype_tasks_seen: [patroni__patroni-3370, patroni__patroni-3310, patroni__patroni-3207]
 # Kept apart until the end: the learning run skips these and the improver never sees them. Run them once at the
 # end (baseline, factory on v0, learning factory on the final kit) for a score that is not in-sample.
-# Empty until chosen. Choose by task id before the first full learning run; never from results.
-held_out_tasks: []
+held_out_tasks: [patroni__patroni-3072, patroni__patroni-3139, patroni__patroni-3216, patroni__patroni-3373]
+# Chosen by a fixed rule before the run, never from results: every fifth task in time order (5th, 10th, 15th, 20th).
+learning:
+  # Before a lesson is applied, its source task is run again on the candidate kit (stage learning_dev, never
+  # counted). The lesson is rejected if the task passed before and fails now; otherwise it is applied and the
+  # replay result (fixed / no_effect) is kept with the lesson.
+  validate_lessons: true

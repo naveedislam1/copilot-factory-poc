@@ -22,6 +22,38 @@ def build_image(task_id: str, claude_version: str = "") -> None:
     typer.echo(images.build_image(s, dataset.get_task(s, task_id), claude_version))
 
 
+@app.command("run-held-out")
+def run_held_out() -> None:
+    """After learning has finished: run each held-out task once on the final kit."""
+    from factory_poc.services import orchestrator
+
+    done = orchestrator.run_held_out(get_settings())
+    typer.echo(f"ran {len(done)} held-out task(s): {', '.join(done) or 'none left'}")
+
+
+@app.command("learning-metrics")
+def learning_metrics() -> None:
+    """Is the learning working? Pass and first-pass counts, lesson reuse, revisions and validations."""
+    from factory_poc.services import learning_metrics as lm
+
+    m = lm.compute(get_settings())
+    for k in ("first_half", "second_half", "all"):
+        b = m[k]
+        typer.echo(f"{k:11} runs {b['runs']:2}  passes {b['passes']:2}  first-pass {b['first_pass']:2}  "
+                   f"credits {b['avg_credits']}  minutes {b['avg_minutes']}")  # fmt: skip
+    lz = m["lessons"]
+    typer.echo(f"lessons by status: {lz['by_status']}")
+    typer.echo(
+        f"second attempts {lz['revisions']} (approved {lz['revisions_approved']}); replay {lz['validation']}"
+    )
+    for x in m["per_lesson"]:
+        given = f"given to {x['offered']}/{x['later_runs']} later runs (passed {x['pass_offered']})"
+        rest = f"not given {x['not_offered']} (passed {x['pass_not_offered']})"
+        kind = f"[{x['generality']}, replay {x['validation']}]"
+        typer.echo(f"  {x['lesson_id']} {given}; {rest} {kind} {x['title'][:50]}")
+    typer.echo(m["note"])
+
+
 @app.command("kit-init")
 def kit_init(repo: str = "patroni") -> None:
     """Create the starting kit (v0) for a repository: generic core plus its pack. Kit folder must be empty."""

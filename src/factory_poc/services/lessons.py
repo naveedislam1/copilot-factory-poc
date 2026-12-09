@@ -31,6 +31,7 @@ from factory_poc.services import (
     kitstore,
     outcome,
     reference,
+    relevance,
     run_store,
     validation,
 )
@@ -202,7 +203,44 @@ def _reject_now(settings: Settings, lesson: Lesson, reason: str, work: Path) -> 
     return lesson
 
 
-def propose(
+# A rejection the improver can fix with one more try. Anything else (an empty change, a refusal) is final.
+REVISABLE = (
+    "incomplete candidate record",
+    "generality must be",
+    "lesson is in the wrong place",
+    "too large",
+    "the change touched files outside",
+    "guard:",
+    "claims check",
+)
+REVISION_NOTE = (
+    "YOUR PREVIOUS ATTEMPT WAS REJECTED, for this reason: {reason}\n"
+    "Make the change again so that it passes. Fix exactly that problem. Do not widen the change, and keep the same\n"
+    "idea unless the reason says the idea itself was wrong.\n\n"
+)
+
+
+def propose(settings: Settings, up_to_task_id: str, token: str, **kw: Any) -> Lesson | None:
+    """Make one lesson from the latest failures. A rejection that can be fixed gets one more attempt, with the
+    reason given to the improver. The rejected lesson stays in the history; the second one says what it revises."""
+    first = _propose_once(settings, up_to_task_id, token, **kw)
+    if first is None or first.status is not LessonStatus.REJECTED:
+        return first
+    reason = first.rejected_reason or ""
+    if not any(reason.startswith(k) or k in reason for k in REVISABLE):
+        return first
+    second = _propose_once(
+        settings,
+        up_to_task_id,
+        token,
+        note=REVISION_NOTE.format(reason=reason),
+        revises=first.lesson_id,
+        **kw,
+    )
+    return second or first
+
+
+def _propose_once(
     settings: Settings,
     up_to_task_id: str,
     token: str,
@@ -212,8 +250,10 @@ def propose(
     scope_ids: list[str] | None = None,
     cluster_id: str | None = None,
     level: str = "task",
+    note: str = "",
+    revises: str | None = None,
 ) -> Lesson | None:
-    """Make one lesson from the latest failures up to this task. None when there is nothing to learn from.
+    """One attempt at a lesson. None when there is nothing to learn from.
 
     `scope_ids` limits the evidence to those tasks in their order (the clustered run passes one group).
     """
@@ -234,8 +274,10 @@ def propose(
         next(i["run_id"] for i in items if i["task_id"] == up_to_task_id),
         reference.reference_text(ref_data),
     ) if ref_data else None  # fmt: skip
-    (out / "evidence" / "evidence.md").write_text(evidence_text(items, handoffs, ref_block))
-    prompt = SKILL.read_text()
+    text = evidence_text(items, handoffs, ref_block)
+    (out / "evidence" / "evidence.md").write_text(text)
+    (out / "evidence" / "existing_lessons.md").write_text(relevance.existing_page(settings, text))
+    prompt = note + SKILL.read_text()
     if level == "group":
         prompt = GROUP_NOTE + prompt
     (out / "prompt.txt").write_text(prompt)
@@ -250,6 +292,7 @@ def propose(
         branch=branch,
         created_at=datetime.now(UTC).isoformat(timespec="seconds"),
         trigger_task_id=up_to_task_id,
+        revises=revises,
         cluster_id=cluster_id,
         level="group" if level == "group" else "task",
         practice=practice or Stage.LEARNING_DEV in stages,

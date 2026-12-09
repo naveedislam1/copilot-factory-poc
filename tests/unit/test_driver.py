@@ -260,3 +260,22 @@ def test_sibling_gate_needs_the_other_places_line(world):
         "Other places checked: slots.py cleanup uses the same filter; changed it too."
     )
     assert d.gate_siblings(world)["status"] == "pass"
+
+
+def test_matched_lessons_go_into_the_prompt_and_an_empty_match_adds_nothing(world):
+    (world.out / "relevant").mkdir(parents=True, exist_ok=True)
+    page = world.out / "relevant" / "RELEVANT.md"
+    page.write_text(
+        "# Earlier lessons that match this issue\n\nRead these.\n\n- L001: Trace the loop\n  Check: callers\n"
+    )
+    text = d.read_lessons(world)
+    assert "L001: Trace the loop" in text and "Earlier lessons that match" not in text
+    assert "L001: Trace the loop" in d.implement_prompt("issue", "/repo", text)
+    page.write_text(
+        "# Earlier lessons that match this issue\n\nRead these.\n\nNo earlier lesson matches this issue.\n"
+    )
+    assert d.read_lessons(world) == "" and "Earlier lessons matched" not in d.implement_prompt(
+        "issue", "/repo", ""
+    )
+    page.unlink()
+    assert d.read_lessons(world) == ""

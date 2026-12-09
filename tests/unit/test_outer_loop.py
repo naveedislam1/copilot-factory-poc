@@ -9,8 +9,8 @@ from test_lessons import _fake_improver, _run
 from test_lessons import settings as settings  # noqa: F401  (shared fixture)
 
 from factory_poc.config import Settings
-from factory_poc.schemas.models import LessonStatus
-from factory_poc.services import kitstore, lessons, orchestrator, reference
+from factory_poc.schemas.models import LessonStatus, RunStatus
+from factory_poc.services import kitstore, lessons, orchestrator, reference, run_store
 
 EDIT = {"knowledge/slots.md": "# slots\nline one\nCheck replica slots too.\n"}
 CAND = {
@@ -230,3 +230,183 @@ def test_a_general_lesson_cannot_go_in_the_repository_knowledge(settings, monkey
 def test_a_repo_lesson_cannot_go_in_the_general_habits(settings, monkeypatch):
     lesson = _propose(settings, monkeypatch, {"companion/engineering.md": "# e\nCheck both sides.\n"}, CAND)
     assert lesson.status is LessonStatus.REJECTED and "wrong place" in lesson.rejected_reason
+
+
+def _two_step_improver(first_cand, second_cand):
+    """The improver answers the first call with one candidate and the second call with another."""
+    calls = []
+
+    def run(s, out, work, token, model):
+        base = _fake_improver(EDIT)
+        credits = base(s, out, work, token, model)
+        calls.append((out / "prompt.txt").read_text())
+        (out / "candidate.json").write_text(json.dumps(first_cand if len(calls) == 1 else second_cand))
+        return credits
+
+    run.calls = calls
+    return run
+
+
+def test_a_fixable_rejection_gets_one_more_attempt_with_the_reason(settings, monkeypatch):
+    _run(settings, "r1", 1, False)
+    fake = _two_step_improver({**CAND, "trigger": ""}, CAND)
+    monkeypatch.setattr(lessons, "_run_improver", fake)
+    second = lessons.propose(settings, "patroni__patroni-1", "tok")
+    assert len(fake.calls) == 2 and "YOUR PREVIOUS ATTEMPT WAS REJECTED" in fake.calls[1]
+    assert "trigger" in fake.calls[1] and "YOUR PREVIOUS ATTEMPT" not in fake.calls[0]
+    first = lessons.load(settings, second.revises)
+    assert first.status is LessonStatus.REJECTED  # kept as history
+    assert second.status is LessonStatus.PROPOSED and second.revises == first.lesson_id
+
+
+def test_a_second_rejection_is_final(settings, monkeypatch):
+    _run(settings, "r1", 1, False)
+    fake = _two_step_improver({**CAND, "trigger": ""}, {**CAND, "trigger": ""})
+    monkeypatch.setattr(lessons, "_run_improver", fake)
+    second = lessons.propose(settings, "patroni__patroni-1", "tok")
+    assert len(fake.calls) == 2 and second.status is LessonStatus.REJECTED
+
+
+def test_an_empty_change_is_not_retried(settings, monkeypatch):
+    lesson = _propose(settings, monkeypatch, {}, None, summary="")
+    assert lesson.status is LessonStatus.REJECTED and lesson.revises is None
+
+
+def test_the_improver_is_shown_the_lessons_that_already_exist(settings, monkeypatch):
+    first = _propose(settings, monkeypatch, EDIT, CAND)
+    lessons.approve(settings, first.lesson_id)
+    _run(settings, "r2", 2, False)
+    seen = {}
+
+    def run(s, out, work, token, model):
+        seen["text"] = (out / "evidence" / "existing_lessons.md").read_text()
+        return 0.0
+
+    monkeypatch.setattr(lessons, "_run_improver", run)
+    lessons.propose(settings, "patroni__patroni-2", "tok")
+    assert (
+        first.title in seen["text"] or first.lesson_id in seen["text"] or "No existing lesson" in seen["text"]
+    )
+
+
+# ---- replay validation -------------------------------------------------------------------------------------
+
+
+def _validating(settings: Settings) -> None:
+    (settings.root / "experiment" / "protocol.yaml").write_text(
+        "model:\n  copilot: pinned-model\nlearning:\n  validate_lessons: true\n"
+    )
+
+
+def _replay_gives(settings: Settings, resolved: bool | None, status="done"):
+    """A replacement for the function that starts the replay run: it records a finished run."""
+    from test_lessons import _run
+
+    from factory_poc.schemas.models import Stage
+
+    seen = {}
+
+    def start(replay_settings, task_id, commit):
+        seen.update(task_id=task_id, commit=commit, kit=replay_settings.kit_dir)
+        _run(settings, "replay1", int(task_id.rsplit("-", 1)[1]), bool(resolved), stage=Stage.LEARNING_DEV)
+        r = run_store.load(settings, "replay1")
+        r.resolved = resolved
+        r.status = RunStatus(status)
+        run_store.save(settings, r)
+        return r
+
+    start.seen = seen
+    return start
+
+
+def test_a_lesson_that_fixes_its_own_task_is_marked_fixed(settings, monkeypatch):
+    from factory_poc.services import replay
+
+    _validating(settings)
+    lesson = _propose(settings, monkeypatch, EDIT, CAND)
+    start = _replay_gives(settings, True)
+    out = replay.validate(settings, lesson, poll=0, start=start)
+    assert (
+        out.status is LessonStatus.PROPOSED
+        and out.validation == "fixed"
+        and out.validation_run_id == "replay1"
+    )
+    assert start.seen["task_id"] == "patroni__patroni-1" and start.seen["kit"] != settings.kit_dir
+    assert lessons.load(settings, lesson.lesson_id).validation == "fixed"
+
+
+def test_a_lesson_that_changes_nothing_is_still_applied_but_marked(settings, monkeypatch):
+    from factory_poc.services import replay
+
+    _validating(settings)
+    lesson = _propose(settings, monkeypatch, EDIT, CAND)
+    out = replay.validate(settings, lesson, poll=0, start=_replay_gives(settings, False))
+    assert out.status is LessonStatus.PROPOSED and out.validation == "no_effect"
+
+
+def test_a_lesson_that_breaks_a_passing_task_is_rejected(settings, monkeypatch):
+    from factory_poc.services import replay
+
+    _validating(settings)
+    lesson = _propose(settings, monkeypatch, EDIT, CAND)
+    src = run_store.load(settings, "r1")
+    src.resolved = (
+        True  # the source task had passed (it was only learned from because a repair round was needed)
+    )
+    run_store.save(settings, src)
+    out = replay.validate(settings, lesson, poll=0, start=_replay_gives(settings, False))
+    assert out.status is LessonStatus.REJECTED and "replay check" in out.rejected_reason
+    assert out.validation == "regression" and kitstore.is_clean(settings)
+
+
+def test_a_replay_that_cannot_finish_is_skipped_not_a_rejection(settings, monkeypatch):
+    from factory_poc.services import replay
+
+    _validating(settings)
+    lesson = _propose(settings, monkeypatch, EDIT, CAND)
+    out = replay.validate(settings, lesson, poll=0, start=_replay_gives(settings, None, status="failed"))
+    assert out.status is LessonStatus.PROPOSED and out.validation == "skipped"
+
+
+def test_validation_is_off_unless_the_protocol_turns_it_on(settings, monkeypatch):
+    from factory_poc.services import replay
+
+    lesson = _propose(settings, monkeypatch, EDIT, CAND)
+    called = []
+    out = replay.validate(settings, lesson, poll=0, start=lambda *a: called.append(a))
+    assert out.validation == "skipped" and not called
+
+
+# ---- held-out tasks ----------------------------------------------------------------------------------------
+
+
+def test_held_out_tasks_are_run_once_on_the_final_kit_after_learning(settings):
+    from test_lessons import _run
+
+    (settings.root / "experiment" / "protocol.yaml").write_text(
+        "model:\n  copilot: pinned-model\nheld_out_tasks: [patroni__patroni-2]\n"
+    )
+    assert orchestrator.task_order(settings) == [f"patroni__patroni-{i}" for i in (1, 3, 4)]
+    with pytest.raises(ValueError, match="not finished"):
+        orchestrator.run_held_out(settings, poll=0, log=lambda _m: None)
+    v0 = orchestrator._v0_commit(settings)  # noqa: SLF001
+    for rid, n in (("a", 1), ("c", 3), ("d", 4)):
+        _run(settings, rid, n, True)
+        r = run_store.load(settings, rid)
+        r.kit_version = v0
+        run_store.save(settings, r)
+    started = []
+
+    def start(s, task_id, practice):
+        started.append(task_id)
+        _run(s, "held", 2, False)
+        r = run_store.load(s, "held")
+        r.kit_version = kitstore.head_commit(s)
+        run_store.save(s, r)
+        return r
+
+    done = orchestrator.run_held_out(settings, poll=0, log=lambda _m: None, start_run=start)
+    assert done == started == ["patroni__patroni-2"]
+    assert (
+        orchestrator.run_held_out(settings, poll=0, log=lambda _m: None, start_run=start) == []
+    )  # not repeated

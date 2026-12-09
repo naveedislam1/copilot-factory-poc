@@ -18,6 +18,15 @@ discussion people had about it, with who wrote each comment and when. It is evid
 Discussions can be incomplete or disagree. A difference between the agent's patch and the reference patch is not
 by itself a mistake. Use it only to understand what the agent missed, and write the lesson as a general habit.
 
+## Lessons that already exist
+/evidence/existing_lessons.md lists approved lessons that look like these failures. Read it before you write.
+- If one already covers the weakness and the runs show the agent still failed it, that lesson was too weak or
+  too hidden: strengthen THAT lesson's text in place (make the trigger clearer, the checks more concrete). Do not
+  add a second lesson about the same thing.
+- If one already covers it and the runs do not show the weakness again, answer "no_change".
+- If two existing lessons overlap, merge them into one instead of adding a third.
+- Add a new lesson only for a weakness none of them covers.
+
 ## What a good lesson is
 - Principle-level: a general habit, rule or piece of background knowledge. Not a recipe for one bug.
 - Carried out, not only described: say WHEN it applies (a trigger in the words of an issue) and the concrete

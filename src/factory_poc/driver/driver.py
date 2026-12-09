@@ -304,7 +304,20 @@ def failed_gates(gates: dict[str, dict[str, Any]]) -> list[str]:
 # ---------------------------------------------------------------- prompts
 
 
-def implement_prompt(problem: str, repo: str) -> str:
+def read_lessons(cfg: Config) -> str:
+    """The lessons the harness matched to this issue (a file it wrote before the run); "" when none match."""
+    p = cfg.out / "relevant" / "RELEVANT.md"
+    text = p.read_text(errors="replace") if p.is_file() else ""
+    return "" if "No earlier lesson matches" in text else text.split("\n\n", 2)[-1]
+
+
+def implement_prompt(problem: str, repo: str, lessons: str = "") -> str:
+    extra = (
+        "Earlier lessons matched to this issue (selected for you; carry out their checks while you work):\n\n"
+        f"{lessons.strip()}\n\n"
+        if lessons.strip()
+        else ""
+    )
     return (
         f"Resolve the following issue in the repository at {repo}.\n\n"
         "Work like a careful engineer, in this order:\n"
@@ -332,6 +345,7 @@ def implement_prompt(problem: str, repo: str) -> str:
         "Rules: do not git commit or change git history; do not edit anything under /kit; do not look up\n"
         "the project's upstream fix or pull requests on the internet; change only the project's\n"
         "source, tests and docs (the source-only check in the kit tells you).\n\n"
+        f"{extra}"
         f"The issue:\n\n{problem}"
     )
 
@@ -465,7 +479,7 @@ class Driver:
         test_tail = ""
         timeout_phase = None
 
-        prompt = implement_prompt(self.problem, str(cfg.repo))
+        prompt = implement_prompt(self.problem, str(cfg.repo), read_lessons(cfg))
         impl = self.call("implement", prompt, cfg.implement_secs, cfg.credits_implement)
         if impl.get("skipped"):
             timeout_phase = f"{impl['skipped']} in implement"

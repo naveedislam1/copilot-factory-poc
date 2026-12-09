@@ -32,7 +32,7 @@ input[type=text],input[type=number],select{font:inherit;font-size:13px;padding:4
 code{font-size:12.5px}
 </style></head><body>
 <nav><div class="in"><b>Copilot Factory POC</b>
-{% for key,label,href in [('dashboard','Dashboard','/'),('tasks','Tasks','/tasks'),('runs','Runs','/runs'),('results','Results','/results'),('clusters','Clusters','/clusters'),('lessons','Lessons','/lessons'),('kit','Kit','/kit'),('jobs','Jobs','/jobs'),('system','System','/system'),('runbook','Runbook','/runbook')] %}
+{% for key,label,href in [('dashboard','Dashboard','/'),('tasks','Tasks','/tasks'),('runs','Runs','/runs'),('results','Results','/results'),('clusters','Clusters','/clusters'),('lessons','Lessons','/lessons'),('learning','Learning','/learning'),('kit','Kit','/kit'),('jobs','Jobs','/jobs'),('system','System','/system'),('runbook','Runbook','/runbook')] %}
 <a href="{{ href }}" class="{{ 'on' if nav == key else '' }}">{{ label }}</a>{% endfor %}
 <a href="/docs" style="margin-left:auto">API</a></div></nav>
 <main>{% block body %}{% endblock %}</main><div id="toast"></div>

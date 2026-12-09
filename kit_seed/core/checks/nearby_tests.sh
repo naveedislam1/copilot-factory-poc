@@ -10,6 +10,7 @@ reminder() {  # $1 = one-line result
   echo "nearby tests: $1"
   echo "other places that use what you changed: ${sib:-none found, but check callers yourself} (full list: bash /kit/checks/siblings.sh)"
   echo "open /kit/knowledge/cases.md for earlier cases in your area, and say in your verdict which sibling paths you checked"
+  echo "read /out/relevant/RELEVANT.md (earlier lessons that match your issue) and carry out their checks"
   echo "a quick fix is a warning sign: re-read the issue and your diff, and test the real behaviour, before calling it ready"
 }
 test_for() {  # name of a module -> a test file that looks like it

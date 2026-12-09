@@ -18,6 +18,7 @@ from factory_poc.services import (
     factory_run,
     handoff,
     jobs,
+    learning_metrics,
     lessons,
     metrics,
     orchestrator,
@@ -218,6 +219,11 @@ def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
             "learn_job": running[0] if running else None,
         },
     )
+
+
+@router.get("/learning", response_class=HTMLResponse)
+def learning_page(request: Request, settings: SettingsDep) -> HTMLResponse:
+    return _page(request, "learning.html", {"nav": "learning", "m": learning_metrics.compute(settings)})
 
 
 @router.get("/results", response_class=HTMLResponse)

@@ -81,6 +81,15 @@ class Settings(BaseSettings):
         return [str(t) for t in ((proto or {}).get("held_out_tasks") or [])]
 
     @property
+    def validate_lessons(self) -> bool:
+        """Replay a lesson's source task on the candidate kit before it is applied (protocol.yaml)."""
+        import yaml
+
+        path = self.root / "experiment" / "protocol.yaml"
+        proto = yaml.safe_load(path.read_text()) if path.is_file() else {}
+        return bool(((proto or {}).get("learning") or {}).get("validate_lessons", False))
+
+    @property
     def tasks_dir(self) -> Path:
         return self.root / "tasks"
 

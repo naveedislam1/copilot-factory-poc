@@ -35,6 +35,11 @@ KINDS: dict[str, tuple[list[str], bool, str]] = {
         "Grader check on all Patroni tasks: gold passes, no-op fails (about 4.5 min per task)",
     ),
     "preflight": (["preflight"], True, "Grader check on one task"),
+    "run-held-out": (
+        ["run-held-out"],
+        False,
+        "After learning has finished: run each held-out task once on the final kit",
+    ),
     "validation-status": (
         ["validation-status"],
         False,

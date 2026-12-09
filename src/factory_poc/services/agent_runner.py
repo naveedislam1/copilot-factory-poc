@@ -11,7 +11,7 @@ from dotenv import dotenv_values
 
 from factory_poc.config import Settings
 from factory_poc.schemas.models import Arm, Configuration, RunRecord, RunStatus, Task
-from factory_poc.services import images, run_store
+from factory_poc.services import images, relevance, run_store
 from factory_poc.services.images import image_tag
 
 TOKEN_ENV = {Arm.COPILOT: "COPILOT_GITHUB_TOKEN", Arm.CLAUDE_CODE: "ANTHROPIC_API_KEY"}
@@ -95,6 +95,10 @@ def _factory_mounts(
         raise RuntimeError(f"requested kit {record.kit_version[:10]} but the mounted kit is {commit[:10]}")
     record.kit_version = commit
     (out / "problem_statement.txt").write_text(task.problem_statement)
+    # The lessons that fit this issue, found by the harness (no model), read by the agent from /out/relevant.
+    page, record.lessons_offered = relevance.relevant_page(settings, task.problem_statement)
+    (out / "relevant").mkdir(exist_ok=True)
+    (out / "relevant" / "RELEVANT.md").write_text(page)
     s = settings
     env = {
         "DRIVER_REPO": s.repo_path,

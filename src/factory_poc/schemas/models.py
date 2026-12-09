@@ -112,6 +112,11 @@ class Lesson(BaseModel):
     trigger: str = ""  # when the lesson applies, in the words of an issue
     required_checks: list[str] = Field(default_factory=list)  # the concrete things to inspect, in order
     regression_tests: str = ""  # which tests to add or run for it
+    revises: str | None = None  # the rejected lesson this one is a second attempt at
+    # Replay validation: the source task is run again on the kit with this lesson, before it is applied.
+    validation: str = ""  # "" (not done), "fixed", "no_effect", "regression" or "skipped"
+    validation_run_id: str | None = None
+    validation_note: str = ""
     outcome_reason: str = ""  # why there was no change, or what more is needed
     reference_used: bool = False  # the reference diff and PR discussion were given to the improver
     source_note: str = ""  # provenance, kept here and never written into the kit
@@ -190,6 +195,7 @@ class RunRecord(BaseModel):
     agent_steps: int | None = None  # tool calls, from usage
     files_read_before_first_edit: int | None = None  # filled by the transcript parser (probe D)
     kit_items_loaded: list[str] = Field(default_factory=list)
+    lessons_offered: list[str] = Field(default_factory=list)  # lessons the matcher put in front of the agent
     ready: bool | None = None  # the factory's verdict; the baseline has none
     ready_reason: str | None = None
     scorers: dict[str, bool | int | float | str | None] = Field(default_factory=dict)

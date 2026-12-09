@@ -44,6 +44,7 @@ from factory_poc.services import (
     outcome,
     pipeline,
     reference,
+    replay,
     run_store,
 )
 
@@ -83,7 +84,10 @@ def task_order(settings: Settings) -> list[str]:
         order = [t.instance_id for t in dataset.ordered_tasks(settings)]
     if not order:
         raise ValueError("no tasks are loaded")
-    return order
+    held = [
+        t for t in order if t in settings.held_out_tasks
+    ]  # run last, on the final kit; never learned from
+    return [t for t in order if t not in held] + held
 
 
 def cluster_of(settings: Settings, task_id: str) -> Cluster | None:
@@ -239,6 +243,7 @@ def advance(
     poll: float = 5.0,
     start_run: Callable[[Settings, str, bool], RunRecord] = _start_run,
     propose: Callable[..., Lesson | None] = lessons.propose,
+    validate: Callable[..., Lesson] = replay.validate,
 ) -> Action:
     """Do exactly one step and return the action taken (or the reason for stopping)."""
     act = next_action(settings, practice)
@@ -251,7 +256,10 @@ def advance(
                 settings, final
             )  # passed without a correction: flag a different approach only
     elif act.kind == "apply" and act.lesson_id:
-        applied = _auto_approve(settings, lessons.load(settings, act.lesson_id))
+        pending = lessons.load(settings, act.lesson_id)
+        if not pending.validation:  # an interrupted run: the replay check was not done yet
+            pending = validate(settings, pending, poll=poll)
+        applied = _auto_approve(settings, pending) if pending.status is LessonStatus.PROPOSED else pending
         if (
             applied.status is LessonStatus.PROPOSED
         ):  # could not be applied (a run is active, or the check failed)
@@ -280,6 +288,10 @@ def advance(
             act.lesson_id = lesson.lesson_id
             act.note = f"{lesson.lesson_id} {lesson.status.value}: {lesson.outcome_reason}"
         else:
+            if lesson.status is LessonStatus.PROPOSED:
+                lesson = validate(
+                    settings, lesson, poll=poll
+                )  # a replay of its own task; rejects a regression
             if lesson.status is LessonStatus.PROPOSED and settings.learn_auto_approve:
                 lesson = _auto_approve(settings, lesson)
             act.lesson_id = lesson.lesson_id
@@ -297,6 +309,28 @@ def _auto_approve(settings: Settings, lesson: Lesson) -> Lesson:
         approved.auto_approved = True
         lessons.save(settings, approved)
     return approved
+
+
+def run_held_out(
+    settings: Settings,
+    poll: float = 5.0,
+    log: Callable[[str], None] = print,
+    start_run: Callable[[Settings, str, bool], RunRecord] = _start_run,
+) -> list[str]:
+    """Run each held-out task once on the final kit. They are kept out of the learning run, so this is a separate
+    step, done after learning has finished. A task already tested on the current kit is not run again."""
+    if next_action(settings).kind != "finished":
+        raise ValueError("the learning run is not finished: held-out tasks are run on the final kit")
+    done: list[str] = []
+    head = kitstore.head_commit(settings)
+    for tid in settings.held_out_tasks:
+        if _tested(run_store.list_runs(settings), tid, Stage.MAIN, head) is not None:
+            continue
+        rec = start_run(settings, tid, False)
+        final = _wait_for(settings, rec.run_id, poll)
+        log(f"{tid}: {final.status.value}, resolved={final.resolved}")
+        done.append(tid)
+    return done
 
 
 def drive(settings: Settings, token: str, practice: bool = False, poll: float = 5.0,

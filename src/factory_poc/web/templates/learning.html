@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block body %}
+<h1>Is the learning working?</h1>
+<p>{{ m.note }}</p>
+<h2>Early tasks against later tasks</h2>
+<table><tr><th></th><th>Runs</th><th>Passed</th><th>Passed with no repair round</th><th>Average credits</th><th>Average minutes</th></tr>
+{% for key,label in [('first_half','First half of the tasks'),('second_half','Second half of the tasks'),('all','All')] %}{% set b = m[key] %}
+<tr><td>{{ label }}</td><td>{{ b.runs }}</td><td>{{ b.passes }}</td><td>{{ b.first_pass }}</td><td>{{ b.avg_credits if b.avg_credits is not none else '-' }}</td><td>{{ b.avg_minutes if b.avg_minutes is not none else '-' }}</td></tr>{% endfor %}</table>
+<h2>Lessons</h2>
+<p>By outcome: {% for k,v in m.lessons.by_status.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% else %}none yet{% endfor %}.
+Second attempts after a rejection: {{ m.lessons.revisions }} (approved: {{ m.lessons.revisions_approved }}).
+Replay checks: {% for k,v in m.lessons.validation.items() %}{{ k.replace('_',' ') }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+<table><tr><th>Lesson</th><th>Kind</th><th>Replay check</th><th>Later runs</th><th>Given to the agent</th><th>Passed when given</th><th>Passed when not given</th></tr>
+{% for x in m.per_lesson %}<tr><td>{{ x.lesson_id }}: {{ x.title }}</td><td>{{ x.generality }}</td><td>{{ x.validation }}</td><td>{{ x.later_runs }}</td><td>{{ x.offered }}</td><td>{{ x.pass_offered }} of {{ x.offered }}</td><td>{{ x.pass_not_offered }} of {{ x.not_offered }}</td></tr>{% else %}<tr><td colspan="7" class="muted">No approved lesson yet.</td></tr>{% endfor %}</table>
+{% endblock %}
