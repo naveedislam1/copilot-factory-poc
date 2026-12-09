@@ -216,6 +216,9 @@ def read_raw_patch(settings: Settings, run_id: str) -> str:
     return p.read_text() if p.is_file() else ""
 
 
+QUOTA_MESSAGES = ("exceeded your monthly quota", "quota exceeded", "rate limit exceeded")
+
+
 def check_agent_started(out: Path, ai_credits: float | None, timed_out: bool) -> None:
     """Raise when the agent never did any work, so an infrastructure failure is not scored as a loss.
 
@@ -224,9 +227,15 @@ def check_agent_started(out: Path, ai_credits: float | None, timed_out: bool) ->
     """
     exit_file = out / "agent_exit_code"
     code = exit_file.read_text().strip() if exit_file.is_file() else ""
+    transcript = out / "transcript.txt"
+    text = transcript.read_text(errors="replace") if transcript.is_file() else ""
+    if (ai_credits or 0) == 0 and any(m in text.lower() for m in QUOTA_MESSAGES):
+        # The CLI exits 0 and prints this. Without this check the run would be scored as a failed fix.
+        raise RuntimeError(
+            "Copilot quota or rate limit reached: no model call was made. " + " ".join(text.split())[:200]
+        )
     if code in ("0", "124") or timed_out or (ai_credits or 0) > 0:
         return
-    transcript = out / "transcript.txt"
     first = ""
     if transcript.is_file():
         first = " ".join(transcript.read_text(errors="replace").split())[:300]

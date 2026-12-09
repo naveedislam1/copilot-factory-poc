@@ -38,3 +38,16 @@ def test_grader_failure_reports_the_evaluators_own_message(tmp_path: Path) -> No
     log.write_text("Loaded 1 predictions.\n\n--- stderr ---\nDocker error: no space left on device\n")
     assert "no space left on device" in _log_tail(log)
     assert _log_tail(tmp_path / "missing.log") == "no log written"
+
+
+def test_a_quota_message_is_a_setup_error_even_when_the_cli_exits_zero(tmp_path: Path) -> None:
+    out = _run(
+        tmp_path, "0", "===== implement =====\n\nYou have exceeded your monthly quota (Request ID: X)\n"
+    )
+    with pytest.raises(RuntimeError, match="quota"):
+        check_agent_started(out, 0.0, timed_out=False)
+
+
+def test_a_quota_message_after_real_work_is_left_to_the_grader(tmp_path: Path) -> None:
+    out = _run(tmp_path, "0", "did work\nYou have exceeded your monthly quota")
+    check_agent_started(out, 12.0, timed_out=False)
