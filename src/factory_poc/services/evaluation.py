@@ -138,7 +138,7 @@ def comparison(settings: Settings) -> dict[str, Any]:
     held = set(settings.held_out_tasks)
     sequence = [t for t in task_order(settings) if t not in held]
     first = first_results(settings)
-    configs = [c for c, _, _ in SETUPS]
+    configs = [c for c, _, _ in shown_setups(settings)]
     active = [c for c in configs if any((t, c) in first for t in sequence)]
     setup_errors: set[tuple[str, Configuration]] = {
         (r.task_id, r.configuration)

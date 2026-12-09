@@ -192,3 +192,13 @@ def test_optional_factory_setup_is_never_shown(settings, tmp_path):
     assert "Factory %" not in strings and "Factory: result" not in strings
     assert "Factory that learns and updates its kit %" in strings
     assert ">Factory<" not in evaluation.curve_svg(settings)
+
+
+def test_hidden_factory_results_do_not_shrink_the_eligible_tasks(settings):
+    tasks = evaluation.task_order(settings)
+    _run(settings, "20261201T000001-a", 1)
+    _run(settings, "20261202T000001-d", 1, config=Configuration.LEARNING_FACTORY)
+    # a stray result of the hidden plain Factory on another task must not make the comparison empty
+    _run(settings, "20261203T000001-e", 2, config=Configuration.FACTORY)
+    cmp = evaluation.comparison(settings)
+    assert tasks[0] in cmp["eligible_tasks"]
