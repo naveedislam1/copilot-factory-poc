@@ -1,5 +1,6 @@
 # Everything here must not change during a measurement. Changing anything = new protocol version.
-protocol_version: "0.4"   # 0.4: code location is the {repo_path} parameter; prompt text unchanged (2026-12-04)
+protocol_version: "0.5"   # 0.5: better inner-loop prompts (investigate siblings, read the whole check output, reviewer rejects open gaps); the gates and the loop are unchanged (2026-12-09)
+                          # 0.4: code location is the {repo_path} parameter; prompt text unchanged (2026-12-04)
                           # 0.3: factory driver frozen (2026-11-27)
 dataset:
   name: SWE-bench-Live/SWE-bench-Live
@@ -30,8 +31,8 @@ factory:
   # tests/unit/test_driver.py fails if the file no longer matches.
   driver:
     path: src/factory_poc/driver/driver.py
-    sha256: f2d382975527f1b77815f39ed3ea2111b37e1cd4fa762baa418b53f03ec19486
-    frozen_on: "2026-12-04"
+    sha256: b0dcb9562809634207cb9e525ce08047a2344f4bc39e75a5b54876709eaf831c
+    frozen_on: "2026-12-09"
   budgets:                          # defaults in config.py; per Copilot call and per run
     minutes: {implement: 18, review: 4, repair: 7}
     credits: {implement: 100, review: 40, repair: 40, run_total: 250}

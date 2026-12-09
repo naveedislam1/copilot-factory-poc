@@ -220,3 +220,19 @@ def test_driver_matches_the_frozen_hash_in_the_protocol() -> None:
     frozen = proto["factory"]["driver"]
     actual = hashlib.sha256((root / frozen["path"]).read_bytes()).hexdigest()
     assert actual == frozen["sha256"], "driver.py changed: bump protocol_version and update the sha256"
+
+
+def test_prompts_ask_for_investigation_and_the_reviewer_rejects_open_gaps() -> None:
+    """Protocol 0.5: the implementer investigates sibling paths first; the reviewer may not approve a gap."""
+    from factory_poc.driver import driver as d
+
+    impl = " ".join(d.implement_prompt("the issue", "/testbed").split())
+    assert "list every other place that produces or uses the broken value" in impl
+    assert "Read all of its output" in impl and "quick fix is a warning sign" in impl
+    # it must not name kit pages by path (kit_items_loaded counts only pages the agent chose to open)
+    assert "knowledge/cases.md" not in impl and "companion/patroni.md" not in impl
+    rev = d.review_prompt(
+        "issue", "diff", {g: {"status": "pass", "detail": ""} for g in ("G1", "G2", "G3")}, "", "", "/testbed"
+    )
+    assert "set approved to false" in rev and "Approve only when you have no open gap" in rev
+    assert "sibling paths" in d.repair_prompt("issue", ["G5"], {"G5": {"detail": "x"}}, "")
