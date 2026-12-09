@@ -12,9 +12,7 @@ import pytest
 
 from factory_poc.driver import driver as d
 from factory_poc.schemas.models import RunRecord
-from factory_poc.services import factory_run
-
-KIT = Path(__file__).resolve().parents[2] / "kit"
+from factory_poc.services import factory_run, kitseed
 
 FAKE_COPILOT = """#!{python}
 import json, os, sys
@@ -51,7 +49,7 @@ else:
         good_fix(); root_cause()
 Path(usage).write_text(json.dumps({{"totalNanoAiu": int(float(os.environ.get("FAKE_CREDITS", 10)) * 1e9),
     "tokenDetails": {{"output": {{"tokenCount": 5}}}}}}))
-print("fake copilot done; loaded /kit/companion/patroni.md")
+print("fake copilot done; loaded /kit/companion/engineering.md")
 """
 
 
@@ -87,7 +85,9 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> d.Config:
     monkeypatch.setenv("PYTHONPATH", str(repo))
     monkeypatch.setenv("FAKE_REPO", str(repo))
     monkeypatch.setenv("FAKE_SCRATCH", str(out / "scratch"))
-    return d.Config(repo=repo, out=out, kit=KIT, base_commit=base, model="m", kit_version="k1",
+    kit = tmp_path / "kit"  # built from the seed, so the test does not depend on the live (gitignored) kit
+    kitseed.build("patroni", kit)
+    return d.Config(repo=repo, out=out, kit=kit, base_commit=base, model="m", kit_version="k1",
                     run_id="r", task_id="t",
                     copilot=str(fake), total_secs=900)  # fmt: skip
 
@@ -109,7 +109,7 @@ def test_good_run_is_ready_with_no_repairs(world, monkeypatch):
     assert ev["resolved"] is None  # the harness fills this after grading, never the driver
     assert "x / 2" in (world.out / "patch_raw.diff").read_text()
     assert ev["cost"]["calls"] == 2 and ev["cost"]["credits"] == 20
-    assert ev["kit_items_loaded"] == ["companion/patroni.md"]
+    assert ev["kit_items_loaded"] == ["companion/engineering.md"]
     assert json.loads((world.out / "usage.json").read_text())["totalNanoAiu"] == 20 * 1e9
     assert "===== implement =====" in (world.out / "transcript.txt").read_text()
 
@@ -187,11 +187,11 @@ def test_root_cause_gate_needs_a_real_sentence(world):
 
 def test_apply_evidence_and_ready_but_failed(tmp_path):
     ev = {"verdict": {"ready": True, "reason": "all checks passed"}, "scorers": {"repair_rounds": 0},
-          "kit_items_loaded": ["companion/patroni.md"], "resolved": None}  # fmt: skip
+          "kit_items_loaded": ["companion/engineering.md"], "resolved": None}  # fmt: skip
     (tmp_path / "evidence.json").write_text(json.dumps(ev))
     rec = RunRecord(run_id="r", task_id="t", arm="copilot", model="m")
     factory_run.apply_evidence(rec, tmp_path)
-    assert rec.ready is True and rec.kit_items_loaded == ["companion/patroni.md"]
+    assert rec.ready is True and rec.kit_items_loaded == ["companion/engineering.md"]
     rec.resolved = False
     factory_run.record_grade(rec, tmp_path)
     assert rec.scorers["ready_but_failed"] is True
@@ -241,7 +241,7 @@ def test_prompts_ask_for_investigation_and_the_reviewer_rejects_open_gaps() -> N
     assert "list every other place that produces or uses the broken value" in impl
     assert "Read all of its output" in impl and "quick fix is a warning sign" in impl
     # it must not name kit pages by path (kit_items_loaded counts only pages the agent chose to open)
-    assert "knowledge/cases.md" not in impl and "companion/patroni.md" not in impl
+    assert "knowledge/cases.md" not in impl and "companion/engineering.md" not in impl
     rev = d.review_prompt(
         "issue", "diff", {g: {"status": "pass", "detail": ""} for g in ("G1", "G2", "G3")}, "", "", "/testbed"
     )
