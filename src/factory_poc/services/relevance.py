@@ -12,7 +12,8 @@ from factory_poc.schemas.models import Lesson, LessonStatus
 
 _STOP_WORDS = (
     "the a an and or of to in on for with is are was were be been it its this that these those as at by from "
-    "not no but if then than when what which who how why can could should would will do does did done has have "
+    "not no but if then than when what which who how why can could should would will do does did done "
+    "has have "
     "had we you they he she i our your their there here into out up down over under also only just more most "
     "some any all each other such use used using get gets got set sets error errors fix fixes issue bug "
     "code file files test tests"
@@ -81,7 +82,7 @@ def existing_page(settings: Settings, evidence_text: str) -> str:
     """The page handed to the improver: the lessons already written that look like this failure."""
     found = rank(settings, evidence_text, limit=6, min_score=2)
     head = (
-        "# Lessons that already exist\n\nThese approved lessons look like the failures in evidence.md. Do not add "
-        "a near-duplicate.\n\n"
+        "# Lessons that already exist\n\n"
+        "These approved lessons look like the failures in evidence.md. Do not add a near-duplicate.\n\n"
     )
     return head + render(found, "No existing lesson looks like these failures; a new lesson is fine.") + "\n"
