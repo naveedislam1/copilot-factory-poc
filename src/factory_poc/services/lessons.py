@@ -55,6 +55,9 @@ CLAIMS = re.compile(
 )
 CANDIDATE_PARTS = ("observed", "hypothesis", "exact_change", "expected_behavior")
 NOT_STATED = "(not stated by the improver)"
+# Needed when the improver wrote a candidate record: when the lesson applies, what to check, and where it belongs.
+STRUCTURE_PARTS = ("generality", "trigger", "required_checks")
+GENERALITY = ("general", "repo")
 KIND_OF_FOLDER = {
     "companion": LessonKind.COMPANION,
     "knowledge": LessonKind.KNOWLEDGE,
@@ -273,6 +276,13 @@ def propose(
         setattr(lesson, part, str(cand.get(part, "")).strip())
     lesson.outcome_reason = str(cand.get("reason", "")).strip()
     lesson.applicability = str(cand.get("applicability", "")).strip()
+    lesson.generality = str(cand.get("generality", "")).strip().lower()
+    lesson.trigger = str(cand.get("trigger", "")).strip()
+    lesson.regression_tests = str(cand.get("regression_tests", "")).strip()
+    checks = cand.get("required_checks", [])
+    lesson.required_checks = [
+        str(c).strip() for c in (checks if isinstance(checks, list) else [checks]) if str(c).strip()
+    ]
 
     files = kitstore.changed_files(work)
     lesson_files = [f for f in files if f != "INDEX.md"]
@@ -281,15 +291,26 @@ def propose(
         if declared in ("no_change", "needs_investigation"):
             return _close_without_change(settings, lesson, declared, work)
         return _reject_now(settings, lesson, "the improver made no change", work)
-    if cand and any(not getattr(lesson, part) for part in CANDIDATE_PARTS):
+    if cand and any(not getattr(lesson, part) for part in CANDIDATE_PARTS + STRUCTURE_PARTS):
         return _reject_now(settings, lesson, "incomplete candidate record: " + ", ".join(
-            p for p in CANDIDATE_PARTS if not getattr(lesson, p)) + " missing", work)  # fmt: skip
+            p for p in CANDIDATE_PARTS + STRUCTURE_PARTS if not getattr(lesson, p)) + " missing", work)  # fmt: skip
+    if cand and lesson.generality not in GENERALITY:
+        return _reject_now(settings, lesson, 'generality must be "general" or "repo"', work)
     for part in CANDIDATE_PARTS:  # no candidate.json: fall back to the summary so the record is never empty
         if not getattr(lesson, part):
             setattr(lesson, part, (lesson.summary or lesson.title) if part == "observed" else NOT_STATED)
     if any(f.split("/", 1)[0] not in kitstore.LESSON_FOLDERS for f in lesson_files):
         return _reject_now(
             settings, lesson, "the change touched files outside companion/, knowledge/ and checks/", work
+        )
+    misplaced = _misplaced(lesson.generality, lesson_files) if cand else []
+    if misplaced:
+        return _reject_now(
+            settings,
+            lesson,
+            f"a {lesson.generality} lesson is in the wrong place: {', '.join(misplaced)} "
+            "(general habits go in companion/, facts about this repository in knowledge/)",
+            work,
         )
     added = kitstore.added_text(work)
     if len(lesson_files) > MAX_FILES or len(added.splitlines()) > MAX_ADDED_LINES:
@@ -302,6 +323,9 @@ def propose(
             lesson.title,
             lesson.summary,
             lesson.applicability,
+            lesson.trigger,
+            lesson.regression_tests,
+            *lesson.required_checks,
             *(getattr(lesson, p) for p in CANDIDATE_PARTS),
         ]
     )
@@ -322,6 +346,20 @@ def propose(
     lesson.diff = kitstore.branch_diff(settings, branch)
     save(settings, lesson)
     return lesson
+
+
+def _misplaced(generality: str, files: list[str]) -> list[str]:
+    """Files in the wrong folder for the kind of lesson. knowledge/cases.md holds notes of either kind."""
+    wrong = []
+    for f in files:
+        top = f.split("/", 1)[0]
+        if f == "knowledge/cases.md" or top == "checks":
+            continue
+        if generality == "general" and top != "companion":
+            wrong.append(f)
+        if generality == "repo" and top != "knowledge":
+            wrong.append(f)
+    return wrong
 
 
 def _reference_for(

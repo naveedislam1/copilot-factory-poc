@@ -330,8 +330,8 @@ def implement_prompt(problem: str, repo: str) -> str:
         "   If the bug truly cannot be reproduced in a unit test (it needs a real database, say), write\n"
         "   why to /out/scratch/cannot_reproduce.md instead of adding a test.\n\n"
         "Rules: do not git commit or change git history; do not edit anything under /kit; do not look up\n"
-        "the project's upstream fix or pull requests on the internet; change only patroni/, tests/, docs/\n"
-        "or features/.\n\n"
+        "the project's upstream fix or pull requests on the internet; change only the project's\n"
+        "source, tests and docs (the source-only check in the kit tells you).\n\n"
         f"The issue:\n\n{problem}"
     )
 
@@ -366,7 +366,7 @@ def repair_prompt(problem: str, failed: list[str], gates: dict[str, Any], test_t
         "sibling paths of what you change before you stop.\n\n"
         "What failed:\n" + "\n".join(lines) + "\n\n"
         "(G1 = a new test must fail on the original code and pass on the fix; G2 = nearby tests pass;\n"
-        "G3 = only patroni/, tests/, docs/, features/ changed; G5 = reviewer approval, see the reasons;\n"
+        "G3 = only source, tests and docs changed; G5 = reviewer approval, see the reasons;\n"
         "G6 = root cause written; G7 = root_cause.md has an 'Other places checked:' line naming the\n"
         "other users of what you changed.)\n\n"
         f"## Test output (tail)\n{test_tail}\n\n## The issue\n{problem}"

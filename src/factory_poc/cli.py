@@ -22,6 +22,15 @@ def build_image(task_id: str, claude_version: str = "") -> None:
     typer.echo(images.build_image(s, dataset.get_task(s, task_id), claude_version))
 
 
+@app.command("kit-init")
+def kit_init(repo: str = "patroni") -> None:
+    """Create the starting kit (v0) for a repository: generic core plus its pack. Kit folder must be empty."""
+    from factory_poc.services import kitseed
+
+    s = get_settings()
+    typer.echo(f"kit v0 for {repo} at {s.kit_dir}: {kitseed.init_kit(repo, s.kit_dir)[:8]}")
+
+
 @app.command("build-all")
 def build_all(repo: str = "", claude_version: str = "", skip_existing: bool = True) -> None:
     """Apply the same recipe to every loaded task (optionally only one repo, e.g. patroni/patroni)."""

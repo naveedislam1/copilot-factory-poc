@@ -107,6 +107,11 @@ class Lesson(BaseModel):
     exact_change: str = ""
     expected_behavior: str = ""
     applicability: str = ""  # where it applies; kept with the lesson
+    # The structured part: when to use the lesson and exactly what to check, so it can be carried out.
+    generality: str = ""  # "general" (any repository) or "repo" (only this repository)
+    trigger: str = ""  # when the lesson applies, in the words of an issue
+    required_checks: list[str] = Field(default_factory=list)  # the concrete things to inspect, in order
+    regression_tests: str = ""  # which tests to add or run for it
     outcome_reason: str = ""  # why there was no change, or what more is needed
     reference_used: bool = False  # the reference diff and PR discussion were given to the improver
     source_note: str = ""  # provenance, kept here and never written into the kit
@@ -175,7 +180,7 @@ class RunRecord(BaseModel):
     repetition: int = Field(default=1, ge=1, validation_alias=AliasChoices("repetition", "run_number"))
     kit_version: str | None = None  # commit sha of the kit mounted for this run; None for the baseline
     removed_lesson_id: str | None = None
-    protocol_version: str = "0.5"
+    protocol_version: str = "0.6"
     cli_version: str | None = None
     status: RunStatus = RunStatus.QUEUED
     started_at: datetime | None = None

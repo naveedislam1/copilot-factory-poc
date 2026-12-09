@@ -1,0 +1,35 @@
+# Kit index
+
+Read this file first. Then load the pages marked ALWAYS and any other page the task needs; say which items you loaded.
+
+## Before you edit (do these every time)
+1. Load `companion.engineering`, `knowledge.repo` and `knowledge.cases` (ALWAYS). Look in `knowledge.cases` for an earlier case in the same area as your issue.
+2. Follow `skill.reproduce`. Do not stop at the first place that explains the symptom: first list every place that
+   produces or uses the broken value (grep for the names; other backends, modes, runtime versions, callers).
+3. A quick fix is a warning sign. A good fix usually takes most of the time you have: read the neighbouring code and its tests,
+   decide for each sibling path whether it needs the same change, and test the real behaviour, not only a mock of your new branch.
+
+## Before you say "ready" (every time)
+- Run `check.siblings` and decide for each hit whether it needs the same change.
+- Run `check.nearby-tests`, `check.source-only`, `check.lint`.
+- Read `skill.ready`. In your verdict reason, name the sibling paths you checked and what you decided for each.
+- Do not call a patch ready only because your own test passes: say what you did NOT verify.
+
+## skills/
+- `skill.reproduce` (skills/reproduce.md): write a failing test for the issue before changing code; how to investigate.
+- `skill.choose-tests` (skills/choose-tests.md): pick which tests to run, and when to stop.
+- `skill.ready` (skills/ready.md): the rule for calling a patch ready, and what to write in verdict.json.
+
+## companion/ (habits for any repository)
+- `companion.engineering` (companion/engineering.md): general rules for editing code. ALWAYS.
+
+## knowledge/ (this repository)
+- `knowledge.repo` (knowledge/repo.md): what this repository is and its local rules. ALWAYS.
+- `knowledge.cases` (knowledge/cases.md): short notes on earlier cases: symptom, what was tried, why it fell short, area. ALWAYS.
+{{REPO_INDEX}}
+
+## checks/
+- `check.siblings` (checks/siblings.sh): list other places that use the names you changed.
+- `check.nearby-tests` (checks/nearby_tests.sh): run the tests for the files you changed.
+- `check.source-only` (checks/source_only.sh): fail if the diff touches anything but source and tests.
+- `check.lint` (checks/lint.sh): run the repository's linter on the changed files.

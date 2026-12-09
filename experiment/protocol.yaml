@@ -1,5 +1,5 @@
 # Everything here must not change during a measurement. Changing anything = new protocol version.
-protocol_version: "0.5"   # 0.5: better inner-loop prompts (investigate siblings, read the whole check output, reviewer rejects open gaps) and a new blocking gate G7 (names the other places checked); the loop is unchanged (2026-12-09)
+protocol_version: "0.6"   # 0.6: the driver prompt no longer names the repository (the kit and its profile say which directories are source); the loop is unchanged. 0.5: better inner-loop prompts (investigate siblings, read the whole check output, reviewer rejects open gaps) and a new blocking gate G7 (names the other places checked); the loop is unchanged (2026-12-09)
                           # 0.4: code location is the {repo_path} parameter; prompt text unchanged (2026-12-04)
                           # 0.3: factory driver frozen (2026-11-27)
 dataset:
@@ -31,7 +31,7 @@ factory:
   # tests/unit/test_driver.py fails if the file no longer matches.
   driver:
     path: src/factory_poc/driver/driver.py
-    sha256: 85df7fb440a2015a3edebec815c11e0420031a6e0059c763e532074f77bbf947
+    sha256: b8cbb8370d3dd4694dd7a97e8ab527336b043c84e597e62cf696c4d904f426af
     frozen_on: "2026-12-09"
   budgets:                          # defaults in config.py; per Copilot call and per run
     minutes: {implement: 18, review: 4, repair: 7}

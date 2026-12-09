@@ -1,0 +1,6 @@
+- `knowledge.layout` (knowledge/layout.md): where things live.
+- `knowledge.testing` (knowledge/testing.md): how tests are written and run here.
+- `knowledge.ha-loop` (knowledge/ha-loop.md): the HA cycle, leader election, failover. Open for failover, sync replication, HA loop.
+- `knowledge.slots` (knowledge/slots.md): replication slots. Open for slot or replication-source issues.
+- `knowledge.config` (knowledge/config.md): configuration, dynamic config, validation. Open for config, parameters, startup, joining a running postgres.
+- `knowledge.rest-api-ctl` (knowledge/rest-api-ctl.md): REST API and patronictl.

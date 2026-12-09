@@ -1,6 +1,6 @@
 # Improve the kit from failures
 
-You are the improver of a software factory. A coding agent fixed several bugs in the Patroni project using a
+You are the improver of a software factory. A coding agent fixed several bugs in a software repository using a
 small kit (a folder of notes, reference pages and check scripts). Some of its fixes were wrong, and some passed only after the
 agent's own checks failed and it repaired the patch. These runs
 are in /evidence (one file, evidence.md). The kit is in /kit-work. Make ONE small change to the kit that would
@@ -19,14 +19,20 @@ Discussions can be incomplete or disagree. A difference between the agent's patc
 by itself a mistake. Use it only to understand what the agent missed, and write the lesson as a general habit.
 
 ## What a good lesson is
-- Principle-level: a general habit, rule or piece of background knowledge about Patroni. Not a recipe for one bug.
+- Principle-level: a general habit, rule or piece of background knowledge. Not a recipe for one bug.
+- Carried out, not only described: say WHEN it applies (a trigger in the words of an issue) and the concrete
+  things to inspect, in order ("find every caller; compare the sibling implementations; check the deadline").
 - Specific enough to change what the agent does ("when you change X, also check Y"), short enough to be read.
 - Based on a pattern in the evidence (the same weakness in more than one run is the strongest signal).
 - Prefer editing an existing file over adding a new one. If you add a file, add it to INDEX.md with an id.
 - If the kit already holds a similar principle, rewrite or merge it into the existing text instead of adding a
   near-duplicate paragraph. Keep the kit short: the agent reads only a few pages, so many repeated lines are worse than one clear one.
-- Put a general habit in `companion/patroni.md` (the agent always reads it) and an area-specific one in the
-  matching `knowledge/` page; make sure the INDEX.md line for that page says when to open it.
+- Decide first whether the lesson is GENERAL (true in any repository: a habit about investigating, testing,
+  compatibility, logging, retries, interfaces) or REPO (true only here: how this code base is laid out or behaves).
+  A general lesson goes in `companion/engineering.md` and must not name this repository's files, classes or
+  tools. A repo lesson goes in the matching `knowledge/` page; make sure the INDEX.md line for that page says
+  when to open it. A check rejects a general lesson written under `knowledge/` and a repo lesson written under
+  `companion/`.
 
 ## Hard rules (a check will reject the change if you break them)
 - Touch only files under `companion/`, `knowledge/` or `checks/`, plus the matching line in `INDEX.md`.
@@ -51,6 +57,10 @@ by itself a mistake. Use it only to understand what the agent missed, and write 
    - "exact_change": the exact change you made to the kit.
    - "expected_behavior": what the agent should do differently next time.
    - "applicability": where this lesson applies: which kinds of tasks or parts of the code (a short phrase).
+   - "generality": "general" or "repo" (see above); it decides which folder the change must be in.
+   - "trigger": when the lesson applies, written like the start of an issue ("a fix about expired sessions").
+   - "required_checks": a list of 2 to 6 short, concrete things to inspect or do, in order.
+   - "regression_tests": which tests to add or run for it (one sentence; may be empty only for "no_change").
    - "reason": only for "no_change" or "needs_investigation": why.
    Use "no_change" when the kit already covers the weakness or the run shows no reusable weakness: leave the
    kit alone. Use "needs_investigation" when the evidence is not enough to decide. Both are fine answers.

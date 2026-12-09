@@ -20,6 +20,10 @@ CAND = {
     "exact_change": "Added a line about checking replica slots.",
     "expected_behavior": "It checks both sides before finishing.",
     "applicability": "Tasks that change replication slot handling.",
+    "generality": "repo",
+    "trigger": "The issue is about which side of replication a change applies to.",
+    "required_checks": ["Find the primary-side code path.", "Find the replica-side code path and compare."],
+    "regression_tests": "One test for each side.",
 }
 
 
@@ -195,3 +199,34 @@ def test_pages_and_reference_api(settings, monkeypatch):
     assert "Session (readable)" in run and "/api/runs/r1/session" in run and "Snapshots" in run
     assert c.get("/runs/r1/report").status_code == 200
     assert "development data" in c.get("/runs/r1/report").text.lower()
+
+
+def test_structured_fields_are_kept_with_the_lesson(settings, monkeypatch):
+    lesson = _propose(settings, monkeypatch, EDIT, CAND)
+    assert lesson.generality == "repo" and lesson.trigger == CAND["trigger"]
+    assert (
+        lesson.required_checks == CAND["required_checks"]
+        and lesson.regression_tests == CAND["regression_tests"]
+    )
+    assert lessons.load(settings, lesson.lesson_id).required_checks == CAND["required_checks"]
+
+
+@pytest.mark.parametrize("part", ["trigger", "required_checks", "generality"])
+def test_a_candidate_without_the_structured_parts_is_rejected(settings, monkeypatch, part):
+    lesson = _propose(settings, monkeypatch, EDIT, {**CAND, part: ""})
+    assert lesson.status is LessonStatus.REJECTED and part in lesson.rejected_reason
+
+
+def test_generality_must_be_general_or_repo(settings, monkeypatch):
+    lesson = _propose(settings, monkeypatch, EDIT, {**CAND, "generality": "sometimes"})
+    assert lesson.status is LessonStatus.REJECTED and "generality must be" in lesson.rejected_reason
+
+
+def test_a_general_lesson_cannot_go_in_the_repository_knowledge(settings, monkeypatch):
+    lesson = _propose(settings, monkeypatch, EDIT, {**CAND, "generality": "general"})
+    assert lesson.status is LessonStatus.REJECTED and "wrong place" in lesson.rejected_reason
+
+
+def test_a_repo_lesson_cannot_go_in_the_general_habits(settings, monkeypatch):
+    lesson = _propose(settings, monkeypatch, {"companion/engineering.md": "# e\nCheck both sides.\n"}, CAND)
+    assert lesson.status is LessonStatus.REJECTED and "wrong place" in lesson.rejected_reason

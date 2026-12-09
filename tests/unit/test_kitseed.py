@@ -1,0 +1,67 @@
+# ruff: noqa: S602, S603
+"""The starting kit is built from a generic core plus a repository pack, and its checks follow the profile."""
+
+import subprocess
+
+import pytest
+
+from factory_poc.services import kitseed, kitstore
+
+
+def sh(cmd, cwd):
+    return subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, check=False)
+
+
+def test_core_has_no_repository_name():
+    for f in (kitseed.SEED / "core").rglob("*"):
+        if f.is_file():
+            assert "patroni" not in f.read_text().lower(), f"{f} names a repository"
+
+
+def test_kit_is_built_with_the_pack_and_tagged_v0(tmp_path):
+    dest = tmp_path / "kit"
+    kitseed.init_kit("patroni", dest)
+    assert kitstore.git(dest, "tag").split() == ["v0"]
+    index = (dest / "INDEX.md").read_text()
+    assert "{{" not in index and "knowledge.slots" in index and "companion.engineering" in index
+    assert (dest / "knowledge/repo.md").is_file() and (dest / "profile.env").is_file()
+    assert not (dest / "companion/patroni.md").exists()
+
+
+def test_unknown_repository_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="no repository pack"):
+        kitseed.init_kit("nope", tmp_path / "k")
+
+
+def test_checks_follow_the_profile_of_another_repository(tmp_path):
+    seed = tmp_path / "seed"
+    (seed / "repos/demo").mkdir(parents=True)
+    (seed / "core").mkdir()
+    import shutil
+
+    shutil.copytree(kitseed.SEED / "core", seed / "core", dirs_exist_ok=True)
+    (seed / "repos/demo/profile.env").write_text('SOURCE_DIRS="lib"\nTEST_DIRS="spec"\nTEST_CMD="echo ran"\n')
+    kit = tmp_path / "kit"
+    kitseed.init_kit("demo", kit, seed)
+    repo = tmp_path / "repo"
+    (repo / "lib").mkdir(parents=True)
+    (repo / "spec").mkdir()
+    (repo / "lib/util.py").write_text("x = 1\n")
+    (repo / "spec/test_util.py").write_text("")
+    sh("git init -q && git add -A && git -c user.name=a -c user.email=a@b commit -qm i", repo)
+    (repo / "lib/util.py").write_text("x = 2\n")
+    assert sh(f"bash {kit}/checks/source_only.sh {repo}", repo).returncode == 0
+    out = sh(f"bash {kit}/checks/nearby_tests.sh {repo}", repo).stdout
+    assert "running: spec/test_util.py" in out
+    (repo / "stray.txt").write_text("x")
+    assert sh(f"bash {kit}/checks/source_only.sh {repo}", repo).returncode == 1
+
+
+def test_improver_prompt_and_driver_name_no_repository():
+    from pathlib import Path
+
+    from factory_poc.driver import driver
+    from factory_poc.services import lessons
+
+    assert "patroni" not in lessons.SKILL.read_text().lower()
+    assert "patroni" not in Path(driver.__file__).read_text().lower()
