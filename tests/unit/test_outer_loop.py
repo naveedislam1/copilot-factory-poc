@@ -410,3 +410,16 @@ def test_held_out_tasks_are_run_once_on_the_final_kit_after_learning(settings):
     assert (
         orchestrator.run_held_out(settings, poll=0, log=lambda _m: None, start_run=start) == []
     )  # not repeated
+
+
+def test_a_budget_message_from_the_improver_is_an_error_not_a_lesson(settings, monkeypatch):
+    _run(settings, "r1", 1, False)
+
+    def refused(s, out, work, token, model):
+        (out / "stderr.txt").write_text("Your organization or enterprise has exceeded its Copilot budget.")
+        return 0.0
+
+    monkeypatch.setattr(lessons, "_run_improver", refused)
+    with pytest.raises(RuntimeError, match="budget"):
+        lessons.propose(settings, "patroni__patroni-1", "tok")
+    assert lessons.list_lessons(settings) == []

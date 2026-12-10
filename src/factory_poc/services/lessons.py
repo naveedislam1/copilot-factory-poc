@@ -306,6 +306,13 @@ def _propose_once(
         )
         reference.mark_used(settings, up_to_task_id)
     lesson.credits = _run_improver(settings, out, work, token, model or settings.pinned_model)
+    spoken = "".join(
+        (out / n).read_text(errors="replace") for n in ("answer.txt", "stderr.txt") if (out / n).is_file()
+    )
+    from factory_poc.services.agent_runner import account_limit_reached  # here: agent_runner imports services
+
+    if account_limit_reached(spoken):
+        raise RuntimeError("Copilot quota or budget reached while the improver ran: no lesson was written")
     summary = (
         (out / "summary.txt").read_text(errors="replace").strip() if (out / "summary.txt").is_file() else ""
     )

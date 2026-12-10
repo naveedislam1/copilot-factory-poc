@@ -217,6 +217,18 @@ def read_raw_patch(settings: Settings, run_id: str) -> str:
 
 
 QUOTA_MESSAGES = ("exceeded your monthly quota", "quota exceeded", "rate limit exceeded")
+# Said only by the Copilot service when the account or organization has run out. Unlike the generic words
+# above, it cannot come from the task's own text, so it counts at any point in a run, even after real work.
+ACCOUNT_LIMIT_MESSAGES = (
+    "exceeded your monthly quota",
+    "exceeded its copilot budget",
+    "contact your admin to resume usage",
+)
+
+
+def account_limit_reached(text: str) -> bool:
+    low = text.lower()
+    return any(m in low for m in ACCOUNT_LIMIT_MESSAGES)
 
 
 def check_agent_started(out: Path, ai_credits: float | None, timed_out: bool) -> None:
@@ -229,6 +241,12 @@ def check_agent_started(out: Path, ai_credits: float | None, timed_out: bool) ->
     code = exit_file.read_text().strip() if exit_file.is_file() else ""
     transcript = out / "transcript.txt"
     text = transcript.read_text(errors="replace") if transcript.is_file() else ""
+    if account_limit_reached(text):
+        # A run cut short half way (a later repair or review call refused) is not a result either.
+        raise RuntimeError(
+            "Copilot quota or budget reached during the run: the result would be incomplete. "
+            + " ".join(text.split())[-200:]
+        )
     if (ai_credits or 0) == 0 and any(m in text.lower() for m in QUOTA_MESSAGES):
         # The CLI exits 0 and prints this. Without this check the run would be scored as a failed fix.
         raise RuntimeError(

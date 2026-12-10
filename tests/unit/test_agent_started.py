@@ -48,6 +48,25 @@ def test_a_quota_message_is_a_setup_error_even_when_the_cli_exits_zero(tmp_path:
         check_agent_started(out, 0.0, timed_out=False)
 
 
-def test_a_quota_message_after_real_work_is_left_to_the_grader(tmp_path: Path) -> None:
-    out = _run(tmp_path, "0", "did work\nYou have exceeded your monthly quota")
+def test_a_budget_message_in_a_later_phase_makes_the_run_incomplete(tmp_path: Path) -> None:
+    out = _run(
+        tmp_path, "0",
+        "===== implement =====\ndid work\n===== repair-2 =====\n\n"
+        "Your organization or enterprise has exceeded its Copilot budget. "
+        "Contact your admin to resume usage.\n",
+    )  # fmt: skip
+    with pytest.raises(RuntimeError, match="budget"):
+        check_agent_started(out, 48.0, timed_out=False)
+
+
+def test_a_generic_rate_limit_phrase_after_real_work_is_left_to_the_grader(tmp_path: Path) -> None:
+    out = _run(tmp_path, "0", "did work\nthe client retries on a rate limit exceeded error")
     check_agent_started(out, 12.0, timed_out=False)
+
+
+def test_the_budget_message_is_recognised(tmp_path: Path) -> None:
+    from factory_poc.services.agent_runner import account_limit_reached
+
+    assert account_limit_reached("Your organization or enterprise has exceeded its Copilot budget.")
+    assert account_limit_reached("You have exceeded your monthly quota")
+    assert not account_limit_reached("the quota module exceeded its line budget")
