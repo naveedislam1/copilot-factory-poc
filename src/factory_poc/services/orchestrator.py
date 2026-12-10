@@ -84,10 +84,8 @@ def task_order(settings: Settings) -> list[str]:
         order = [t.instance_id for t in dataset.ordered_tasks(settings)]
     if not order:
         raise ValueError("no tasks are loaded")
-    held = [
-        t for t in order if t in settings.held_out_tasks
-    ]  # run last, on the final kit; never learned from
-    return [t for t in order if t not in held] + held
+    # held-out tasks are never part of the learning run (run_held_out runs them afterwards, on the final kit)
+    return [t for t in order if t not in settings.held_out_tasks]
 
 
 def cluster_of(settings: Settings, task_id: str) -> Cluster | None:
@@ -324,7 +322,7 @@ def run_held_out(
     done: list[str] = []
     head = kitstore.head_commit(settings)
     for tid in settings.held_out_tasks:
-        if _tested(run_store.list_runs(settings), tid, Stage.MAIN, head) is not None:
+        if _tested(run_store.list_runs(settings), tid, _stage(settings, False), head) is not None:
             continue
         rec = start_run(settings, tid, False)
         final = _wait_for(settings, rec.run_id, poll)
