@@ -51,3 +51,22 @@ def test_the_page_lists_trigger_and_checks(settings):
 def test_stop_words_never_match(settings, text):
     _lesson(settings, "L001", "Trace the whole recovery", "the issue", ["check it"])
     assert relevance.rank(settings, text) == []
+
+
+def test_generic_checklist_words_do_not_make_a_lesson_match(settings):
+    # the checklist of every lesson says "callers" and "retry"; an issue about something else must get nothing
+    _lesson(settings, "L001", "Trace the session recovery loop", "an expired session", ["check all callers", "retry bound"])
+    assert relevance.rank(settings, "callers of the retry path in the slot handler fail on cleanup") == []
+
+
+def test_words_found_in_many_lessons_are_ignored(settings):
+    for i in range(1, 6):
+        _lesson(settings, f"L00{i}", f"Check the cluster member lists {i}x", "a fix about cluster member state",
+                [f"c{i}a", f"c{i}b"])  # fmt: skip
+    # "cluster member state" is in every lesson, so it cannot pick one of them
+    assert relevance.rank(settings, "cluster member state is wrong after restart") == []
+
+
+def test_two_shared_words_are_not_enough(settings):
+    _lesson(settings, "L001", "Trace the session recovery loop", "an expired session", ["x1", "x2"])
+    assert relevance.rank(settings, "session recovery") == []

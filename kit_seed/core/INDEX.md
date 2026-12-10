@@ -12,6 +12,7 @@ Read this file first. Then load the pages marked ALWAYS and any other page the t
 
 ## Before you say "ready" (every time)
 - Run `check.siblings` and decide for each hit whether it needs the same change.
+- Run `check.existing-tests`: it lists the tests that already cover what you changed. Update those that assert the old behaviour (a new test beside them is not enough).
 - Run `check.nearby-tests`, `check.source-only`, `check.lint`.
 - Read `skill.ready`. In your verdict reason, name the sibling paths you checked and what you decided for each.
 - Do not call a patch ready only because your own test passes: say what you did NOT verify.
@@ -31,6 +32,7 @@ Read this file first. Then load the pages marked ALWAYS and any other page the t
 
 ## checks/
 - `check.siblings` (checks/siblings.sh): list other places that use the names you changed.
+- `check.existing-tests` (checks/existing_tests.sh): list the existing tests that use the functions you changed, so you can update them.
 - `check.nearby-tests` (checks/nearby_tests.sh): run the tests for the files you changed.
 - `check.source-only` (checks/source_only.sh): fail if the diff touches anything but source and tests.
 - `check.lint` (checks/lint.sh): run the repository's linter on the changed files.

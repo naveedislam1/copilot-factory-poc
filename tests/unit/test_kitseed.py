@@ -1,4 +1,4 @@
-# ruff: noqa: S602, S603
+# ruff: noqa: S602, S603, E501
 """The starting kit is built from a generic core plus a repository pack, and its checks follow the profile."""
 
 import subprocess
@@ -65,3 +65,36 @@ def test_improver_prompt_and_driver_name_no_repository():
 
     assert "patroni" not in lessons.SKILL.read_text().lower()
     assert "patroni" not in Path(driver.__file__).read_text().lower()
+
+
+def test_existing_tests_check_lists_the_tests_that_use_a_changed_function(tmp_path):
+    kit = tmp_path / "kit"
+    kitseed.init_kit("patroni", kit)
+    repo = tmp_path / "repo"
+    (repo / "patroni").mkdir(parents=True)
+    (repo / "tests").mkdir()
+    (repo / "patroni/slots.py").write_text("def advance_slots(x):\n    return x\n\ndef other(y):\n    return y\n")
+    (repo / "tests/test_slots.py").write_text("from patroni.slots import advance_slots\n\ndef test_a():\n    assert advance_slots(1) == 1\n")
+    (repo / "tests/test_other.py").write_text("def test_b():\n    assert True\n")
+    sh("git init -q && git add -A && git -c user.name=a -c user.email=a@b commit -qm i", repo)
+    (repo / "patroni/slots.py").write_text("def advance_slots(x):\n    return x + 1\n\ndef other(y):\n    return y\n")
+    out = sh(f"bash {kit}/checks/existing_tests.sh {repo}", repo)
+    assert out.returncode == 0
+    assert "- advance_slots: tests/test_slots.py" in out.stdout
+    assert "test_other" not in out.stdout and "Update it to the new behaviour" in out.stdout
+    # the reminder at the end of nearby_tests carries it, so a cut-off tail still shows it
+    near = sh(f"bash {kit}/checks/nearby_tests.sh {repo}", repo).stdout
+    assert "existing tests that use what you changed: - advance_slots: tests/test_slots.py" in near
+
+
+def test_existing_tests_check_never_fails_without_a_match(tmp_path):
+    kit = tmp_path / "kit"
+    kitseed.init_kit("patroni", kit)
+    repo = tmp_path / "repo"
+    (repo / "patroni").mkdir(parents=True)
+    (repo / "tests").mkdir()
+    (repo / "patroni/m.py").write_text("x = 1\n")
+    sh("git init -q && git add -A && git -c user.name=a -c user.email=a@b commit -qm i", repo)
+    (repo / "patroni/m.py").write_text("x = 2\n")
+    out = sh(f"bash {kit}/checks/existing_tests.sh {repo}", repo)
+    assert out.returncode == 0 and "none found by name" in out.stdout

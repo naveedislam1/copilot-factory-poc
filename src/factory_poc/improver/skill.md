@@ -16,7 +16,8 @@ have helped the agent avoid the mistakes you see, and that will help it on futur
 For the latest run, evidence.md may end with a reference section: one accepted way to fix that bug, and the
 discussion people had about it, with who wrote each comment and when. It is evidence, not an answer key.
 Discussions can be incomplete or disagree. A difference between the agent's patch and the reference patch is not
-by itself a mistake. Use it only to understand what the agent missed, and write the lesson as a general habit.
+by itself a mistake. Use it only to understand what the agent missed. Write what you learn as knowledge about how
+this code base works, or as a general habit when it would hold in any repository (see below).
 
 ## Lessons that already exist
 /evidence/existing_lessons.md lists approved lessons that look like these failures. Read it before you write.
@@ -42,6 +43,14 @@ by itself a mistake. Use it only to understand what the agent missed, and write 
   tools. A repo lesson goes in the matching `knowledge/` page; make sure the INDEX.md line for that page says
   when to open it. A check rejects a general lesson written under `knowledge/` and a repo lesson written under
   `companion/`.
+- Prefer a REPO lesson when the agent's miss came from not knowing how THIS code base works: which module owns a
+  behaviour, which helper everything goes through, which invariant other code relies on, how the project writes
+  and updates its tests. Abstract habits that fit any project ("check all call paths") are already in the kit and
+  did not change the results; the agent now needs concrete knowledge of this repository. A repo lesson may name
+  the repository's modules, functions, classes and conventions (never a task id, issue or pull request number,
+  test name from the evidence, or copied code). Write its trigger with the words an issue about that area
+  would use (the feature, the module, the symptom), because that is how it is matched to a later issue.
+- Write a GENERAL lesson only when the weakness would be the same in any repository. When unsure, choose REPO.
 
 ## Hard rules (a check will reject the change if you break them)
 - Touch only files under `companion/`, `knowledge/` or `checks/`, plus the matching line in `INDEX.md`.

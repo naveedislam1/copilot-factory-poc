@@ -16,11 +16,19 @@ _STOP_WORDS = (
     "has have "
     "had we you they he she i our your their there here into out up down over under also only just more most "
     "some any all each other such use used using get gets got set sets error errors fix fixes issue bug "
-    "code file files test tests"
+    "code file files test tests because another something make makes add adds where first already issues "
+    "value "
+    "values fails failing failure failures change changed changes need needs run runs ran work works working "
+    "happens happened wrong correct correctly way ways thing things same different"
 )
 STOP = frozenset(_STOP_WORDS.split())  # noqa: SIM905
-MIN_SCORE = 2  # shared meaningful words needed before a lesson is offered
+MIN_SCORE = 3  # distinct shared words needed before a lesson is offered
+BROAD_MIN_SCORE = 2  # the improver's duplicate check is looser: it reads whole failure evidence
 MAX_OFFERED = 3
+# share of a lesson's own words the issue must contain (a long issue shares a few words by chance)
+MIN_COVERAGE = 0.3
+COMMON_SHARE = 0.3  # a word in more than this share of the lessons says nothing about which one fits
+COMMON_FROM = 5  # ... judged only once there are this many lessons
 
 
 def words(text: str) -> Counter[str]:
@@ -28,13 +36,30 @@ def words(text: str) -> Counter[str]:
     return Counter(w for w in found if w not in STOP)
 
 
-def _lesson_text(x: Lesson) -> str:
-    return " ".join([x.title, x.trigger, x.applicability, x.summary, *x.required_checks])
+def _lesson_text(x: Lesson, broad: bool = False) -> str:
+    """What a lesson is matched on: when it applies (title, trigger, area). The checklist and summary are
+    generic advice that fits almost any issue, so only the broad duplicate check reads them."""
+    parts = [x.title, x.trigger, x.applicability]
+    return " ".join(parts + [x.summary, *x.required_checks] if broad else parts)
 
 
-def score(text_words: Counter[str], lesson: Lesson) -> int:
-    """How many distinct meaningful words the text and the lesson share."""
-    return len(set(text_words) & set(words(_lesson_text(lesson))))
+def _common_words(all_lessons: list[Lesson]) -> set[str]:
+    """Words so widespread across the lessons that sharing one proves nothing."""
+    if len(all_lessons) < COMMON_FROM:
+        return set()
+    seen: Counter[str] = Counter()
+    for x in all_lessons:
+        seen.update(set(words(_lesson_text(x))))
+    return {w for w, n in seen.items() if n / len(all_lessons) > COMMON_SHARE}
+
+
+def score(
+    text_words: Counter[str], lesson: Lesson, ignore: set[str] | None = None, broad: bool = False
+) -> tuple[int, float]:
+    """(shared meaningful words, and the share of the lesson's own words that they are)."""
+    mine = set(words(_lesson_text(lesson, broad))) - (ignore or set())
+    shared = set(text_words) & mine
+    return len(shared), len(shared) / max(1, len(mine))
 
 
 def active_lessons(settings: Settings) -> list[Lesson]:
@@ -43,11 +68,18 @@ def active_lessons(settings: Settings) -> list[Lesson]:
     return [x for x in lessons.list_lessons(settings) if x.status is LessonStatus.APPROVED]
 
 
-def rank(settings: Settings, text: str, limit: int = MAX_OFFERED, min_score: int = MIN_SCORE) -> list[Lesson]:
-    """The approved lessons that match `text`, best first."""
+def rank(
+    settings: Settings, text: str, limit: int = MAX_OFFERED, min_score: int = MIN_SCORE, broad: bool = False
+) -> list[Lesson]:
+    """The approved lessons that match `text`, best first. Nothing is returned when none clearly applies."""
     tw = words(text)
-    scored = [(score(tw, x), x) for x in active_lessons(settings)]
-    scored = [(n, x) for n, x in scored if n >= min_score]
+    pool = active_lessons(settings)
+    ignore = set() if broad else _common_words(pool)
+    scored = []
+    for x in pool:
+        n, share = score(tw, x, ignore, broad)
+        if n >= min_score and (broad or share >= MIN_COVERAGE):
+            scored.append((n, x))
     scored.sort(key=lambda p: (-p[0], p[1].lesson_id))
     return [x for _, x in scored[:limit]]
 
@@ -80,7 +112,7 @@ def relevant_page(settings: Settings, issue: str) -> tuple[str, list[str]]:
 
 def existing_page(settings: Settings, evidence_text: str) -> str:
     """The page handed to the improver: the lessons already written that look like this failure."""
-    found = rank(settings, evidence_text, limit=6, min_score=2)
+    found = rank(settings, evidence_text, limit=6, min_score=BROAD_MIN_SCORE, broad=True)
     head = (
         "# Lessons that already exist\n\n"
         "These approved lessons look like the failures in evidence.md. Do not add a near-duplicate.\n\n"
