@@ -51,7 +51,7 @@
 <div class="checks">{% for c in rp.checks %}<div class="chk {{ c.tone }}">
 <h3>{{ c.key }} &middot; {{ c.title }} &mdash; <span class="{{ c.tone }}">{{ 'passed' if c.status == 'pass' else ('not applicable' if c.status == 'na' else 'failed') }}</span></h3>
 <p>{{ c.plain }}</p>{% if c.detail %}<p><i>Evidence:</i> {{ c.detail[:200] }}</p>{% endif %}</div>{% endfor %}</div>
-<p class="muted">The patch is called <b>ready</b> only if G1, G2, G3, G5, G6 and G7 all hold. G4 is advisory.{% if rp.ready_basis == 'reasoned' %} Here G1 was argued, not proven by a test.{% endif %}</p>
+<p class="muted">The patch is called <b>ready</b> only if G1, G2, G3, G5, G6, G7, G8 and G9 all hold. G4 is advisory.{% if rp.ready_basis == 'reasoned' %} Here G1 was argued, not proven by a test.{% endif %}</p>
 {% endif %}
 
 {% if rp.root_cause or rp.review.reasons %}<h2>4. What the AI concluded</h2>

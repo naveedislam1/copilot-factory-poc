@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     factory_min_repair: float = 7
     factory_credits_implement: int = 100
     factory_credits_review: int = 40
+    factory_credits_tests: int = 40
+    factory_min_tests: float = 4
     factory_credits_repair: int = 40
     factory_credits_total: int = 250
     factory_max_repairs: int = 2

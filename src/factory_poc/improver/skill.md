@@ -43,14 +43,26 @@ this code base works, or as a general habit when it would hold in any repository
   tools. A repo lesson goes in the matching `knowledge/` page; make sure the INDEX.md line for that page says
   when to open it. A check rejects a general lesson written under `knowledge/` and a repo lesson written under
   `companion/`.
-- Prefer a REPO lesson when the agent's miss came from not knowing how THIS code base works: which module owns a
-  behaviour, which helper everything goes through, which invariant other code relies on, how the project writes
-  and updates its tests. Abstract habits that fit any project ("check all call paths") are already in the kit and
-  did not change the results; the agent now needs concrete knowledge of this repository. A repo lesson may name
+- First look for a FAILURE CLASS. Most misses in this kind of work are one of these, and a lesson about the class
+  carries over to bugs you have not seen, because it says how to look, not what the answer was:
+  1. the fix sits at one caller, backend or symptom instead of the lowest shared place that produces or decodes
+     the wrong value (and the parallel implementations, such as two backends or two protocol versions, were not
+     all handled);
+  2. an existing test was rewritten to agree with the change instead of the source being fixed, or the new test
+     only exercises the author's own new branch with everything around it mocked;
+  3. the agent changed more than the issue needed (new parameters, new output handling, a redesign) instead of
+     reusing the code path, log level and format the neighbouring code already uses;
+  4. the cause was a guess: the agent never reproduced the failure condition itself, only a mocked call.
+  If the evidence shows one of these, write the lesson as a GENERAL habit with a concrete procedure ("list the
+  definitions of the same name in other modules; list the callers; decide each in writing"; "run the original
+  version of an edited test; if it fails, change the source"). Say in the trigger when it applies.
+- Otherwise prefer a REPO lesson when the miss came from not knowing how THIS code base works: which module owns a
+  behaviour, which helper everything goes through, which invariant other code relies on. A repo lesson may name
   the repository's modules, functions, classes and conventions (never a task id, issue or pull request number,
   test name from the evidence, or copied code). Write its trigger with the words an issue about that area
-  would use (the feature, the module, the symptom), because that is how it is matched to a later issue.
-- Write a GENERAL lesson only when the weakness would be the same in any repository. When unsure, choose REPO.
+  would use, because that is how it is matched to a later issue.
+- Never write a lesson about log text, exception class names, return-value shapes or other details that neither the
+  issue nor the code states: the agent cannot learn those from a lesson.
 
 ## Hard rules (a check will reject the change if you break them)
 - Touch only files under `companion/`, `knowledge/` or `checks/`, plus the matching line in `INDEX.md`.

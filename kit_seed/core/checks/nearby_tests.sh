@@ -10,7 +10,7 @@ reminder() {  # $1 = one-line result
   echo "nearby tests: $1"
   echo "other places that use what you changed: ${sib:-none found, but check callers yourself} (full list: bash /kit/checks/siblings.sh)"
   ex=$(bash "$here/existing_tests.sh" "$PWD" 2>/dev/null | grep '^- ' | head -4 | tr '\n' ';' | cut -c1-220)
-  echo "existing tests that use what you changed: ${ex:-none found by name} (update the ones that assert the old behaviour; full list: bash /kit/checks/existing_tests.sh)"
+  echo "existing tests that use what you changed: ${ex:-none found by name} (they must still pass unchanged: fix your source, do not rewrite them; full list: bash /kit/checks/existing_tests.sh)"
   echo "open /kit/knowledge/cases.md for earlier cases in your area, and say in your verdict which sibling paths you checked"
   echo "read /out/relevant/RELEVANT.md (earlier lessons that match your issue) and carry out their checks"
   echo "a quick fix is a warning sign: re-read the issue and your diff, and test the real behaviour, before calling it ready"

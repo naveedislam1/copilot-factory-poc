@@ -55,7 +55,13 @@ def test_stop_words_never_match(settings, text):
 
 def test_generic_checklist_words_do_not_make_a_lesson_match(settings):
     # the checklist of every lesson says "callers" and "retry"; an issue about something else must get nothing
-    _lesson(settings, "L001", "Trace the session recovery loop", "an expired session", ["check all callers", "retry bound"])
+    _lesson(
+        settings,
+        "L001",
+        "Trace the session recovery loop",
+        "an expired session",
+        ["check all callers", "retry bound"],
+    )
     assert relevance.rank(settings, "callers of the retry path in the slot handler fail on cleanup") == []
 
 

@@ -112,6 +112,8 @@ def _factory_mounts(
         "DRIVER_CREDITS_TOTAL": str(s.factory_credits_total),
         "DRIVER_CREDITS_IMPLEMENT": str(s.factory_credits_implement),
         "DRIVER_CREDITS_REVIEW": str(s.factory_credits_review),
+        "DRIVER_CREDITS_TESTS": str(s.factory_credits_tests),
+        "DRIVER_TESTS_SECS": str(int(s.factory_min_tests * 60)),
         "DRIVER_CREDITS_REPAIR": str(s.factory_credits_repair),
         "DRIVER_MAX_REPAIRS": str(s.factory_max_repairs),
     }  # fmt: skip

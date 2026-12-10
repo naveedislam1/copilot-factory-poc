@@ -1,4 +1,5 @@
 """The inner-loop driver, tested end to end with a fake `copilot` in a throw-away git repository."""
+# ruff: noqa: E501
 
 import json
 import os
@@ -33,17 +34,27 @@ def root_cause():
         "Integer division dropped the fraction, so odd numbers fail.\\n"
         "Other places checked: no other callers of average() in this project."
     )
-if prompt.startswith("REVIEW TASK"):
+if prompt.startswith("TEST AUTHOR TASK"):
+    if scenario in ("good", "indep_fail"):
+        indep = scratch / "indep"
+        indep.mkdir(parents=True, exist_ok=True)
+        want = "2.5" if scenario == "good" else "3"
+        (indep / "test_issue_half.py").write_text(
+            "from patroni.foo import half\\n\\n\\ndef test_half_fraction():\\n    assert half(5) == " + want + "\\n")
+        (indep / "test_issue_passes.py").write_text(
+            "from patroni.foo import half\\n\\n\\ndef test_already_fine():\\n    assert half(4) == 2\\n")
+elif prompt.startswith("REVIEW TASK"):
     ok = (repo / "tests/test_foo.py").read_text().count("def test_") > 1
     why = "has a real test" if ok else "no test"
-    (scratch / "review.json").write_text(json.dumps({{"approved": ok, "reasons": [why]}}))
+    checks = dict.fromkeys(("right_layer", "other_places", "minimal", "existing_tests", "real_behaviour"), ok)
+    (scratch / "review.json").write_text(json.dumps({{"approved": ok, "checks": checks, "reasons": [why]}}))
     if scenario == "reviewer_edits":
         (repo / "patroni/foo.py").write_text("tampered")
 elif prompt.startswith("REPAIR TASK"):
     if scenario == "needs_repair":
         add_test()
 else:
-    if scenario == "good":
+    if scenario in ("good", "indep_fail"):
         add_test(); good_fix(); root_cause()
     elif scenario in ("needs_repair", "reviewer_edits"):
         good_fix(); root_cause()
@@ -102,15 +113,18 @@ def test_good_run_is_ready_with_no_repairs(world, monkeypatch):
     ev = run(world, "good", monkeypatch)
     assert ev["verdict"]["ready"] is True and ev["verdict"]["ready_basis"] == "proven"
     assert ev["repair_rounds"] == 0 and ev["first_failed_gate"] is None
-    assert {g: ev["gates"][g]["status"] for g in ("G1", "G2", "G3", "G5", "G6", "G7")} == dict.fromkeys(
-        ("G1", "G2", "G3", "G5", "G6", "G7"), "pass"
-    )
+    assert {
+        g: ev["gates"][g]["status"] for g in ("G1", "G2", "G3", "G5", "G6", "G7", "G8", "G9")
+    } == dict.fromkeys(("G1", "G2", "G3", "G5", "G6", "G7", "G8", "G9"), "pass")
+    # only the independent test that FAILS on the original code is kept: the one that already passes is dropped
+    assert [f.name for f in d.indep_dir(world).glob("test_*.py")] == ["test_issue_half.py"]
+    assert not list((world.repo / "tests").glob("test_zz_indep_*"))  # never left in the repository
     assert ev["scorers"]["repro_failed_before"] is True and ev["scorers"]["repro_passed_after"] is True
     assert ev["resolved"] is None  # the harness fills this after grading, never the driver
     assert "x / 2" in (world.out / "patch_raw.diff").read_text()
-    assert ev["cost"]["calls"] == 2 and ev["cost"]["credits"] == 20
+    assert ev["cost"]["calls"] == 3 and ev["cost"]["credits"] == 30  # tests, implement, review
     assert ev["kit_items_loaded"] == ["companion/engineering.md"]
-    assert json.loads((world.out / "usage.json").read_text())["totalNanoAiu"] == 20 * 1e9
+    assert json.loads((world.out / "usage.json").read_text())["totalNanoAiu"] == 30 * 1e9
     assert "===== implement =====" in (world.out / "transcript.txt").read_text()
 
 
@@ -126,12 +140,13 @@ def test_never_fixed_stops_after_two_repairs_and_is_not_ready(world, monkeypatch
     ev = run(world, "nothing", monkeypatch)
     assert ev["verdict"]["ready"] is False and ev["repair_rounds"] == 2
     assert "G1" in ev["verdict"]["reason"]
-    assert ev["cost"]["calls"] == 1 + 3 + 2  # implement, 3 reviews, 2 repairs
+    assert ev["cost"]["calls"] == 1 + 1 + 3 + 2  # tests, implement, 3 reviews, 2 repairs
     assert (world.out / "patch_raw.diff").read_text() == ""
 
 
 def test_credit_budget_stops_further_calls(world, monkeypatch):
     world.credits_total = 100
+    world.credits_tests = 0  # no test-author call: the budget arithmetic below is about implement and review
     ev = run(world, "nothing", monkeypatch, credits=40)
     assert ev["verdict"]["ready"] is False
     assert ev["cost"]["calls"] == 2  # implement and one review; a repair would get under the 30 minimum
@@ -173,6 +188,8 @@ def test_helpers():
         "G5",
         "G6",
         "G7",
+        "G8",
+        "G9",
     ]
 
 
@@ -279,3 +296,111 @@ def test_matched_lessons_go_into_the_prompt_and_an_empty_match_adds_nothing(worl
     )
     page.unlink()
     assert d.read_lessons(world) == ""
+
+
+# ---------------------------------------------------------------- protocol 0.7 gates
+
+
+def _commit_other_user(world: d.Config) -> None:
+    """A second module that calls half() and a parallel class that defines its own half(), as new base code."""
+    (world.repo / "patroni/bar.py").write_text(
+        "from patroni.foo import half\n\n\ndef use(x):\n    return half(x)\n"
+    )
+    (world.repo / "patroni/baz.py").write_text(
+        "class Other:\n    def half(self, x):\n        return x // 2\n"
+    )
+    git(world.repo, "add", "-A")
+    git(world.repo, "commit", "-qm", "more code")
+    world.base_commit = git(world.repo, "rev-parse", "HEAD")
+    (world.repo / "patroni/foo.py").write_text("def half(x):\n    return x / 2\n")
+
+
+def test_other_places_are_found_by_the_harness_and_each_must_be_named(world):
+    _commit_other_user(world)
+    places = d.other_places(world, d.changed_files(world))
+    assert set(places) == {"patroni/bar.py", "patroni/baz.py"}
+    assert places["patroni/baz.py"].startswith("defines half")  # a parallel implementation ranks first
+    world.scratch.mkdir(parents=True, exist_ok=True)
+    rc = world.scratch / "root_cause.md"
+    rc.write_text("Integer division.\nOther places checked: nothing else uses it, I looked everywhere.")
+    g = d.gate_siblings(world)
+    assert g["status"] == "fail" and set(g["missing"]) == {"patroni/bar.py", "patroni/baz.py"}
+    rc.write_text(
+        "Integer division.\nOther places checked: bar.py only calls half(), no change needed; "
+        "baz.py has its own half() on another class, not affected."
+    )
+    assert d.gate_siblings(world)["status"] == "pass"
+
+
+def test_original_versions_of_edited_existing_tests_must_still_pass_or_be_named(world):
+    world.scratch.mkdir(parents=True, exist_ok=True)
+    (world.repo / "patroni/foo.py").write_text(
+        "def half(x):\n    return x / 3\n"
+    )  # breaks the old expectation
+    (world.repo / "tests/test_foo.py").write_text(  # ... and the agent rewrites the old test to agree
+        "from patroni.foo import half\n\n\ndef test_half():\n    assert half(6) == 2\n"
+    )
+    g = d.gate_existing_tests(world)
+    assert g["status"] == "fail" and any("test_half" in t for t in g["failing"])
+    (world.scratch / "root_cause.md").write_text(
+        "x\nExisting tests changed: test_half: the old expectation was wrong."
+    )
+    assert d.gate_existing_tests(world)["status"] == "pass"
+    (world.repo / "patroni/foo.py").write_text(
+        "def half(x):\n    return x / 2\n"
+    )  # fixing the source passes outright
+    (world.scratch / "root_cause.md").write_text("nothing named")
+    assert d.gate_existing_tests(world)["status"] == "pass"
+
+
+def test_no_edited_existing_test_means_the_existing_tests_gate_passes(world):
+    (world.repo / "patroni/foo.py").write_text("def half(x):\n    return x / 2\n")
+    assert d.gate_existing_tests(world)["status"] == "pass"
+
+
+def test_independent_tests_that_fail_after_the_fix_block_unless_rejected_with_a_reason(world, monkeypatch):
+    run(world, "indep_fail", monkeypatch)  # the independent test wants half(5) == 3: kept, and still failing
+    g = d.gate_independent(world)
+    assert g["status"] == "fail" and "test_half_fraction" in g["detail"]
+    (world.scratch / "root_cause.md").write_text(
+        "x\nIndependent tests rejected: test_half_fraction: 5 / 2 is 2.5, the test is wrong."
+    )
+    assert d.gate_independent(world)["status"] == "pass"
+
+
+def test_reviewer_approval_needs_every_checklist_answer_true(world):
+    world.scratch.mkdir(parents=True, exist_ok=True)
+    review = world.scratch / "review.json"
+    checks = dict.fromkeys(d.CHECKLIST, True)
+    review.write_text(json.dumps({"approved": True, "checks": checks, "reasons": ["fine"]}))
+    assert d.gate_review(world)["status"] == "pass"
+    review.write_text(
+        json.dumps({"approved": True, "checks": {**checks, "right_layer": False}, "reasons": ["fine"]})
+    )
+    g = d.gate_review(world)
+    assert g["status"] == "fail" and "right_layer" in g["detail"]
+    review.write_text(json.dumps({"approved": True, "reasons": ["fine"]}))  # no checklist: not a yes
+    assert d.gate_review(world)["status"] == "fail"
+
+
+def test_new_prompts_name_the_harness_checks_and_the_checklist() -> None:
+    impl = " ".join(d.implement_prompt("issue", "/testbed", "", indep=True).split())
+    assert "Existing tests changed:" in impl and "ORIGINAL versions" in impl
+    assert "/out/scratch/indep_valid/" in impl and "Independent tests rejected:" in impl
+    assert "indep_valid" not in d.implement_prompt("issue", "/testbed")
+    author = " ".join(d.tests_prompt("issue", "/testbed").split())
+    assert "do NOT modify any file under /testbed" in author and "from the issue text alone" in author
+    review = " ".join(d.review_prompt("i", "d", {}, "", "", "/testbed").split())
+    for item in d.CHECKLIST:
+        assert item in review
+
+
+def test_pytest_failures_ignore_log_lines_that_start_with_error():
+    out = (
+        "ERROR    patroni.postgresql.slots:slots.py:553 something logged\n"
+        "ERROR tests/test_a.py - ImportError: no module\n"
+        "FAILED tests/test_b.py::TestB::test_c[x-1] - AssertionError\n"
+    )
+    assert d.pytest_failures(out) == ["tests/test_a.py", "tests/test_b.py::TestB::test_c[x-1]"]
+    assert d.short_name("tests/test_b.py::TestB::test_c[x-1]") == "test_c"
+    assert d.short_name("tests/test_a.py") == "test_a.py"

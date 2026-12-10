@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: E501
 """Inner-loop driver: runs inside the run container, mounted read-only at /driver.
 
 Design: docs/2026-11-25-inner-loop-design.md. The harness owns this script and the kit does not,
@@ -31,7 +32,9 @@ from typing import Any
 MIN_CALL_CREDITS = 30  # the Copilot CLI refuses --max-ai-credits below this
 SAFETY_SECS = 45  # kept free at the end of the wall clock for the verdict and the patch
 MIN_PHASE_SECS = 60  # a Copilot call with less time than this is skipped, not started
-BLOCKING = ("G1", "G2", "G3", "G5", "G6", "G7")
+BLOCKING = ("G1", "G2", "G3", "G5", "G6", "G7", "G8", "G9")
+MAX_PLACES = 10  # other places the agent must name (callers and parallel implementations)
+CHECKLIST = ("right_layer", "other_places", "minimal", "existing_tests", "real_behaviour")
 KIT_PATH_RE = re.compile(r"/kit/([A-Za-z0-9_./-]+\.(?:md|sh))")
 JUNK_DIRS = ("__pycache__", ".pytest_cache")
 
@@ -55,10 +58,12 @@ class Config:
     total_secs: float = 1740.0
     implement_secs: float = 1080.0
     review_secs: float = 240.0
+    tests_secs: float = 240.0
     repair_secs: float = 420.0  # shared by all repair rounds
     credits_total: float = 250.0
     credits_implement: float = 100.0
     credits_review: float = 40.0
+    credits_tests: float = 40.0
     credits_repair: float = 40.0
     max_repairs: int = 2
 
@@ -83,10 +88,12 @@ class Config:
             total_secs=_f("DRIVER_TOTAL_SECS", 1740),
             implement_secs=_f("DRIVER_IMPLEMENT_SECS", 1080),
             review_secs=_f("DRIVER_REVIEW_SECS", 240),
+            tests_secs=_f("DRIVER_TESTS_SECS", 240),
             repair_secs=_f("DRIVER_REPAIR_SECS", 420),
             credits_total=_f("DRIVER_CREDITS_TOTAL", 250),
             credits_implement=_f("DRIVER_CREDITS_IMPLEMENT", 100),
             credits_review=_f("DRIVER_CREDITS_REVIEW", 40),
+            credits_tests=_f("DRIVER_CREDITS_TESTS", 40),
             credits_repair=_f("DRIVER_CREDITS_REPAIR", 40),
             max_repairs=int(_f("DRIVER_MAX_REPAIRS", 2)),
         )
@@ -253,17 +260,244 @@ def gate_root_cause(cfg: Config) -> dict[str, Any]:
 
 
 SIBLINGS_RE = re.compile(r"^\s*other places checked\s*:\s*(\S.*)$", re.IGNORECASE | re.MULTILINE)
+EXISTING_RE = re.compile(r"^\s*existing tests changed\s*:\s*(\S.*)$", re.IGNORECASE | re.MULTILINE)
+REJECTED_RE = re.compile(r"^\s*independent tests rejected\s*:\s*(\S.*)$", re.IGNORECASE | re.MULTILINE)
+SYMBOL_RE = re.compile(r"(?:async\s+)?(?:def|class)\s+([A-Za-z_][A-Za-z_0-9]*)")
+FAILED_RE = re.compile(r"^(?:FAILED|ERROR)\s+([\w./-]+\.py(?:::\S+)?)(?:\s|$)", re.MULTILINE)  # not log lines
 
 
-def gate_siblings(cfg: Config) -> dict[str, Any]:
-    """G7: the agent says which other places use what it changed, and what it decided for each."""
-    p = cfg.scratch / "root_cause.md"
-    m = SIBLINGS_RE.search(p.read_text()) if p.is_file() else None
-    if m and len(m.group(1).strip()) >= 12:
-        return gate("pass", "other places named: " + m.group(1).strip()[:200])
-    return gate(
-        "fail", "root_cause.md has no 'Other places checked:' line naming the other users of what changed"
+def source_files(files: list[str]) -> list[str]:
+    return [f for f in files if not is_test_file(f) and f.endswith(".py")]
+
+
+def changed_symbols(cfg: Config, files: list[str]) -> list[str]:
+    """The functions (and classes, for class-level edits) that contain a changed line, innermost first.
+
+    Hunk headers only name unindented definitions, so the changed line numbers are looked up in the syntax tree
+    of the patched file instead; if a file does not parse, the def/class lines of the diff are used.
+    """
+    import ast
+
+    src = [f for f in source_files(files) if (cfg.repo / f).is_file()]
+    names: list[str] = []
+
+    def add(n: str) -> None:
+        if len(n) >= 4 and not (n.startswith("__") and n.endswith("__")) and n not in names:
+            names.append(n)
+
+    for f in src:
+        _, out = git(cfg, "diff", "-U0", cfg.base_commit, "--", f)
+        spans: list[tuple[int, int]] = []
+        for line in out.splitlines():
+            m = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)
+            if m:
+                start, count = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1)
+                spans.append((start, start + max(count, 1) - 1))
+        try:
+            tree = ast.parse((cfg.repo / f).read_text(errors="replace"))
+        except (SyntaxError, ValueError):
+            for line in out.splitlines():
+                m2 = (
+                    SYMBOL_RE.search(line[1:])
+                    if line[:1] in "+-" and line[:3] not in ("+++", "---")
+                    else None
+                )
+                if m2:
+                    add(m2.group(1))
+            continue
+        for lo, hi in spans:
+            covering = [
+                n
+                for n in ast.walk(tree)
+                if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+                and n.lineno <= hi
+                and getattr(n, "end_lineno", n.lineno) >= lo
+            ]
+            functions = [n for n in covering if not isinstance(n, ast.ClassDef)]
+            pick = functions or covering  # the innermost function, else the class for a class-level edit
+            if pick:
+                add(max(pick, key=lambda n: n.lineno).name)
+    return names[:12]
+
+
+def other_places(cfg: Config, files: list[str]) -> dict[str, str]:
+    """Other source files that define (parallel implementations) or use (callers) what the patch changed."""
+    names = changed_symbols(cfg, files)
+    if not names:
+        return {}
+    _, listing = git(cfg, "ls-files", "*.py")
+    own = set(files)
+    found: dict[str, list[tuple[str, str]]] = {}
+    for f in listing.splitlines():
+        if (
+            f in own
+            or is_test_file(f)
+            or any(x in f.split("/") for x in ("docs", "features", "build", "typings"))
+        ):
+            continue
+        try:
+            text = (cfg.repo / f).read_text(errors="replace")
+        except OSError:
+            continue
+        for n in names:
+            if re.search(rf"\b(?:def|class)\s+{n}\b", text):
+                found.setdefault(f, []).append(("defines", n))
+            elif re.search(rf"\b{n}\b", text):
+                found.setdefault(f, []).append(("uses", n))
+    ranked = sorted(
+        found.items(), key=lambda kv: (not any(k == "defines" for k, _ in kv[1]), -len(kv[1]), kv[0])
     )
+    return {f: "; ".join(f"{k} {n}" for k, n in sorted(set(v))[:3]) for f, v in ranked[:MAX_PLACES]}
+
+
+def mentioned(path: str, block: str) -> bool:
+    """The file name appears in the agent's own text (with its folder when the name is __init__.py)."""
+    parts = path.split("/")
+    return "/".join(parts[-2:] if parts[-1] == "__init__.py" else parts[-1:]) in block
+
+
+def gate_siblings(cfg: Config, files: list[str] | None = None) -> dict[str, Any]:
+    """G7: the agent names EVERY other place the harness found that defines or uses what changed, and what it decided."""
+    p = cfg.scratch / "root_cause.md"
+    text = p.read_text() if p.is_file() else ""
+    m = SIBLINGS_RE.search(text)
+    if not (m and len(m.group(1).strip()) >= 12):
+        return gate(
+            "fail", "root_cause.md has no 'Other places checked:' line naming the other users of what changed"
+        )
+    places = other_places(cfg, files if files is not None else changed_files(cfg))
+    block = text[m.start() :]
+    missing = {f: why for f, why in places.items() if not mentioned(f, block)}
+    if missing:
+        listing = "; ".join(f"{f} ({why})" for f, why in missing.items())
+        return gate(
+            "fail",
+            "these other files define or use what you changed, and your 'Other places checked:' text does not "
+            f"name them with a decision (same change needed, or why not): {listing}",
+            missing=sorted(missing),
+        )
+    return gate("pass", "other places named: " + m.group(1).strip()[:200], checked=sorted(places))
+
+
+def tests_dir(cfg: Config) -> Path:
+    return next((cfg.repo / d for d in ("tests", "test") if (cfg.repo / d).is_dir()), cfg.repo)
+
+
+def pytest_failures(out: str) -> list[str]:
+    """Test ids that failed or could not be collected, from 'pytest -rfE' summary lines."""
+    return sorted({m.group(1) for m in FAILED_RE.finditer(out)})
+
+
+def short_name(test_id: str) -> str:
+    """tests/test_x.py::TestA::test_b[param] -> test_b (a collection error -> the file name)."""
+    last = test_id.split("::")[-1].split("[")[0]
+    return last if "::" in test_id else last.rsplit("/", 1)[-1]
+
+
+def gate_existing_tests(cfg: Config, files: list[str] | None = None) -> dict[str, Any]:
+    """G8: the ORIGINAL versions of the existing tests the patch edited or deleted, run on the patched code.
+
+    A hidden suite contains the original tests. Each one that fails here is a behaviour the patch broke, or an
+    old expectation the agent rewrote to fit its own change. The agent must either fix the source or name the test
+    on an 'Existing tests changed:' line and say why the old expectation is wrong for this issue.
+    """
+    files = files if files is not None else changed_files(cfg)
+    _, status = git(cfg, "diff", "--name-status", cfg.base_commit)
+    edited = []
+    for line in status.splitlines():
+        parts = line.split("\t")
+        if (
+            len(parts) >= 2
+            and parts[0][:1] in ("M", "D")
+            and is_test_file(parts[-1])
+            and parts[-1].endswith(".py")
+        ):
+            edited.append(parts[-1])
+    if not edited:
+        return gate("pass", "no existing test file was edited or deleted")
+    tmp = Path(tempfile.mkdtemp(prefix="g8-"))
+    try:
+        copy = tmp / "repo"
+        shutil.copytree(cfg.repo, copy, symlinks=True)
+        for f in edited:
+            run_group(["git", "checkout", cfg.base_commit, "--", f], copy, 30)
+        env = {**os.environ, "PYTHONPATH": str(copy)}
+        cmd = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rfE", *edited]
+        rc, out = run_group(cmd, copy, 300, env)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    failing = pytest_failures(out) if rc != 0 else []
+    if rc not in (0, 1) and not failing:
+        failing = [f"{edited[0]} (the original tests could not be run: exit {rc})"]
+    p = cfg.scratch / "root_cause.md"
+    text = p.read_text() if p.is_file() else ""
+    m = EXISTING_RE.search(text)
+    block = text[m.start() :] if m else ""
+    unnamed = [t for t in failing if short_name(t) not in block]
+    if unnamed:
+        return gate(
+            "fail",
+            "the ORIGINAL versions of tests you edited fail on your patch: "
+            + "; ".join(unnamed[:8])
+            + ". Fix the source so they pass, or, only if this issue really changes that behaviour, name each "
+            "on a line 'Existing tests changed: <test name>: why the old expectation is wrong'.",
+            failing=unnamed,
+        )
+    return gate(
+        "pass",
+        f"{len(failing)} original test(s) fail and are explained" if failing else "original tests still pass",
+    )
+
+
+def indep_dir(cfg: Config) -> Path:
+    return cfg.scratch / "indep_valid"
+
+
+def run_indep(cfg: Config, directory: Path) -> tuple[int, str, list[str]]:
+    """Run the independent tests in `directory` inside the repo's test directory; the copies are removed again."""
+    placed: list[Path] = []
+    try:
+        for i, f in enumerate(sorted(directory.glob("test_*.py"))):
+            dest = tests_dir(cfg) / f"test_zz_indep_{i}_{f.name[5:]}"
+            shutil.copyfile(f, dest)
+            placed.append(dest)
+        if not placed:
+            return 5, "", []
+        rel = [str(p.relative_to(cfg.repo)) for p in placed]
+        rc, out = run_group(
+            [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rfE", *rel], cfg.repo, 300
+        )
+        return rc, out, rel
+    finally:
+        for p in placed:
+            p.unlink(missing_ok=True)
+        clean_junk(cfg)
+
+
+def gate_independent(cfg: Config) -> dict[str, Any]:
+    """G9: tests written from the issue alone, by a different call that never saw the fix, must pass."""
+    d = indep_dir(cfg)
+    if not d.is_dir() or not any(d.glob("test_*.py")):
+        return gate("na", "no independent test was kept (none failed on the original code)")
+    rc, out, _ = run_indep(cfg, d)
+    if rc == 0:
+        return gate("pass", "the independent tests pass")
+    failing = pytest_failures(out) or [f"exit {rc}"]
+    p = cfg.scratch / "root_cause.md"
+    text = p.read_text() if p.is_file() else ""
+    m = REJECTED_RE.search(text)
+    block = text[m.start() :] if m else ""
+    unnamed = [t for t in failing if short_name(t) not in block]
+    if unnamed:
+        return gate(
+            "fail",
+            "tests written from the issue alone (in /out/scratch/indep_valid/) still fail on your patch: "
+            + "; ".join(unnamed[:8])
+            + ". Make them pass, or, if one is wrong, name it on a line 'Independent tests rejected: <test name>: why'.\n"
+            + tail(out, 25),
+            failing=unnamed,
+        )
+    return gate("pass", f"{len(failing)} independent test(s) fail and are rejected with a reason")
 
 
 def gate_review(cfg: Config) -> dict[str, Any]:
@@ -275,8 +509,19 @@ def gate_review(cfg: Config) -> dict[str, Any]:
     except json.JSONDecodeError:
         return gate("fail", "the reviewer's verdict was not valid JSON", approved=False, reasons=[])
     reasons = [str(r) for r in d.get("reasons", [])] if isinstance(d.get("reasons"), list) else []
+    checks = d.get("checks") if isinstance(d.get("checks"), dict) else {}
     approved = d.get("approved") is True
-    return gate("pass" if approved else "fail", "; ".join(reasons)[:500], approved=approved, reasons=reasons)
+    no = [k for k in CHECKLIST if checks.get(k) is not True]
+    if approved and no:  # approval needs every checklist answer to be true; a missing answer is not a yes
+        approved = False
+        reasons = [f"approval withdrawn: checklist not all true ({', '.join(no)})", *reasons]
+    return gate(
+        "pass" if approved else "fail",
+        "; ".join(reasons)[:700],
+        approved=approved,
+        reasons=reasons,
+        checks=checks,
+    )
 
 
 def measure(cfg: Config) -> tuple[dict[str, dict[str, Any]], str]:
@@ -293,7 +538,10 @@ def measure(cfg: Config) -> tuple[dict[str, dict[str, Any]], str]:
     rc, out = kit_check(cfg, "lint.sh")
     gates["G4"] = gate("pass" if rc == 0 else "fail", tail(out, 8))  # advisory, never blocks
     gates["G6"] = gate_root_cause(cfg)
-    gates["G7"] = gate_siblings(cfg)
+    files = changed_files(cfg)
+    gates["G7"] = gate_siblings(cfg, files)
+    gates["G8"] = gate_existing_tests(cfg, files)
+    gates["G9"] = gate_independent(cfg)
     return gates, out_tail
 
 
@@ -311,15 +559,23 @@ def read_lessons(cfg: Config) -> str:
     return "" if "No earlier lesson matches" in text else text.split("\n\n", 2)[-1]
 
 
-def implement_prompt(problem: str, repo: str, lessons: str = "") -> str:
+def implement_prompt(problem: str, repo: str, lessons: str = "", indep: bool = False) -> str:
     extra = (
         "Earlier lessons matched to this issue (selected for you; carry out their checks while you work):\n\n"
         f"{lessons.strip()}\n\n"
         if lessons.strip()
         else ""
     )
+    independent = (
+        "Someone else wrote tests for this issue from its text alone, without seeing your work. They are in\n"
+        "/out/scratch/indep_valid/ (read them first; do not edit them). Your fix must make them pass. If one is\n"
+        "wrong, say so on a line 'Independent tests rejected: <test name>: why'.\n\n"
+        if indep
+        else ""
+    )
     return (
         f"Resolve the following issue in the repository at {repo}.\n\n"
+        f"{independent}"
         "Work like a careful engineer, in this order:\n"
         "1. Read /kit/INDEX.md and follow it: load every page it marks ALWAYS and any other page the task\n"
         "   needs, and follow skill.reproduce.\n"
@@ -341,7 +597,12 @@ def implement_prompt(problem: str, repo: str, lessons: str = "") -> str:
         "   that starts with 'Other places checked:' and names the other places that use what you\n"
         "   changed and what you decided for each (if there are none, say how you know).\n"
         "   If the bug truly cannot be reproduced in a unit test (it needs a real database, say), write\n"
-        "   why to /out/scratch/cannot_reproduce.md instead of adding a test.\n\n"
+        "   why to /out/scratch/cannot_reproduce.md instead of adding a test.\n"
+        "   The harness checks both lines: it lists the other files that define or use what you changed and\n"
+        "   needs each one named with your decision; and it runs the ORIGINAL versions of any existing test\n"
+        "   you edit against your patch. Do not edit an existing test to make it agree with your change: fix\n"
+        "   the source. Only if the issue really changes that behaviour, name the test on a line\n"
+        "   'Existing tests changed: <test name>: why the old expectation is wrong'.\n\n"
         "Rules: do not git commit or change git history; do not edit anything under /kit; do not look up\n"
         "the project's upstream fix or pull requests on the internet; change only the project's\n"
         "source, tests and docs (the source-only check in the kit tells you).\n\n"
@@ -350,10 +611,33 @@ def implement_prompt(problem: str, repo: str, lessons: str = "") -> str:
     )
 
 
+def tests_prompt(problem: str, repo: str) -> str:
+    return (
+        "TEST AUTHOR TASK. You will NOT fix the issue below: another engineer fixes it afterwards. Your job is to\n"
+        "write independent tests of the behaviour the issue describes, from the issue text alone, so that the fix\n"
+        "can be checked by something other than its own author.\n\n"
+        "Read /kit/INDEX.md only for how this repository runs and writes its tests, and read neighbouring test\n"
+        "files for the style, the mocks and the fixtures to reuse. Do not look for the fix.\n\n"
+        f"Rules: do NOT modify any file under {repo} or /kit. Write only /out/scratch/indep/test_issue_*.py. The\n"
+        "files are copied into the repository's test directory to run, so import and use mocks exactly the way\n"
+        "the existing tests do. Test only EXISTING public behaviour: call existing functions and classes with the\n"
+        "repository's own mocks. Do NOT invent function names, parameters, classes or log messages that the issue\n"
+        "does not name. Write 2 to 4 focused tests: the exact situation in the issue; the same situation through\n"
+        "each other path the issue implies (another backend, mode or caller); one edge case. Each test must FAIL\n"
+        "on the current code for the reason in the issue: run them and check. Do not edit existing tests. Do not\n"
+        "look up the project's upstream fix or pull requests on the internet.\n\n"
+        f"The issue:\n\n{problem}"
+    )
+
+
 def review_prompt(
     problem: str, diff: str, gates: dict[str, Any], test_tail: str, root_cause: str, repo: str
 ) -> str:
-    mech = "\n".join(f"- {g}: {gates[g]['status']}: {gates[g]['detail']}" for g in ("G1", "G2", "G3"))
+    mech = "\n".join(
+        f"- {g}: {gates[g]['status']}: {gates[g]['detail'][:400]}"
+        for g in ("G1", "G2", "G3", "G7", "G8", "G9")
+        if g in gates
+    )
     return (
         "REVIEW TASK. You are a code reviewer who has not seen this work before. Decide whether this change\n"
         f"correctly fixes the issue. Do NOT modify any file under {repo} or /kit.\n\n"
@@ -363,8 +647,18 @@ def review_prompt(
         "modes, Python versions), and does the test show the real behaviour and not only a mock of the new\n"
         "branch? If you find any gap the author did not close, set approved to false and name the gap in\n"
         "the reasons. Approve only when you have no open gap to list.\n\n"
+        "Answer this checklist honestly; any false answer means approved must be false:\n"
+        "- right_layer: is the fix in the lowest shared place where the wrong value or error is produced or\n"
+        "  decoded (not at one caller, one backend or one symptom)?\n"
+        "- other_places: were the parallel implementations and callers listed above really handled?\n"
+        "- minimal: is the change the smallest one, reusing the existing error-handling paths and the log\n"
+        "  level and format that neighbouring code already uses?\n"
+        "- existing_tests: are existing tests left alone, or each change justified by the issue?\n"
+        "- real_behaviour: does the test exercise the real behaviour with the neighbouring layers as the\n"
+        "  existing tests mock them, and not only the author's own new branch?\n\n"
         'Write your decision as JSON to /out/scratch/review.json, exactly: {"approved": true or false,\n'
-        '"reasons": ["short reason", ...]}. Give at least one reason either way.\n\n'
+        '"checks": {"right_layer": true or false, "other_places": ..., "minimal": ..., "existing_tests": ...,\n'
+        '"real_behaviour": ...}, "reasons": ["short reason", ...]}. Give at least one reason either way.\n\n'
         f"## Issue\n{problem}\n\n## Root cause the author wrote\n{root_cause or '(none)'}\n\n"
         f"## Automatic checks\n{mech}\n\n## Test output (tail)\n{test_tail}\n\n"
         f"## The change (diff)\n{diff[:40000]}"
@@ -381,8 +675,10 @@ def repair_prompt(problem: str, failed: list[str], gates: dict[str, Any], test_t
         "What failed:\n" + "\n".join(lines) + "\n\n"
         "(G1 = a new test must fail on the original code and pass on the fix; G2 = nearby tests pass;\n"
         "G3 = only source, tests and docs changed; G5 = reviewer approval, see the reasons;\n"
-        "G6 = root cause written; G7 = root_cause.md has an 'Other places checked:' line naming the\n"
-        "other users of what you changed.)\n\n"
+        "G6 = root cause written; G7 = root_cause.md names every other file the harness found that defines or\n"
+        "uses what you changed, with your decision for each; G8 = the ORIGINAL versions of existing tests you\n"
+        "edited must still pass on your patch (fix the source, do not rewrite the test); G9 = tests written\n"
+        "from the issue alone, in /out/scratch/indep_valid/, must pass.)\n\n"
         f"## Test output (tail)\n{test_tail}\n\n## The issue\n{problem}"
     )
 
@@ -448,6 +744,38 @@ class Driver:
         self.event(label, rc=rc, secs=rec["secs"], credits=round(credits, 2))
         return rec
 
+    def independent_tests(self) -> bool:
+        """Before the fix: a separate call writes tests from the issue alone. Only tests that FAIL on the original
+        code are kept (a test that passes already, or does not import, proves nothing). Returns True if any is kept."""
+        cfg = self.cfg
+        raw, valid = cfg.scratch / "indep", indep_dir(cfg)
+        for d in (raw, valid):
+            shutil.rmtree(d, ignore_errors=True)
+            d.mkdir(parents=True)
+        res = self.call("tests", tests_prompt(self.problem, str(cfg.repo)), cfg.tests_secs, cfg.credits_tests)
+        if res.get("skipped"):
+            return False
+        if changed_files(cfg):  # the test author must not change the repository
+            restore(cfg, "")
+            self.event("tests", restored="the test author touched the repository; change put back")
+        kept = 0
+        for f in sorted(raw.glob("test_*.py")):
+            one = cfg.scratch / "indep_one"
+            shutil.rmtree(one, ignore_errors=True)
+            one.mkdir()
+            shutil.copyfile(f, one / f.name)
+            rc, out, _ = run_indep(cfg, one)
+            if rc == 1 and pytest_failures(out):
+                shutil.copyfile(f, valid / f.name)
+                kept += 1
+            else:
+                self.event(
+                    "tests", dropped=f.name, why=f"exit {rc} on the original code (a kept test must fail)"
+                )
+        shutil.rmtree(cfg.scratch / "indep_one", ignore_errors=True)
+        self.event("tests", kept=kept)
+        return kept > 0
+
     def review(self, gates: dict[str, Any], test_tail: str, label: str) -> dict[str, Any]:
         cfg = self.cfg
         (cfg.scratch / "review.json").unlink(missing_ok=True)
@@ -479,7 +807,8 @@ class Driver:
         test_tail = ""
         timeout_phase = None
 
-        prompt = implement_prompt(self.problem, str(cfg.repo), read_lessons(cfg))
+        indep = self.independent_tests()
+        prompt = implement_prompt(self.problem, str(cfg.repo), read_lessons(cfg), indep)
         impl = self.call("implement", prompt, cfg.implement_secs, cfg.credits_implement)
         if impl.get("skipped"):
             timeout_phase = f"{impl['skipped']} in implement"
@@ -542,6 +871,9 @@ class Driver:
             "nearby_tests_pass": gates["G2"]["status"] == "pass",
             "source_only": gates["G3"]["status"] == "pass",
             "lint_clean": gates["G4"]["status"] == "pass",
+            "other_places_named": gates["G7"]["status"] == "pass",
+            "existing_tests_ok": gates["G8"]["status"] == "pass",
+            "independent_tests": gates["G9"]["status"],
             "reviewer_objected": any("G5" in h["failed"] for h in history),
             "repair_rounds": rounds,
             "first_failed_gate": first_failed,

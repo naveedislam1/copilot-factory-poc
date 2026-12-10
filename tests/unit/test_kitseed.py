@@ -73,15 +73,21 @@ def test_existing_tests_check_lists_the_tests_that_use_a_changed_function(tmp_pa
     repo = tmp_path / "repo"
     (repo / "patroni").mkdir(parents=True)
     (repo / "tests").mkdir()
-    (repo / "patroni/slots.py").write_text("def advance_slots(x):\n    return x\n\ndef other(y):\n    return y\n")
-    (repo / "tests/test_slots.py").write_text("from patroni.slots import advance_slots\n\ndef test_a():\n    assert advance_slots(1) == 1\n")
+    (repo / "patroni/slots.py").write_text(
+        "def advance_slots(x):\n    return x\n\ndef other(y):\n    return y\n"
+    )
+    (repo / "tests/test_slots.py").write_text(
+        "from patroni.slots import advance_slots\n\ndef test_a():\n    assert advance_slots(1) == 1\n"
+    )
     (repo / "tests/test_other.py").write_text("def test_b():\n    assert True\n")
     sh("git init -q && git add -A && git -c user.name=a -c user.email=a@b commit -qm i", repo)
-    (repo / "patroni/slots.py").write_text("def advance_slots(x):\n    return x + 1\n\ndef other(y):\n    return y\n")
+    (repo / "patroni/slots.py").write_text(
+        "def advance_slots(x):\n    return x + 1\n\ndef other(y):\n    return y\n"
+    )
     out = sh(f"bash {kit}/checks/existing_tests.sh {repo}", repo)
     assert out.returncode == 0
     assert "- advance_slots: tests/test_slots.py" in out.stdout
-    assert "test_other" not in out.stdout and "Update it to the new behaviour" in out.stdout
+    assert "test_other" not in out.stdout and "must pass UNCHANGED" in out.stdout
     # the reminder at the end of nearby_tests carries it, so a cut-off tail still shows it
     near = sh(f"bash {kit}/checks/nearby_tests.sh {repo}", repo).stdout
     assert "existing tests that use what you changed: - advance_slots: tests/test_slots.py" in near

@@ -42,7 +42,17 @@ CHECKS = [
     (
         "G7",
         "Other places that use the change were checked",
-        "The agent named the other places that use what it changed and what it decided for each.",
+        "The harness listed every other file that defines or calls what changed, and the agent named each with a decision.",
+    ),
+    (
+        "G8",
+        "Existing tests were not rewritten to fit the fix",
+        "The original versions of any existing tests the agent edited still pass on its fix, or each is explained.",
+    ),
+    (
+        "G9",
+        "Tests written from the issue alone pass",
+        "A separate AI wrote tests from the issue text before the fix; they must pass, or each is rejected with a reason.",
     ),
 ]
 
