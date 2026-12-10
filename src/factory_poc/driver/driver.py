@@ -638,8 +638,12 @@ def implement_prompt(problem: str, repo: str, lessons: str = "", indep: bool = F
         else ""
     )
     planned = (
-        "A plan was written for you before you started, by an engineer who investigated the code. Follow it.\n"
-        "If you find it is wrong, deviate, and say why on a line 'Plan changed: ...' in root_cause.md.\n\n"
+        "A plan was written for you before you started, by an engineer who investigated the code. Follow it:\n"
+        "fix in the place it names, change the places it marks yes, write the reproduction test through the\n"
+        "ENTRY POINT it names, and update the existing tests it lists as encoding the bug. Deviate only if you\n"
+        "can show the plan is wrong with a fact from the code or a test run, and write that fact on a line\n"
+        "'Plan changed: ...' in root_cause.md. An existing test that expects the old (buggy) behaviour is NOT a\n"
+        "reason to deviate: update that test and name it on the 'Existing tests changed:' line.\n\n"
         f"{plan.strip()[:6000]}\n\n"
         if plan.strip()
         else ""
@@ -657,7 +661,8 @@ def implement_prompt(problem: str, repo: str, lessons: str = "", indep: bool = F
         "   the same method as the one you change DEFAULTS to needing the same change: skip it only after you\n"
         "   trace, in a sentence, why the bug cannot happen there.\n"
         "3. Reproduce the bug first: add a test that FAILS on the current code, for the reason in the\n"
-        "   issue. Test the real behaviour, not only that your new branch is reached.\n"
+        "   issue. Call the outermost function where the issue's behaviour is observed (the entry point), not\n"
+        "   only the function you change, so the test shows the whole path is fixed.\n"
         "4. Fix the cause in the source code (not the symptom), in the shared place where the cause\n"
         "   lives. Keep the change small and keep existing behaviour (log text, ordering, defaults)\n"
         "   unchanged. If your fix gates, filters or special-cases some items of a list, table or set, check\n"
@@ -675,9 +680,10 @@ def implement_prompt(problem: str, repo: str, lessons: str = "", indep: bool = F
         "   why to /out/scratch/cannot_reproduce.md instead of adding a test.\n"
         "   The harness checks both lines: it lists the other files that define or use what you changed and\n"
         "   needs each one named with your decision; and it runs the ORIGINAL versions of any existing test\n"
-        "   you edit against your patch. Do not edit an existing test to make it agree with your change: fix\n"
-        "   the source. Only if the issue really changes that behaviour, name the test on a line\n"
-        "   'Existing tests changed: <test name>: why the old expectation is wrong'.\n\n"
+        "   you edit against your patch. An existing test that asserts exactly the behaviour the issue calls\n"
+        "   wrong MUST be updated to the new behaviour: name it on a line\n"
+        "   'Existing tests changed: <test name>: the issue says <old behaviour> is wrong'. Any other existing\n"
+        "   test that fails means your fix is wrong or too broad: fix the source, do not rewrite that test.\n\n"
         "Rules: do not git commit or change git history; do not edit anything under /kit; do not look up\n"
         "the project's upstream fix or pull requests on the internet; change only the project's\n"
         "source, tests and docs (the source-only check in the kit tells you).\n\n"
@@ -697,11 +703,18 @@ def plan_prompt(problem: str, repo: str) -> str:
         "   that define the same method, callers that pass or use the value, and the files that history shows\n"
         "   usually change together with the file to fix. To see those, run:\n"
         "   git log --full-diff --format=tformat:@@ --name-only -- <file> | grep py$ | sort | uniq -c | sort -rn | head\n"
-        "   and open the top ones to decide.\n"
+        "   and open the top ones to decide. For every caller or co-changed file you answer NO for, quote the\n"
+        "   line in it that uses the changed code and trace what that line does AFTER the fix, step by step, for\n"
+        "   the scenario in the issue. 'It only consumes the value' or 'callers already handle it' is not a trace.\n"
         "3. If the fix gates, filters or special-cases some items of a list, table or set: the full list and the\n"
         "   rule for each item.\n"
         "4. The smallest change, reusing the code paths, log levels and formats the neighbouring code already uses.\n"
-        "5. How to test the real behaviour with the existing tests' mocks.\n"
+        "5. ENTRY POINT: the outermost function where the issue's behaviour is observed (for example the HA loop\n"
+        "   step, the REST handler, the CLI command, the DCS method the issue names). The reproduction test must\n"
+        "   call that function, with the existing tests' mocks, and fail on the current code for the issue's reason.\n"
+        "6. EXISTING TESTS THAT ENCODE THE BUG: existing tests that assert exactly the behaviour the issue says is\n"
+        "   wrong. Name each one and the assertion; those must be updated with the fix. Any other existing test\n"
+        "   must keep passing unchanged.\n"
         "Do not look up the project's upstream fix or pull requests on the internet.\n\n"
         f"The issue:\n\n{problem}"
     )
@@ -734,6 +747,7 @@ def review_prompt(
     root_cause: str,
     repo: str,
     accepted: list[str] | None = None,
+    plan: str = "",
 ) -> str:
     mech = "\n".join(
         f"- {g}: {gates[g]['status']}: {gates[g]['detail'][:400]}"
@@ -767,13 +781,18 @@ def review_prompt(
         "  all the other items in it checked against the same rule?\n"
         "- minimal: is the change the smallest one, reusing the existing error-handling paths and the log\n"
         "  level and format that neighbouring code already uses?\n"
-        "- existing_tests: are existing tests left alone, or each change justified by the issue?\n"
-        "- real_behaviour: does the test exercise the real behaviour with the neighbouring layers as the\n"
-        "  existing tests mock them, and not only the author's own new branch?\n\n"
+        "- existing_tests: are the existing tests that assert exactly the behaviour the issue calls wrong\n"
+        "  updated, and every other existing test left unchanged?\n"
+        "- real_behaviour: does the test call the outermost function where the issue's behaviour is observed\n"
+        "  (the plan's ENTRY POINT), with the neighbouring layers mocked as the existing tests mock them, and\n"
+        "  not only the author's own new branch?\n"
+        "If the author wrote 'Plan changed:', check that the stated fact is true in the code; an existing test\n"
+        "that expects the old behaviour is not a valid reason, and then right_layer is false.\n\n"
         'Write your decision as JSON to /out/scratch/review.json, exactly: {"approved": true or false,\n'
         '"checks": {"right_layer": true or false, "other_places": ..., "whole_pattern": ..., "minimal": ...,\n'
         '"existing_tests": ..., "real_behaviour": ...}, "reasons": ["short reason", ...]}. Give at least one reason either way.\n\n'
-        f"## Issue\n{problem}\n\n## Root cause the author wrote\n{root_cause or '(none)'}\n\n"
+        f"## Issue\n{problem}\n\n## Plan written before the fix\n{plan.strip()[:5000] or '(none)'}\n\n"
+        f"## Root cause the author wrote\n{root_cause or '(none)'}\n\n"
         f"## Automatic checks\n{mech}\n\n## Test output (tail)\n{test_tail}\n\n"
         f"## The change (diff)\n{diff[:40000]}"
     )
@@ -816,6 +835,7 @@ def repair_prompt(
 class Driver:
     def __init__(self, cfg: Config, problem: str) -> None:
         self.cfg, self.problem = cfg, problem
+        self.plan_text = ""
         self.start = time.time()
         self.deadline = self.start + cfg.total_secs
         self.calls: list[dict[str, Any]] = []
@@ -926,7 +946,9 @@ class Driver:
         rc_text = (
             (cfg.scratch / "root_cause.md").read_text() if (cfg.scratch / "root_cause.md").is_file() else ""
         )
-        prompt = review_prompt(self.problem, snap, gates, test_tail, rc_text.strip(), str(cfg.repo), accepted)
+        prompt = review_prompt(
+            self.problem, snap, gates, test_tail, rc_text.strip(), str(cfg.repo), accepted, self.plan_text
+        )
         res = self.call(label, prompt, cfg.review_secs, cfg.credits_review)
         if fingerprint(cfg) != before:  # the reviewer must not change the code under review
             restore(cfg, snap)
@@ -949,7 +971,7 @@ class Driver:
         test_tail = ""
         timeout_phase = None
 
-        plan = self.plan()
+        plan = self.plan_text = self.plan()
         indep = self.independent_tests() if cfg.indep_tests else False
         prompt = implement_prompt(self.problem, str(cfg.repo), read_lessons(cfg), indep, plan)
         impl = self.call("implement", prompt, cfg.implement_secs, cfg.credits_implement)

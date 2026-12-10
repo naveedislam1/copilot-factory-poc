@@ -448,3 +448,12 @@ def test_plan_prompt_and_pinned_repair():
         "i", "", {}, "", "", "/r", ["right_layer"]
     )
     assert "G9" not in d.BLOCKING
+
+
+def test_plan_is_binding_and_existing_tests_that_encode_the_bug_may_change():
+    plan = d.plan_prompt("issue", "/testbed")
+    assert "ENTRY POINT" in plan and "ENCODE THE BUG" in plan and "is not a trace" in plan
+    impl = d.implement_prompt("issue", "/testbed", plan="Fix it in ha.py")
+    assert "is NOT a\nreason to deviate" in impl and "MUST be updated" in impl and "entry point" in impl
+    rev = d.review_prompt("i", "", {}, "", "", "/r", None, "Fix it in ha.py")
+    assert "## Plan written before the fix\nFix it in ha.py" in rev and "Plan changed:" in rev

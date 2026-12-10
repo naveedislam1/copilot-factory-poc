@@ -20,6 +20,6 @@ for n in $names; do
   [ -n "$hits" ] && { echo "- $n: $hits"; found=1; }
 done
 [ $found -eq 1 ] || echo "(none found by name: look in $TEST_DIRS for tests of the behaviour you changed)"
-echo "Run each test above against your change. It must pass UNCHANGED: if it fails, fix the source; do not rewrite the test."
+echo "Run each test above against your change. A test that asserts exactly the behaviour the issue calls wrong must be updated (name it on an Existing tests changed: line). Every other one must pass UNCHANGED: if it fails, fix the source."
 echo "Only if the issue itself changes that behaviour: update it and name it on an 'Existing tests changed:' line in root_cause.md, with why the old expectation was wrong."
 exit 0

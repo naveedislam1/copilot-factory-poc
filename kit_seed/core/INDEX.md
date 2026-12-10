@@ -12,7 +12,7 @@ Read this file first. Then load the pages marked ALWAYS and any other page the t
 
 ## Before you say "ready" (every time)
 - Run `check.siblings` and decide for each hit whether it needs the same change.
-- Run `check.existing-tests`: it lists the tests that already cover what you changed. Run them against your change: an existing test that fails means your change is probably wrong or too broad, so fix the source. Do not rewrite an existing test to agree with your change; only if the issue itself changes that behaviour, update it and name it on an `Existing tests changed:` line in root_cause.md with why the old expectation was wrong.
+- Run `check.existing-tests`: it lists the tests that already cover what you changed. Run them against your change: an existing test that fails means your change is probably wrong or too broad, so fix the source. An existing test that asserts exactly the behaviour the issue calls wrong must be updated: name it on an `Existing tests changed:` line in root_cause.md. Do not rewrite any other existing test to agree with your change.
 - Run `check.nearby-tests`, `check.source-only`, `check.lint`.
 - Read `skill.ready`. In your verdict reason, name the sibling paths you checked and what you decided for each.
 - Do not call a patch ready only because your own test passes: say what you did NOT verify.

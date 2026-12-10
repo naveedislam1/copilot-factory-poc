@@ -185,7 +185,7 @@ class RunRecord(BaseModel):
     repetition: int = Field(default=1, ge=1, validation_alias=AliasChoices("repetition", "run_number"))
     kit_version: str | None = None  # commit sha of the kit mounted for this run; None for the baseline
     removed_lesson_id: str | None = None
-    protocol_version: str = "0.9"
+    protocol_version: str = "1.0"
     cli_version: str | None = None
     status: RunStatus = RunStatus.QUEUED
     started_at: datetime | None = None
