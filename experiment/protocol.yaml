@@ -45,7 +45,8 @@ factory:
 held_out_tasks: [patroni__patroni-3072, patroni__patroni-3139, patroni__patroni-3216, patroni__patroni-3373]
 # Chosen by a fixed rule before the run, never from results: every fifth task in time order (5th, 10th, 15th, 20th).
 learning:
-  # Before a lesson is applied, its source task is run again on the candidate kit (stage learning_dev, never
-  # counted). The lesson is rejected if the task passed before and fails now; otherwise it is applied and the
-  # replay result (fixed / no_effect) is kept with the lesson.
-  validate_lessons: true
+  # Off since 2026-12-10. When on, each lesson's source task was run again on the candidate kit (stage learning_dev,
+  # never counted) and the lesson was rejected if the task passed before and failed now. It cost as much as the
+  # learning run itself and changed the kit once in two full runs, so it is off; the leak guard still checks every
+  # lesson. Set it to true to bring the replay back.
+  validate_lessons: false
