@@ -464,25 +464,15 @@ def test_the_group_lesson_is_shown_next_to_the_last_task_of_its_group(settings: 
     assert rows[T[2]]["lessons"] == ["C001 (group)"] and rows[T[0]]["lessons"] == []
 
 
-def test_held_out_tasks_are_left_out_of_the_groups_and_never_learned_from(settings: Settings) -> None:  # noqa: F811
+def test_the_clustered_run_uses_every_task_including_held_out_ones_the_main_run_does_not(
+    settings: Settings,  # noqa: F811
+) -> None:
     _freeze(settings)
     (settings.root / "experiment" / "protocol.yaml").write_text(
         f"model:\n  copilot: pinned-model\nheld_out_tasks: [{T[3]}]\n"
     )
     cs = settings.for_track("clusters")
-    assert orchestrator.task_order(cs) == [T[0], T[2], T[1]]  # the held-out task is not run in the groups
-    groups = clustering.frozen_order(cs)
-    assert [g.task_ids for g in groups] == [[T[0], T[2]], [T[1]]]
-    assert orchestrator.cluster_of(cs, T[3]) is None
-    # the frozen file itself is unchanged, so its hash still checks out
-    assert T[3] in clustering.frozen_doc(cs)["clusters"][1]["task_ids"]
-    # the group's last task for the group lesson is its last task that is not held out
-    assert groups[1].task_ids[-1] == T[1]
-
-
-def test_a_group_made_only_of_held_out_tasks_disappears(settings: Settings) -> None:  # noqa: F811
-    _freeze(settings)
-    (settings.root / "experiment" / "protocol.yaml").write_text(
-        f"model:\n  copilot: pinned-model\nheld_out_tasks: [{T[1]}, {T[3]}]\n"
-    )
-    assert [g.name for g in clustering.frozen_order(settings.for_track("clusters"))] == ["Config"]
+    assert orchestrator.task_order(cs) == [T[0], T[2], T[1], T[3]]  # the held-out task is learned from too
+    assert [g.task_ids for g in clustering.frozen_order(cs)] == [[T[0], T[2]], [T[1], T[3]]]
+    assert orchestrator.cluster_of(cs, T[3]) is not None
+    assert orchestrator.task_order(settings) == [T[0], T[1], T[2]]  # the main run still leaves it out

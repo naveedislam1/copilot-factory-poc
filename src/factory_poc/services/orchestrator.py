@@ -84,7 +84,9 @@ def task_order(settings: Settings) -> list[str]:
         order = [t.instance_id for t in dataset.ordered_tasks(settings)]
     if not order:
         raise ValueError("no tasks are loaded")
-    # held-out tasks are never part of the learning run (run_held_out runs them afterwards, on the final kit)
+    if settings.track == "clusters":
+        return order  # the clustered run learns from all tasks, held-out ones included
+    # held-out tasks are never part of the main learning run (run_held_out runs them afterwards, on the final kit)
     return [t for t in order if t not in settings.held_out_tasks]
 
 

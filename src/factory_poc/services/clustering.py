@@ -226,15 +226,8 @@ def frozen_doc(settings: Settings) -> dict[str, Any]:
 def frozen_order(settings: Settings) -> list[Cluster]:
     """The frozen clusters, oldest group first; the tasks in each are oldest first.
 
-    Held-out tasks are left out of their groups (the frozen file is not touched, so its hash stays valid):
-    the clustered run must never run, learn from or write a group lesson from them.
+    The clustered run uses ALL tasks, held-out ones included: every task can learn from the ones before it and
+    from its own group. Its score is therefore in-sample; the held-out score belongs to the main run only.
     """
     doc = frozen_doc(settings)
-    held = set(settings.held_out_tasks)
-    groups = []
-    for raw in sorted(doc["clusters"], key=lambda c: c["order"]):
-        c = Cluster(**raw)
-        c.task_ids = [t for t in c.task_ids if t not in held]
-        if c.task_ids:
-            groups.append(c)
-    return groups
+    return sorted((Cluster(**c) for c in doc["clusters"]), key=lambda c: c.order)
