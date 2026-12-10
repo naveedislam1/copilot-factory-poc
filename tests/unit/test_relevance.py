@@ -76,3 +76,22 @@ def test_words_found_in_many_lessons_are_ignored(settings):
 def test_two_shared_words_are_not_enough(settings):
     _lesson(settings, "L001", "Trace the session recovery loop", "an expired session", ["x1", "x2"])
     assert relevance.rank(settings, "session recovery") == []
+
+
+def test_a_lesson_taken_out_of_the_kit_does_not_come_back_through_the_page(settings):
+    """A removal check runs on a kit without one lesson: that lesson must not be offered through RELEVANT.md."""
+    _lesson(settings, "L001", "Trace the session recovery loop", "an expired session", ["find every caller"])
+    text = "session recovery after the session expired"
+    assert relevance.relevant_page(settings, text)[1] == ["L001"]
+    page, ids = relevance.relevant_page(settings, text, frozenset({"L001"}))
+    assert ids == [] and "No earlier lesson matches" in page
+
+
+def test_a_run_can_use_its_own_lesson_list_instead_of_the_live_store(settings, tmp_path):
+    """A clean run on a fresh kit passes an empty lesson folder: nothing written from earlier tasks is offered."""
+    _lesson(settings, "L001", "Trace the session recovery loop", "an expired session", ["find every caller"])
+    text = "session recovery after the session expired"
+    clean = settings.model_copy(update={"lessons_override": tmp_path / "no-lessons"})
+    assert relevance.relevant_page(settings, text)[1] == ["L001"]
+    assert relevance.relevant_page(clean, text)[1] == []
+    assert settings.lessons_dir != clean.lessons_dir

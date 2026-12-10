@@ -96,7 +96,8 @@ def _factory_mounts(
     record.kit_version = commit
     (out / "problem_statement.txt").write_text(task.problem_statement)
     # The lessons that fit this issue, found by the harness (no model), read by the agent from /out/relevant.
-    page, record.lessons_offered = relevance.relevant_page(settings, task.problem_statement)
+    taken_out = frozenset({record.removed_lesson_id} if record.removed_lesson_id else ())
+    page, record.lessons_offered = relevance.relevant_page(settings, task.problem_statement, taken_out)
     (out / "relevant").mkdir(exist_ok=True)
     (out / "relevant" / "RELEVANT.md").write_text(page)
     s = settings

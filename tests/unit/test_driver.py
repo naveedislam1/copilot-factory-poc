@@ -46,7 +46,7 @@ if prompt.startswith("TEST AUTHOR TASK"):
 elif prompt.startswith("REVIEW TASK"):
     ok = (repo / "tests/test_foo.py").read_text().count("def test_") > 1
     why = "has a real test" if ok else "no test"
-    checks = dict.fromkeys(("right_layer", "other_places", "minimal", "existing_tests", "real_behaviour"), ok)
+    checks = dict.fromkeys(("right_layer", "other_places", "whole_pattern", "minimal", "existing_tests", "real_behaviour"), ok)
     (scratch / "review.json").write_text(json.dumps({{"approved": ok, "checks": checks, "reasons": [why]}}))
     if scenario == "reviewer_edits":
         (repo / "patroni/foo.py").write_text("tampered")
@@ -325,9 +325,15 @@ def test_other_places_are_found_by_the_harness_and_each_must_be_named(world):
     rc.write_text("Integer division.\nOther places checked: nothing else uses it, I looked everywhere.")
     g = d.gate_siblings(world)
     assert g["status"] == "fail" and set(g["missing"]) == {"patroni/bar.py", "patroni/baz.py"}
+    rc.write_text(  # bar.py is named, baz.py (a parallel implementation) only by name: not enough
+        "Integer division.\nOther places checked: bar.py only calls half(), no change needed.\nbaz.py: fine\n"
+    )
+    g = d.gate_siblings(world)
+    assert g["status"] == "fail" and g["thin"] == ["patroni/baz.py"] and "DEFAULT" not in g["detail"]
+    assert "same change" in g["detail"]
     rc.write_text(
-        "Integer division.\nOther places checked: bar.py only calls half(), no change needed; "
-        "baz.py has its own half() on another class, not affected."
+        "Integer division.\nOther places checked: bar.py only calls half(), no change needed.\n"
+        "baz.py: Other.half() is only reached with ints from the scheduler, so the truncation is already right there.\n"
     )
     assert d.gate_siblings(world)["status"] == "pass"
 
@@ -389,6 +395,7 @@ def test_new_prompts_name_the_harness_checks_and_the_checklist() -> None:
     assert "/out/scratch/indep_valid/" in impl and "Independent tests rejected:" in impl
     assert "indep_valid" not in d.implement_prompt("issue", "/testbed")
     author = " ".join(d.tests_prompt("issue", "/testbed").split())
+    assert "DEFAULTS to needing the same change" in impl and "every other item in it" in impl
     assert "do NOT modify any file under /testbed" in author and "from the issue text alone" in author
     review = " ".join(d.review_prompt("i", "d", {}, "", "", "/testbed").split())
     for item in d.CHECKLIST:

@@ -1,5 +1,5 @@
 # Everything here must not change during a measurement. Changing anything = new protocol version.
-protocol_version: "0.7"   # 0.7: mechanical gates (2026-12-10): G7 now needs EVERY other file that defines or uses a changed name to be named with a decision; G8 runs the original versions of edited existing tests against the patch; G9 runs tests a separate call wrote from the issue alone before the fix; the reviewer answers a five-point checklist and any false answer withdraws approval. 0.6: the driver prompt no longer names the repository (the kit and its profile say which directories are source) and the lessons that match the issue are put into the implement prompt; the loop is unchanged. 0.5: better inner-loop prompts (investigate siblings, read the whole check output, reviewer rejects open gaps) and a new blocking gate G7 (names the other places checked); the loop is unchanged (2026-12-09)
+protocol_version: "0.8"   # 0.8 (2026-12-10): a class or backend that defines the same method as a changed one defaults to needing the same change (a sentence of reasoning is required to skip it); the fix must cover every other item of a list it gates or filters; the reviewer has a sixth checklist answer for this; repairs must move a wrongly placed fix, not guard it. 0.7: mechanical gates (2026-12-10): G7 now needs EVERY other file that defines or uses a changed name to be named with a decision; G8 runs the original versions of edited existing tests against the patch; G9 runs tests a separate call wrote from the issue alone before the fix; the reviewer answers a five-point checklist and any false answer withdraws approval. 0.6: the driver prompt no longer names the repository (the kit and its profile say which directories are source) and the lessons that match the issue are put into the implement prompt; the loop is unchanged. 0.5: better inner-loop prompts (investigate siblings, read the whole check output, reviewer rejects open gaps) and a new blocking gate G7 (names the other places checked); the loop is unchanged (2026-12-09)
                           # 0.4: code location is the {repo_path} parameter; prompt text unchanged (2026-12-04)
                           # 0.3: factory driver frozen (2026-11-27)
 dataset:
@@ -31,7 +31,7 @@ factory:
   # tests/unit/test_driver.py fails if the file no longer matches.
   driver:
     path: src/factory_poc/driver/driver.py
-    sha256: 1a7bc8a137f121830e04d6e5aeb614c7a3efa77a93399d52c817d430e6d89ec9
+    sha256: 86d03dc6d320a0a8a7e48b96a8f285b549c80619d2dcc964c714466846353943
     frozen_on: "2026-12-10"
   budgets:                          # defaults in config.py; per Copilot call and per run
     minutes: {tests: 4, implement: 18, review: 4, repair: 7}

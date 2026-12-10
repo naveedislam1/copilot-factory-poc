@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     # separate clustered run, with its own kit copy and its own lessons). Set only by `poc learn-clusters`.
     track: str = "main"
     kit_override: Path | None = None  # set only for a removal check: a clone of the kit without one lesson
+    lessons_override: Path | None = (
+        None  # a run on another kit: the lessons offered come from here, not the live store
+    )
     docker_platform: str = "linux/amd64"
     # Parallel runs, and the per-run container limits from the protocol (4 CPUs, 16 GB). Empty = no limit.
     workers: int = 1
@@ -120,6 +123,8 @@ class Settings(BaseSettings):
     @property
     def lessons_dir(self) -> Path:
         """Lesson files of this track. The clustered run keeps its own, so the two never mix."""
+        if self.lessons_override is not None:
+            return self.lessons_override
         return self.root / "experiment" / ("lessons" if self.track == "main" else "lessons-clusters")
 
     def for_track(self, track: str) -> "Settings":

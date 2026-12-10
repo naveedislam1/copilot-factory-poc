@@ -69,11 +69,16 @@ def active_lessons(settings: Settings) -> list[Lesson]:
 
 
 def rank(
-    settings: Settings, text: str, limit: int = MAX_OFFERED, min_score: int = MIN_SCORE, broad: bool = False
+    settings: Settings,
+    text: str,
+    limit: int = MAX_OFFERED,
+    min_score: int = MIN_SCORE,
+    broad: bool = False,
+    exclude: frozenset[str] = frozenset(),
 ) -> list[Lesson]:
     """The approved lessons that match `text`, best first. Nothing is returned when none clearly applies."""
     tw = words(text)
-    pool = active_lessons(settings)
+    pool = [x for x in active_lessons(settings) if x.lesson_id not in exclude]
     ignore = set() if broad else _common_words(pool)
     scored = []
     for x in pool:
@@ -99,9 +104,14 @@ def render(found: list[Lesson], empty: str) -> str:
     return "\n".join(out)
 
 
-def relevant_page(settings: Settings, issue: str) -> tuple[str, list[str]]:
-    """The page handed to an agent for one issue, and the ids of the lessons on it."""
-    found = rank(settings, issue)
+def relevant_page(
+    settings: Settings, issue: str, exclude: frozenset[str] = frozenset()
+) -> tuple[str, list[str]]:
+    """The page handed to an agent for one issue, and the ids of the lessons on it.
+
+    `exclude` holds a lesson a removal check took out of the kit: it must not come back through this page.
+    """
+    found = rank(settings, issue, exclude=exclude)
     head = (
         "# Earlier lessons that match this issue\n\n"
         "Read these before you edit. Each says when it applies and what to check.\n\n"

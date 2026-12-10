@@ -34,7 +34,8 @@ SAFETY_SECS = 45  # kept free at the end of the wall clock for the verdict and t
 MIN_PHASE_SECS = 60  # a Copilot call with less time than this is skipped, not started
 BLOCKING = ("G1", "G2", "G3", "G5", "G6", "G7", "G8", "G9")
 MAX_PLACES = 10  # other places the agent must name (callers and parallel implementations)
-CHECKLIST = ("right_layer", "other_places", "minimal", "existing_tests", "real_behaviour")
+CHECKLIST = ("right_layer", "other_places", "whole_pattern", "minimal", "existing_tests", "real_behaviour")
+MIN_DECISION_CHARS = 60  # a parallel implementation needs a real sentence of reasoning, not just a name
 KIT_PATH_RE = re.compile(r"/kit/([A-Za-z0-9_./-]+\.(?:md|sh))")
 JUNK_DIRS = ("__pycache__", ".pytest_cache")
 
@@ -356,6 +357,12 @@ def mentioned(path: str, block: str) -> bool:
     return "/".join(parts[-2:] if parts[-1] == "__init__.py" else parts[-1:]) in block
 
 
+def reasoned(path: str, block: str) -> bool:
+    """A line that names the file also carries a real sentence of reasoning (not just the name)."""
+    name = "/".join(path.split("/")[-2:] if path.endswith("__init__.py") else path.split("/")[-1:])
+    return any(name in line and len(line.strip()) >= MIN_DECISION_CHARS for line in block.splitlines())
+
+
 def gate_siblings(cfg: Config, files: list[str] | None = None) -> dict[str, Any]:
     """G7: the agent names EVERY other place the harness found that defines or uses what changed, and what it decided."""
     p = cfg.scratch / "root_cause.md"
@@ -368,6 +375,20 @@ def gate_siblings(cfg: Config, files: list[str] | None = None) -> dict[str, Any]
     places = other_places(cfg, files if files is not None else changed_files(cfg))
     block = text[m.start() :]
     missing = {f: why for f, why in places.items() if not mentioned(f, block)}
+    thin = {
+        f: why
+        for f, why in places.items()
+        if f not in missing and why.startswith("defines") and not reasoned(f, block)
+    }
+    if thin:
+        listing = "; ".join(f"{f} ({why})" for f, why in thin.items())
+        return gate(
+            "fail",
+            "these files define the same function or class you changed. The default is that they need the same "
+            "change. Either change them too, or write at least one full sentence that traces why the bug cannot "
+            f"happen there (what value reaches it, and why it is already right): {listing}",
+            thin=sorted(thin),
+        )
     if missing:
         listing = "; ".join(f"{f} ({why})" for f, why in missing.items())
         return gate(
@@ -581,12 +602,15 @@ def implement_prompt(problem: str, repo: str, lessons: str = "", indep: bool = F
         "   needs, and follow skill.reproduce.\n"
         "2. Investigate before you edit. Find the code path, then list every other place that produces or\n"
         "   uses the broken value (other callers, backends, modes, settings sources, Python-version\n"
-        "   variants) and decide for each whether it needs the same change.\n"
+        "   variants) and decide for each whether it needs the same change. A class or backend that defines\n"
+        "   the same method as the one you change DEFAULTS to needing the same change: skip it only after you\n"
+        "   trace, in a sentence, why the bug cannot happen there.\n"
         "3. Reproduce the bug first: add a test that FAILS on the current code, for the reason in the\n"
         "   issue. Test the real behaviour, not only that your new branch is reached.\n"
         "4. Fix the cause in the source code (not the symptom), in the shared place where the cause\n"
         "   lives. Keep the change small and keep existing behaviour (log text, ordering, defaults)\n"
-        "   unchanged.\n"
+        "   unchanged. If your fix gates, filters or special-cases some items of a list, table or set, check\n"
+        "   every other item in it against the same rule before you stop.\n"
         "5. Run your new test and the nearby existing tests (bash /kit/checks/nearby_tests.sh).\n"
         "   Read all of its output, not only the last lines, and act on the reminders it prints.\n"
         "   Run the kit's sibling check as INDEX.md describes.\n"
@@ -650,15 +674,19 @@ def review_prompt(
         "Answer this checklist honestly; any false answer means approved must be false:\n"
         "- right_layer: is the fix in the lowest shared place where the wrong value or error is produced or\n"
         "  decoded (not at one caller, one backend or one symptom)?\n"
-        "- other_places: were the parallel implementations and callers listed above really handled?\n"
+        "- other_places: were the parallel implementations and callers listed above really handled? A class or\n"
+        "  backend that defines the same method needs the same change unless a concrete trace shows the bug\n"
+        "  cannot happen there.\n"
+        "- whole_pattern: if the fix gates, filters or special-cases some items of a list, table or set, were\n"
+        "  all the other items in it checked against the same rule?\n"
         "- minimal: is the change the smallest one, reusing the existing error-handling paths and the log\n"
         "  level and format that neighbouring code already uses?\n"
         "- existing_tests: are existing tests left alone, or each change justified by the issue?\n"
         "- real_behaviour: does the test exercise the real behaviour with the neighbouring layers as the\n"
         "  existing tests mock them, and not only the author's own new branch?\n\n"
         'Write your decision as JSON to /out/scratch/review.json, exactly: {"approved": true or false,\n'
-        '"checks": {"right_layer": true or false, "other_places": ..., "minimal": ..., "existing_tests": ...,\n'
-        '"real_behaviour": ...}, "reasons": ["short reason", ...]}. Give at least one reason either way.\n\n'
+        '"checks": {"right_layer": true or false, "other_places": ..., "whole_pattern": ..., "minimal": ...,\n'
+        '"existing_tests": ..., "real_behaviour": ...}, "reasons": ["short reason", ...]}. Give at least one reason either way.\n\n'
         f"## Issue\n{problem}\n\n## Root cause the author wrote\n{root_cause or '(none)'}\n\n"
         f"## Automatic checks\n{mech}\n\n## Test output (tail)\n{test_tail}\n\n"
         f"## The change (diff)\n{diff[:40000]}"
@@ -671,7 +699,8 @@ def repair_prompt(problem: str, failed: list[str], gates: dict[str, Any], test_t
         "REPAIR TASK. Your earlier attempt at the issue below did not pass the factory's checks. Fix the\n"
         "problems, keep the change small, and do not git commit. Update /out/scratch/root_cause.md if your\n"
         "understanding changed. Fix each problem where its cause lives, and check the other callers and\n"
-        "sibling paths of what you change before you stop.\n\n"
+        "sibling paths of what you change before you stop. If a reason says the fix is in the wrong place or\n"
+        "layer, MOVE the fix there: do not keep your current change and add guards around it.\n\n"
         "What failed:\n" + "\n".join(lines) + "\n\n"
         "(G1 = a new test must fail on the original code and pass on the fix; G2 = nearby tests pass;\n"
         "G3 = only source, tests and docs changed; G5 = reviewer approval, see the reasons;\n"
