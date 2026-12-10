@@ -34,7 +34,10 @@ def root_cause():
         "Integer division dropped the fraction, so odd numbers fail.\\n"
         "Other places checked: no other callers of average() in this project."
     )
-if prompt.startswith("TEST AUTHOR TASK"):
+if prompt.startswith("PLAN TASK"):
+    scratch.mkdir(parents=True, exist_ok=True)
+    (scratch / "plan.md").write_text("Fix half() in patroni/foo.py: use true division.\\n")
+elif prompt.startswith("TEST AUTHOR TASK"):
     if scenario in ("good", "indep_fail"):
         indep = scratch / "indep"
         indep.mkdir(parents=True, exist_ok=True)
@@ -100,7 +103,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> d.Config:
     kitseed.build("patroni", kit)
     return d.Config(repo=repo, out=out, kit=kit, base_commit=base, model="m", kit_version="k1",
                     run_id="r", task_id="t",
-                    copilot=str(fake), total_secs=900)  # fmt: skip
+                    copilot=str(fake), total_secs=900, indep_tests=True)  # fmt: skip
 
 
 def run(cfg: d.Config, scenario: str, monkeypatch: pytest.MonkeyPatch, credits: float = 10) -> dict:
@@ -122,9 +125,9 @@ def test_good_run_is_ready_with_no_repairs(world, monkeypatch):
     assert ev["scorers"]["repro_failed_before"] is True and ev["scorers"]["repro_passed_after"] is True
     assert ev["resolved"] is None  # the harness fills this after grading, never the driver
     assert "x / 2" in (world.out / "patch_raw.diff").read_text()
-    assert ev["cost"]["calls"] == 3 and ev["cost"]["credits"] == 30  # tests, implement, review
+    assert ev["cost"]["calls"] == 4 and ev["cost"]["credits"] == 40  # plan, tests, implement, review
     assert ev["kit_items_loaded"] == ["companion/engineering.md"]
-    assert json.loads((world.out / "usage.json").read_text())["totalNanoAiu"] == 30 * 1e9
+    assert json.loads((world.out / "usage.json").read_text())["totalNanoAiu"] == 40 * 1e9
     assert "===== implement =====" in (world.out / "transcript.txt").read_text()
 
 
@@ -140,7 +143,7 @@ def test_never_fixed_stops_after_two_repairs_and_is_not_ready(world, monkeypatch
     ev = run(world, "nothing", monkeypatch)
     assert ev["verdict"]["ready"] is False and ev["repair_rounds"] == 2
     assert "G1" in ev["verdict"]["reason"]
-    assert ev["cost"]["calls"] == 1 + 1 + 3 + 2  # tests, implement, 3 reviews, 2 repairs
+    assert ev["cost"]["calls"] == 1 + 1 + 1 + 3 + 2  # plan, tests, implement, 3 reviews, 2 repairs
     assert (world.out / "patch_raw.diff").read_text() == ""
 
 
@@ -189,7 +192,6 @@ def test_helpers():
         "G6",
         "G7",
         "G8",
-        "G9",
     ]
 
 
@@ -411,3 +413,38 @@ def test_pytest_failures_ignore_log_lines_that_start_with_error():
     assert d.pytest_failures(out) == ["tests/test_a.py", "tests/test_b.py::TestB::test_c[x-1]"]
     assert d.short_name("tests/test_b.py::TestB::test_c[x-1]") == "test_c"
     assert d.short_name("tests/test_a.py") == "test_a.py"
+
+
+def test_co_changed_files_come_from_history_and_join_the_other_places_check(world):
+    """Files that changed in the same past commits as the changed file (2+ times) must be named in G7."""
+    for i in range(2):
+        (world.repo / "patroni/foo.py").write_text(f"def half(x):\n    return x // 2  # v{i}\n")
+        (world.repo / "patroni/qux.py").write_text(f"VERSION = {i}\n")
+        git(world.repo, "add", "-A")
+        git(world.repo, "commit", "-qm", f"c{i}")
+    world.base_commit = git(world.repo, "rev-parse", "HEAD")
+    assert "patroni/qux.py" in d.co_changed(world, ["patroni/foo.py"])
+    assert "patroni/__init__.py" not in d.co_changed(world, ["patroni/foo.py"])  # only one shared commit
+    (world.repo / "patroni/foo.py").write_text("def half(x):\n    return x / 2\n")
+    rc = world.scratch / "root_cause.md"
+    rc.parent.mkdir(parents=True, exist_ok=True)
+    rc.write_text("Integer division.\nOther places checked: no other callers.\n")
+    g = d.gate_siblings(world)
+    assert g["status"] == "fail" and "patroni/qux.py" in g["missing"] and "same commit" in g["detail"]
+    rc.write_text("Integer division.\nOther places checked: qux.py only holds a version number, no change.\n")
+    assert d.gate_siblings(world)["status"] == "pass"
+
+
+def test_plan_prompt_and_pinned_repair():
+    plan = d.plan_prompt("issue text", "/testbed")
+    assert plan.startswith("PLAN TASK") and "do NOT edit" in plan and "git log --full-diff" in plan
+    impl = d.implement_prompt("issue", "/testbed", plan="Fix it in loader.py")
+    assert "Fix it in loader.py" in impl and "Plan changed:" in impl
+    rep = d.repair_prompt("issue", ["G9", "G5", "G3"], {g: {"detail": g + " detail"} for g in ("G3", "G5", "G9")}, "",
+                          ["right_layer"])  # fmt: skip
+    assert "KEEP it" in rep and "right_layer" in rep
+    assert rep.index("1. G3") < rep.index("2. G5") < rep.index("3. G9")
+    assert "earlier review already agreed on: right_layer" in d.review_prompt(
+        "i", "", {}, "", "", "/r", ["right_layer"]
+    )
+    assert "G9" not in d.BLOCKING

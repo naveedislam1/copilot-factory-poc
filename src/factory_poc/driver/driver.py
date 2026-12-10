@@ -32,7 +32,10 @@ from typing import Any
 MIN_CALL_CREDITS = 30  # the Copilot CLI refuses --max-ai-credits below this
 SAFETY_SECS = 45  # kept free at the end of the wall clock for the verdict and the patch
 MIN_PHASE_SECS = 60  # a Copilot call with less time than this is skipped, not started
-BLOCKING = ("G1", "G2", "G3", "G5", "G6", "G7", "G8", "G9")
+BLOCKING = ("G1", "G2", "G3", "G5", "G6", "G7", "G8")  # G9 (independent tests) is advisory
+REPAIR_ORDER = ("G3", "G1", "G8", "G5", "G7", "G2", "G6", "G9")  # most important first
+CO_CHANGE_MIN = 2
+CO_CHANGE_TOP = 3  # files that most often changed in the same past commit as each changed file
 MAX_PLACES = 10  # other places the agent must name (callers and parallel implementations)
 CHECKLIST = ("right_layer", "other_places", "whole_pattern", "minimal", "existing_tests", "real_behaviour")
 MIN_DECISION_CHARS = 60  # a parallel implementation needs a real sentence of reasoning, not just a name
@@ -60,11 +63,14 @@ class Config:
     implement_secs: float = 1080.0
     review_secs: float = 240.0
     tests_secs: float = 240.0
+    plan_secs: float = 240.0
+    indep_tests: bool = False
     repair_secs: float = 420.0  # shared by all repair rounds
     credits_total: float = 250.0
     credits_implement: float = 100.0
     credits_review: float = 40.0
     credits_tests: float = 40.0
+    credits_plan: float = 40.0
     credits_repair: float = 40.0
     max_repairs: int = 2
 
@@ -90,11 +96,14 @@ class Config:
             implement_secs=_f("DRIVER_IMPLEMENT_SECS", 1080),
             review_secs=_f("DRIVER_REVIEW_SECS", 240),
             tests_secs=_f("DRIVER_TESTS_SECS", 240),
+            plan_secs=_f("DRIVER_PLAN_SECS", 240),
+            indep_tests=e.get("DRIVER_INDEP_TESTS", "0") == "1",
             repair_secs=_f("DRIVER_REPAIR_SECS", 420),
             credits_total=_f("DRIVER_CREDITS_TOTAL", 250),
             credits_implement=_f("DRIVER_CREDITS_IMPLEMENT", 100),
             credits_review=_f("DRIVER_CREDITS_REVIEW", 40),
             credits_tests=_f("DRIVER_CREDITS_TESTS", 40),
+            credits_plan=_f("DRIVER_CREDITS_PLAN", 40),
             credits_repair=_f("DRIVER_CREDITS_REPAIR", 40),
             max_repairs=int(_f("DRIVER_MAX_REPAIRS", 2)),
         )
@@ -351,6 +360,36 @@ def other_places(cfg: Config, files: list[str]) -> dict[str, str]:
     return {f: "; ".join(f"{k} {n}" for k, n in sorted(set(v))[:3]) for f, v in ranked[:MAX_PLACES]}
 
 
+def co_changed(cfg: Config, files: list[str]) -> dict[str, str]:
+    """Source files that most often changed in the same past commit as each changed file (history up to the base).
+
+    The repository's own history is part of the task's environment (nothing after the base commit is visible),
+    so this is what an engineer would see with git log.
+    """
+    own = set(files)
+    out: dict[str, str] = {}
+    for f in source_files(files):
+        rc, log = run_group(
+            ["git", "log", "--full-diff", "--format=tformat:@@", "--name-only", cfg.base_commit, "--", f],
+            cfg.repo,
+            60,
+        )
+        if rc != 0:
+            continue
+        counts: dict[str, int] = {}
+        for line in log.splitlines():
+            line = line.strip()
+            if line.endswith(".py") and line not in own and not is_test_file(line):
+                if any(x in line.split("/") for x in ("docs", "features", "build", "typings")):
+                    continue
+                counts[line] = counts.get(line, 0) + 1
+        common = [(g, n) for g, n in counts.items() if n >= CO_CHANGE_MIN]  # one shared commit is noise
+        for g, n in sorted(common, key=lambda kv: (-kv[1], kv[0]))[:CO_CHANGE_TOP]:
+            if (cfg.repo / g).is_file():
+                out.setdefault(g, f"often changed together with {f} ({n} past commits)")
+    return out
+
+
 def mentioned(path: str, block: str) -> bool:
     """The file name appears in the agent's own text (with its folder when the name is __init__.py)."""
     parts = path.split("/")
@@ -372,7 +411,10 @@ def gate_siblings(cfg: Config, files: list[str] | None = None) -> dict[str, Any]
         return gate(
             "fail", "root_cause.md has no 'Other places checked:' line naming the other users of what changed"
         )
-    places = other_places(cfg, files if files is not None else changed_files(cfg))
+    files = files if files is not None else changed_files(cfg)
+    places = other_places(cfg, files)
+    for f, why in co_changed(cfg, files).items():
+        places.setdefault(f, why)
     block = text[m.start() :]
     missing = {f: why for f, why in places.items() if not mentioned(f, block)}
     thin = {
@@ -393,8 +435,9 @@ def gate_siblings(cfg: Config, files: list[str] | None = None) -> dict[str, Any]
         listing = "; ".join(f"{f} ({why})" for f, why in missing.items())
         return gate(
             "fail",
-            "these other files define or use what you changed, and your 'Other places checked:' text does not "
-            f"name them with a decision (same change needed, or why not): {listing}",
+            "these other files define or use what you changed, or usually changed in the same commit as the files "
+            "you changed, and your 'Other places checked:' text does not name them with a decision (same change "
+            f"needed, or why not; open each one and look before you decide): {listing}",
             missing=sorted(missing),
         )
     return gate("pass", "other places named: " + m.group(1).strip()[:200], checked=sorted(places))
@@ -580,7 +623,7 @@ def read_lessons(cfg: Config) -> str:
     return "" if "No earlier lesson matches" in text else text.split("\n\n", 2)[-1]
 
 
-def implement_prompt(problem: str, repo: str, lessons: str = "", indep: bool = False) -> str:
+def implement_prompt(problem: str, repo: str, lessons: str = "", indep: bool = False, plan: str = "") -> str:
     extra = (
         "Earlier lessons matched to this issue (selected for you; carry out their checks while you work):\n\n"
         f"{lessons.strip()}\n\n"
@@ -594,8 +637,16 @@ def implement_prompt(problem: str, repo: str, lessons: str = "", indep: bool = F
         if indep
         else ""
     )
+    planned = (
+        "A plan was written for you before you started, by an engineer who investigated the code. Follow it.\n"
+        "If you find it is wrong, deviate, and say why on a line 'Plan changed: ...' in root_cause.md.\n\n"
+        f"{plan.strip()[:6000]}\n\n"
+        if plan.strip()
+        else ""
+    )
     return (
         f"Resolve the following issue in the repository at {repo}.\n\n"
+        f"{planned}"
         f"{independent}"
         "Work like a careful engineer, in this order:\n"
         "1. Read /kit/INDEX.md and follow it: load every page it marks ALWAYS and any other page the task\n"
@@ -635,6 +686,27 @@ def implement_prompt(problem: str, repo: str, lessons: str = "", indep: bool = F
     )
 
 
+def plan_prompt(problem: str, repo: str) -> str:
+    return (
+        "PLAN TASK. Do NOT fix the issue below and do NOT edit any file under "
+        f"{repo} or /kit. Investigate the code and write a short plan to /out/scratch/plan.md\n"
+        "(at most 40 lines) for the engineer who will make the fix. The plan must say:\n"
+        "1. Where the wrong value or error is PRODUCED or decoded: the file and function. Choose the lowest shared\n"
+        "   place that all affected callers go through, not the place where the symptom shows.\n"
+        "2. Every other place that must change with it, each with yes or no and why: other classes or backends\n"
+        "   that define the same method, callers that pass or use the value, and the files that history shows\n"
+        "   usually change together with the file to fix. To see those, run:\n"
+        "   git log --full-diff --format=tformat:@@ --name-only -- <file> | grep py$ | sort | uniq -c | sort -rn | head\n"
+        "   and open the top ones to decide.\n"
+        "3. If the fix gates, filters or special-cases some items of a list, table or set: the full list and the\n"
+        "   rule for each item.\n"
+        "4. The smallest change, reusing the code paths, log levels and formats the neighbouring code already uses.\n"
+        "5. How to test the real behaviour with the existing tests' mocks.\n"
+        "Do not look up the project's upstream fix or pull requests on the internet.\n\n"
+        f"The issue:\n\n{problem}"
+    )
+
+
 def tests_prompt(problem: str, repo: str) -> str:
     return (
         "TEST AUTHOR TASK. You will NOT fix the issue below: another engineer fixes it afterwards. Your job is to\n"
@@ -655,7 +727,13 @@ def tests_prompt(problem: str, repo: str) -> str:
 
 
 def review_prompt(
-    problem: str, diff: str, gates: dict[str, Any], test_tail: str, root_cause: str, repo: str
+    problem: str,
+    diff: str,
+    gates: dict[str, Any],
+    test_tail: str,
+    root_cause: str,
+    repo: str,
+    accepted: list[str] | None = None,
 ) -> str:
     mech = "\n".join(
         f"- {g}: {gates[g]['status']}: {gates[g]['detail'][:400]}"
@@ -671,7 +749,15 @@ def review_prompt(
         "modes, Python versions), and does the test show the real behaviour and not only a mock of the new\n"
         "branch? If you find any gap the author did not close, set approved to false and name the gap in\n"
         "the reasons. Approve only when you have no open gap to list.\n\n"
-        "Answer this checklist honestly; any false answer means approved must be false:\n"
+        + (
+            "An earlier review already agreed on: "
+            + ", ".join(accepted)
+            + ". Do not reverse that unless the\n"
+            "code under it changed; judge the rest.\n\n"
+            if accepted
+            else ""
+        )
+        + "Answer this checklist honestly; any false answer means approved must be false:\n"
         "- right_layer: is the fix in the lowest shared place where the wrong value or error is produced or\n"
         "  decoded (not at one caller, one backend or one symptom)?\n"
         "- other_places: were the parallel implementations and callers listed above really handled? A class or\n"
@@ -693,21 +779,33 @@ def review_prompt(
     )
 
 
-def repair_prompt(problem: str, failed: list[str], gates: dict[str, Any], test_tail: str) -> str:
-    lines = [f"- {g}: {gates[g]['detail']}" for g in failed if g in gates]
+def repair_prompt(
+    problem: str, failed: list[str], gates: dict[str, Any], test_tail: str, accepted: list[str] | None = None
+) -> str:
+    ordered = [g for g in REPAIR_ORDER if g in failed] + [g for g in failed if g not in REPAIR_ORDER]
+    lines = [f"{i}. {g}: {gates[g]['detail']}" for i, g in enumerate(ordered, 1) if g in gates]
+    pinned = (
+        "The reviewer already agreed that your fix is in the right place ("
+        + ", ".join(accepted)
+        + "). KEEP it\n"
+        "there: do not move or undo it. Fix only the problems listed below.\n\n"
+        if accepted
+        else ""
+    )
     return (
         "REPAIR TASK. Your earlier attempt at the issue below did not pass the factory's checks. Fix the\n"
         "problems, keep the change small, and do not git commit. Update /out/scratch/root_cause.md if your\n"
         "understanding changed. Fix each problem where its cause lives, and check the other callers and\n"
         "sibling paths of what you change before you stop. If a reason says the fix is in the wrong place or\n"
         "layer, MOVE the fix there: do not keep your current change and add guards around it.\n\n"
-        "What failed:\n" + "\n".join(lines) + "\n\n"
+        f"{pinned}"
+        "What failed, most important first (fix them in this order):\n" + "\n".join(lines) + "\n\n"
         "(G1 = a new test must fail on the original code and pass on the fix; G2 = nearby tests pass;\n"
         "G3 = only source, tests and docs changed; G5 = reviewer approval, see the reasons;\n"
         "G6 = root cause written; G7 = root_cause.md names every other file the harness found that defines or\n"
-        "uses what you changed, with your decision for each; G8 = the ORIGINAL versions of existing tests you\n"
-        "edited must still pass on your patch (fix the source, do not rewrite the test); G9 = tests written\n"
-        "from the issue alone, in /out/scratch/indep_valid/, must pass.)\n\n"
+        "uses what you changed, or usually changes with it, with your decision for each; G8 = the ORIGINAL\n"
+        "versions of existing tests you edited must still pass on your patch (fix the source, do not rewrite the\n"
+        "test); G9 = advisory: tests written from the issue alone, in /out/scratch/indep_valid/.)\n\n"
         f"## Test output (tail)\n{test_tail}\n\n## The issue\n{problem}"
     )
 
@@ -773,6 +871,19 @@ class Driver:
         self.event(label, rc=rc, secs=rec["secs"], credits=round(credits, 2))
         return rec
 
+    def plan(self) -> str:
+        """Before the fix: a separate call investigates and writes where the fix belongs and what else must change."""
+        cfg = self.cfg
+        p = cfg.scratch / "plan.md"
+        p.unlink(missing_ok=True)
+        res = self.call("plan", plan_prompt(self.problem, str(cfg.repo)), cfg.plan_secs, cfg.credits_plan)
+        if changed_files(cfg):  # the planner must not change the repository
+            restore(cfg, "")
+            self.event("plan", restored="the planner touched the repository; change put back")
+        if res.get("skipped") or not p.is_file():
+            return ""
+        return p.read_text(errors="replace")
+
     def independent_tests(self) -> bool:
         """Before the fix: a separate call writes tests from the issue alone. Only tests that FAIL on the original
         code are kept (a test that passes already, or does not import, proves nothing). Returns True if any is kept."""
@@ -805,7 +916,9 @@ class Driver:
         self.event("tests", kept=kept)
         return kept > 0
 
-    def review(self, gates: dict[str, Any], test_tail: str, label: str) -> dict[str, Any]:
+    def review(
+        self, gates: dict[str, Any], test_tail: str, label: str, accepted: list[str] | None = None
+    ) -> dict[str, Any]:
         cfg = self.cfg
         (cfg.scratch / "review.json").unlink(missing_ok=True)
         snap = snapshot(cfg)
@@ -813,7 +926,7 @@ class Driver:
         rc_text = (
             (cfg.scratch / "root_cause.md").read_text() if (cfg.scratch / "root_cause.md").is_file() else ""
         )
-        prompt = review_prompt(self.problem, snap, gates, test_tail, rc_text.strip(), str(cfg.repo))
+        prompt = review_prompt(self.problem, snap, gates, test_tail, rc_text.strip(), str(cfg.repo), accepted)
         res = self.call(label, prompt, cfg.review_secs, cfg.credits_review)
         if fingerprint(cfg) != before:  # the reviewer must not change the code under review
             restore(cfg, snap)
@@ -836,8 +949,9 @@ class Driver:
         test_tail = ""
         timeout_phase = None
 
-        indep = self.independent_tests()
-        prompt = implement_prompt(self.problem, str(cfg.repo), read_lessons(cfg), indep)
+        plan = self.plan()
+        indep = self.independent_tests() if cfg.indep_tests else False
+        prompt = implement_prompt(self.problem, str(cfg.repo), read_lessons(cfg), indep, plan)
         impl = self.call("implement", prompt, cfg.implement_secs, cfg.credits_implement)
         if impl.get("skipped"):
             timeout_phase = f"{impl['skipped']} in implement"
@@ -845,9 +959,15 @@ class Driver:
             timeout_phase = "timeout in implement"
 
         rounds = 0
+        accepted: list[
+            str
+        ] = []  # checklist answers a reviewer already gave as true: the next repair keeps them
         while True:
             gates, test_tail = measure(cfg)
-            gates["G5"] = self.review(gates, test_tail, f"review-{rounds}")
+            gates["G5"] = self.review(gates, test_tail, f"review-{rounds}", accepted)
+            accepted = sorted(
+                set(accepted) | {k for k, v in (gates["G5"].get("checks") or {}).items() if v is True}
+            )
             failed = failed_gates(gates)
             history.append(
                 {"round": rounds, "failed": failed, "gates": {k: v["status"] for k, v in gates.items()}}
@@ -862,7 +982,7 @@ class Driver:
                 break
             rounds += 1
             t0 = time.time()
-            res = self.call(f"repair-{rounds}", repair_prompt(self.problem, failed, gates, test_tail),
+            res = self.call(f"repair-{rounds}", repair_prompt(self.problem, failed, gates, test_tail, accepted),
                             min(repair_left, cfg.repair_secs), cfg.credits_repair)  # fmt: skip
             repair_left -= time.time() - t0
             if res.get("skipped"):
