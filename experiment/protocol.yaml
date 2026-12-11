@@ -40,10 +40,12 @@ factory:
   # Used while building the driver (practice runs, stage learning_dev, never counted). Report these tasks
   # separately as "seen during prototyping" so they can be left out of headline numbers.
   prototype_tasks_seen: [patroni__patroni-3370, patroni__patroni-3310, patroni__patroni-3207]
-# Kept apart until the end: the learning run skips these and the improver never sees them. Run them once at the
-# end (baseline, factory on v0, learning factory on the final kit) for a score that is not in-sample.
-held_out_tasks: [patroni__patroni-3072, patroni__patroni-3139, patroni__patroni-3216, patroni__patroni-3373]
-# Chosen by a fixed rule before the run, never from results: every fifth task in time order (5th, 10th, 15th, 20th).
+# Empty since 2026-12-11 (decision of the experiment owner): the learning run goes through ALL 21 tasks, oldest
+# first. There is no untouched test set any more. The result is a learning curve: each task is tested on the kit
+# built from the EARLIER tasks only, before any lesson is written from it, so no task is scored on its own lesson.
+# Until 2026-12-10 four tasks were held out (every fifth in time order): 3072, 3139, 3216, 3373. Those were run
+# once on the old kit (0 of 4) and are archived with that run.
+held_out_tasks: []
 learning:
   # Off since 2026-12-10. When on, each lesson's source task was run again on the candidate kit (stage learning_dev,
   # never counted) and the lesson was rejected if the task passed before and failed now. It cost as much as the

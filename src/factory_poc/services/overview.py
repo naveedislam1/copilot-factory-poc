@@ -96,10 +96,14 @@ def readiness(settings: Settings) -> list[dict[str, Any]]:
             "ok": n > 0 and full == n,
         },
         {
-            "name": "Held-out tasks chosen (kept out of learning)",
-            "done": int(bool(settings.held_out_tasks)),
+            "name": (
+                "Held-out tasks chosen (kept out of learning)"
+                if settings.held_out_tasks
+                else "No held-out tasks: learning goes through every task (a learning curve)"
+            ),
+            "done": 1,
             "of": 1,
-            "ok": bool(settings.held_out_tasks),
+            "ok": True,
         },
         {"name": "Copilot token configured", "done": int(token_set()), "of": 1, "ok": token_set()},
         {"name": "Kit present", "done": int(kit["present"]), "of": 1, "ok": kit["present"]},
