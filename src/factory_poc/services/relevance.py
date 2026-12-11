@@ -25,10 +25,13 @@ STOP = frozenset(_STOP_WORDS.split())  # noqa: SIM905
 MIN_SCORE = 3  # distinct shared words needed before a lesson is offered
 BROAD_MIN_SCORE = 2  # the improver's duplicate check is looser: it reads whole failure evidence
 MAX_OFFERED = 3
+MAX_LISTED = 8  # lessons that did not match by words are still listed, one line each, so the agent can judge
 # share of a lesson's own words the issue must contain (a long issue shares a few words by chance)
 MIN_COVERAGE = 0.3
 COMMON_SHARE = 0.3  # a word in more than this share of the lessons says nothing about which one fits
 COMMON_FROM = 5  # ... judged only once there are this many lessons
+ISSUE_COMMON_SHARE = 0.25  # a word in more than this share of the project's issues does not tell issues apart
+ISSUE_COMMON_FROM = 8  # ... judged only once the project has this many issues
 
 
 def words(text: str) -> Counter[str]:
@@ -51,6 +54,21 @@ def _common_words(all_lessons: list[Lesson]) -> set[str]:
     for x in all_lessons:
         seen.update(set(words(_lesson_text(x))))
     return {w for w, n in seen.items() if n / len(all_lessons) > COMMON_SHARE}
+
+
+def issue_common_words(settings: Settings) -> set[str]:
+    """Words that appear in many of the project's issues (leader, node, data ...). A lesson that shares only
+    those with an issue is not about the same bug, and a lesson with a long trigger text would otherwise never
+    reach the coverage bar through its few distinctive words."""
+    from factory_poc.services import dataset  # here, not at the top: keeps this module light
+
+    tasks = dataset.ordered_tasks(settings, include_held_out=True)  # only word counts are used, never a fix
+    if len(tasks) < ISSUE_COMMON_FROM:
+        return set()
+    seen: Counter[str] = Counter()
+    for t in tasks:
+        seen.update(set(words(t.problem_statement)))
+    return {w for w, n in seen.items() if n / len(tasks) > ISSUE_COMMON_SHARE}
 
 
 def score(
@@ -79,7 +97,7 @@ def rank(
     """The approved lessons that match `text`, best first. Nothing is returned when none clearly applies."""
     tw = words(text)
     pool = [x for x in active_lessons(settings) if x.lesson_id not in exclude]
-    ignore = set() if broad else _common_words(pool)
+    ignore = set() if broad else _common_words(pool) | issue_common_words(settings)
     scored = []
     for x in pool:
         n, share = score(tw, x, ignore, broad)
@@ -104,20 +122,36 @@ def render(found: list[Lesson], empty: str) -> str:
     return "\n".join(out)
 
 
+def _one_line(x: Lesson) -> str:
+    return f"- {x.lesson_id}: {x.title}. When: {x.trigger or x.applicability or '(not recorded)'}"
+
+
 def relevant_page(
     settings: Settings, issue: str, exclude: frozenset[str] = frozenset()
 ) -> tuple[str, list[str]]:
     """The page handed to an agent for one issue, and the ids of the lessons on it.
 
-    `exclude` holds a lesson a removal check took out of the kit: it must not come back through this page.
+    Lessons that match the issue by words come first, in full. Word overlap cannot see that an abstract lesson
+    ("find the one place every response is decoded") fits an issue that uses other words, so the other
+    approved lessons are listed in one line each and the agent decides. `exclude` holds a lesson a removal
+    check took out of the kit: it must not come back through this page.
     """
     found = rank(settings, issue, exclude=exclude)
-    head = (
-        "# Earlier lessons that match this issue\n\n"
-        "Read these before you edit. Each says when it applies and what to check.\n\n"
-    )
-    body = render(found, "No earlier lesson matches this issue. Follow the kit index.")
-    return head + body + "\n", [x.lesson_id for x in found]
+    taken = {x.lesson_id for x in found} | set(exclude)
+    tw = words(issue)
+    ignore = _common_words(active_lessons(settings))
+    others = sorted(
+        (x for x in active_lessons(settings) if x.lesson_id not in taken),
+        key=lambda x: (-score(tw, x, ignore)[0], x.lesson_id),
+    )[:MAX_LISTED]
+    head = "# Earlier lessons\n\nRead these before you edit. Each says when it applies and what to check.\n\n"
+    body = render(found, "No earlier lesson matches this issue by its words.")
+    if others:
+        body += (
+            "\n\n## Other lessons: apply one only if its 'When' really fits this issue, else ignore it\n\n"
+            + "\n".join(_one_line(x) for x in others)
+        )
+    return head + body + "\n", [x.lesson_id for x in found + others]
 
 
 def existing_page(settings: Settings, evidence_text: str) -> str:

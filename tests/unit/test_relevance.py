@@ -31,8 +31,11 @@ def test_nothing_is_offered_when_nothing_fits(settings):
     _lesson(
         settings, "L001", "Keep logging at debug level", "more diagnostics in the log", ["use debug level"]
     )
+    assert relevance.rank(settings, "The cluster fails to elect a leader after restart") == []
     page, ids = relevance.relevant_page(settings, "The cluster fails to elect a leader after restart")
-    assert ids == [] and "No earlier lesson matches" in page
+    # not matched by words, so not in full: only a one-line entry the agent may ignore
+    assert "No earlier lesson matches" in page and "Other lessons" in page and "use debug level" not in page
+    assert ids == ["L001"]
 
 
 def test_only_approved_lessons_are_offered(settings):
@@ -84,7 +87,7 @@ def test_a_lesson_taken_out_of_the_kit_does_not_come_back_through_the_page(setti
     text = "session recovery after the session expired"
     assert relevance.relevant_page(settings, text)[1] == ["L001"]
     page, ids = relevance.relevant_page(settings, text, frozenset({"L001"}))
-    assert ids == [] and "No earlier lesson matches" in page
+    assert ids == [] and "No earlier lesson matches" in page and "L001" not in page
 
 
 def test_a_run_can_use_its_own_lesson_list_instead_of_the_live_store(settings, tmp_path):
@@ -93,5 +96,19 @@ def test_a_run_can_use_its_own_lesson_list_instead_of_the_live_store(settings, t
     text = "session recovery after the session expired"
     clean = settings.model_copy(update={"lessons_override": tmp_path / "no-lessons"})
     assert relevance.relevant_page(settings, text)[1] == ["L001"]
-    assert relevance.relevant_page(clean, text)[1] == []
+    assert relevance.relevant_page(clean, text)[1] == []  # nothing at all: the live store is not read
     assert settings.lessons_dir != clean.lessons_dir
+
+
+def test_an_abstract_lesson_is_listed_even_when_the_words_do_not_match(settings):
+    """The case that mattered: a lesson written as a general habit shares few words with the next issue."""
+    _lesson(settings, "L001", "Find the single place every response is decoded",
+            "old data or an old leader is kept after a network partition heals", ["check every backend"])  # fmt: skip
+    _lesson(settings, "L002", "Map unavailable errors to the retried failure type", "a client loops on one bad node",
+            ["reuse the failure type the loop handles"])  # fmt: skip
+    issue = "Patroni still does not sync new data from DCS after the reconnection of the whole AZ"
+    assert relevance.rank(settings, issue) == []
+    page, ids = relevance.relevant_page(settings, issue)
+    assert ids == ["L001", "L002"] or ids == ["L002", "L001"]
+    assert "L001: Find the single place every response is decoded. When: old data or an old leader" in page
+    assert "check every backend" not in page  # the checklist is shown only for a word match

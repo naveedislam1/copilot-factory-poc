@@ -4,7 +4,7 @@ Read this file first. Then load the pages marked ALWAYS and any other page the t
 
 ## Before you edit (do these every time)
 1. Load `companion.engineering`, `knowledge.repo` and `knowledge.cases` (ALWAYS). Look in `knowledge.cases` for an earlier case in the same area as your issue.
-   Also read `/out/relevant/RELEVANT.md`: the earlier lessons that match your issue, picked for you. Carry out their checks.
+   Also read `/out/relevant/RELEVANT.md`: the earlier lessons that match your issue by words (carry out their checks), and a short list of the other lessons (apply one only if its 'When' really fits your issue).
 2. Follow `skill.reproduce`. Do not stop at the first place that explains the symptom: first list every place that
    produces or uses the broken value (grep for the names; other backends, modes, runtime versions, callers).
 3. A quick fix is a warning sign. A good fix usually takes most of the time you have: read the neighbouring code and its tests,
