@@ -270,6 +270,7 @@ def gate_root_cause(cfg: Config) -> dict[str, Any]:
 
 
 SIBLINGS_RE = re.compile(r"^\s*other places checked\s*:\s*(\S.*)$", re.IGNORECASE | re.MULTILINE)
+PLAN_CHANGED_RE = re.compile(r"^\s*plan changed\s*:", re.IGNORECASE | re.MULTILINE)
 EXISTING_RE = re.compile(r"^\s*existing tests changed\s*:\s*(\S.*)$", re.IGNORECASE | re.MULTILINE)
 REJECTED_RE = re.compile(r"^\s*independent tests rejected\s*:\s*(\S.*)$", re.IGNORECASE | re.MULTILINE)
 SYMBOL_RE = re.compile(r"(?:async\s+)?(?:def|class)\s+([A-Za-z_][A-Za-z_0-9]*)")
@@ -607,6 +608,20 @@ def measure(cfg: Config) -> tuple[dict[str, dict[str, Any]], str]:
     gates["G8"] = gate_existing_tests(cfg, files)
     gates["G9"] = gate_independent(cfg)
     return gates, out_tail
+
+
+def verdict_tier(blocked: bool, left_plan: bool, repair_rounds: int) -> str:
+    """How much the verdict can be trusted, from what the run did (never from the answer key).
+
+    held_back: a blocking check failed. off_plan: checks passed but the agent left its own plan. after_repair:
+    checks passed only after repair rounds (the checks may have been met on paper). first_pass: checks passed on
+    the first attempt and the plan was kept. In the 21-task run only first_pass is called ready.
+    """
+    if blocked:
+        return "held_back"
+    if left_plan:
+        return "off_plan"
+    return "after_repair" if repair_rounds > 0 else "first_pass"
 
 
 def failed_gates(gates: dict[str, dict[str, Any]]) -> list[str]:
@@ -1019,16 +1034,27 @@ class Driver:
         cfg = self.cfg
         failed = failed_gates(gates)
         proven = gates["G1"]["status"] == "pass"
-        ready = not failed
-        if ready:
-            reason = "all checks passed" + (
-                "" if proven else " (bug not reproducible in a unit test: reasoned)"
+        rc_file = cfg.scratch / "root_cause.md"
+        left_plan = bool(PLAN_CHANGED_RE.search(rc_file.read_text() if rc_file.is_file() else ""))
+        tier = verdict_tier(bool(failed), left_plan, rounds)
+        ready = tier == "first_pass"  # only a patch that passed first time and kept its plan is called ready
+        reasoned = "" if proven else " (bug not reproducible in a unit test: reasoned)"
+        if tier == "first_pass":
+            reason = "all checks passed on the first attempt" + reasoned
+        elif tier == "off_plan":
+            reason = (
+                "all checks passed, but the agent left its own plan ('Plan changed:' in root_cause.md): "
+                "unverified, needs a human look" + reasoned
+            )
+        elif tier == "after_repair":
+            reason = (
+                f"checks passed only after {rounds} repair round(s): unverified, needs a human look"
+                + reasoned
             )
         else:
             why = "; ".join(f"{g}: {gates[g]['detail'] or gates[g]['status']}" for g in failed)
             reason = f"{timeout_phase}: " + why if timeout_phase else why
         review = gates.get("G5", {})
-        rc_file = cfg.scratch / "root_cause.md"
         summary = patch_summary(cfg)
         git(cfg, "add", "-A")
         _, raw = git(cfg, "diff", "--cached", cfg.base_commit, "--text")
@@ -1053,7 +1079,8 @@ class Driver:
         evidence = {
             "run_id": cfg.run_id, "task_id": cfg.task_id, "cluster_id": cfg.cluster_id,
             "kit_version": cfg.kit_version, "problem_statement": self.problem,
-            "verdict": {"ready": ready, "reason": reason, "ready_basis": "proven" if proven else "reasoned"},
+            "verdict": {"ready": ready, "tier": tier, "reason": reason,
+                        "ready_basis": "proven" if proven else "reasoned"},
             "gates": {k: {"status": v["status"], "detail": v["detail"]} for k, v in gates.items()},
             "first_failed_gate": first_failed, "repair_rounds": rounds, "history": history,
             "review": {"approved": bool(review.get("approved")), "reasons": review.get("reasons", [])},

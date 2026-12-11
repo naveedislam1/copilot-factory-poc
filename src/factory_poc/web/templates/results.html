@@ -68,6 +68,11 @@
 <table><tr><th>Setup</th><th>Runs</th><th>Precision</th><th>Coverage</th></tr>
 {% for key,label in [('learning_factory','Factory that learns')] %}{% set b = m.precision[key] %}
 <tr><td>{{ label }}</td><td>{{ b.runs }}</td><td>{% if b.precision.of %}{{ b.precision.n }} of {{ b.precision.of }}{% else %}-{% endif %}</td><td>{% if b.coverage.of %}{{ b.coverage.n }} of {{ b.coverage.of }}{% else %}-{% endif %}</td></tr>{% endfor %}</table>
+{% set tb = m.precision['learning_factory'].tiers %}
+<p class="muted">How far a "ready" can be trusted, by what the run did before the verdict (each row: patches that passed the hidden tests / runs). Only <b>first pass</b> is called ready under protocol 1.1; older runs are read under the same definition.</p>
+<table><tr><th>Evidence tier</th><th>What it means</th><th>Fixed</th></tr>
+{% for key,label,what in [('first_pass','First pass','all checks passed on the first attempt and the agent kept its plan'),('after_repair','After repair','checks passed only after repair rounds (may be met on paper)'),('off_plan','Left its plan','checks passed, but the agent left its own plan'),('held_back','Held back','a blocking check failed')] %}
+<tr><td>{{ label }}</td><td class="muted">{{ what }}</td><td>{% if tb[key].of %}{{ tb[key].n }} of {{ tb[key].of }}{% if tb[key].pct is not none %} ({{ tb[key].pct }}%){% endif %}{% else %}-{% endif %}</td></tr>{% endfor %}</table>
 
 <h2>Improvement curve</h2>
 {% include '_curve.html' %}{% set pts = m.curve|selectattr('learning_cum_pct','ne',none)|list %}{% if pts %}{% set last = pts[-1] %}

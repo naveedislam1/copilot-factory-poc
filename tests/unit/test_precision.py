@@ -1,5 +1,6 @@
 """Precision and coverage of the factory verdict, from graded runs only."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -71,3 +72,29 @@ def test_files_read_before_first_edit_is_stored_on_the_record(tmp_path: Path) ->
     empty = RunRecord(run_id="y", task_id="t", arm="copilot", model="m")
     pipeline.record_reading(empty, tmp_path / "missing")
     assert empty.files_read_before_first_edit is None
+
+
+def test_tiers_are_read_from_the_verdict_or_worked_out_for_older_runs() -> None:
+    assert precision.tier_of({"verdict": {"ready": True, "tier": "off_plan"}}) == "off_plan"
+    assert precision.tier_of(None) == "held_back"
+    assert precision.tier_of({"verdict": {"ready": False}, "repair_rounds": 0}) == "held_back"
+    old_ready = {"verdict": {"ready": True}, "repair_rounds": 0, "root_cause": "x"}
+    assert precision.tier_of(old_ready) == "first_pass"
+    assert precision.tier_of({**old_ready, "repair_rounds": 2}) == "after_repair"
+    assert precision.tier_of({**old_ready, "root_cause": "x\nPlan changed: y"}) == "off_plan"
+
+
+def test_the_tier_table_counts_fixed_runs_per_tier(settings: Settings) -> None:
+    from factory_poc.services import run_store as rs
+
+    for rid, repairs, resolved, ready in [("a", 0, True, True), ("b", 0, False, True), ("c", 1, False, True),
+                                          ("d", 1, True, True), ("e", 0, False, False)]:  # fmt: skip
+        _run(settings, rid, "main", ready, resolved)
+        d = rs.run_dir(settings, rid)
+        d.mkdir(parents=True, exist_ok=True)
+        ev = {"verdict": {"ready": ready}, "repair_rounds": repairs, "root_cause": "r"}
+        (d / "evidence.json").write_text(json.dumps(ev))
+    t = precision.compute(settings)["counted"]["tiers"]
+    assert t["first_pass"] == {"n": 1, "of": 2, "pct": 50}  # 1 of 2 first-pass patches was fixed
+    assert t["after_repair"] == {"n": 1, "of": 2, "pct": 50}
+    assert t["held_back"] == {"n": 0, "of": 1, "pct": 0} and t["off_plan"]["of"] == 0

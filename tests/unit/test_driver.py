@@ -115,6 +115,7 @@ def run(cfg: d.Config, scenario: str, monkeypatch: pytest.MonkeyPatch, credits: 
 def test_good_run_is_ready_with_no_repairs(world, monkeypatch):
     ev = run(world, "good", monkeypatch)
     assert ev["verdict"]["ready"] is True and ev["verdict"]["ready_basis"] == "proven"
+    assert ev["verdict"]["tier"] == "first_pass" and "first attempt" in ev["verdict"]["reason"]
     assert ev["repair_rounds"] == 0 and ev["first_failed_gate"] is None
     assert {
         g: ev["gates"][g]["status"] for g in ("G1", "G2", "G3", "G5", "G6", "G7", "G8", "G9")
@@ -134,7 +135,9 @@ def test_good_run_is_ready_with_no_repairs(world, monkeypatch):
 def test_missing_test_fails_g1_then_repair_fixes_it(world, monkeypatch):
     ev = run(world, "needs_repair", monkeypatch)
     assert ev["first_failed_gate"] == "G1" and ev["repair_rounds"] == 1
-    assert ev["verdict"]["ready"] is True
+    # the checks pass in the end, but only after a repair: unverified, not called ready (protocol 1.1)
+    assert ev["verdict"]["ready"] is False and ev["verdict"]["tier"] == "after_repair"
+    assert "only after 1 repair round" in ev["verdict"]["reason"]
     assert ev["scorers"]["reviewer_objected"] is True
     assert [h["failed"] for h in ev["history"]][0] == ["G1", "G5"]
 
@@ -457,3 +460,12 @@ def test_plan_is_binding_and_existing_tests_that_encode_the_bug_may_change():
     assert "is NOT a\nreason to deviate" in impl and "MUST be updated" in impl and "entry point" in impl
     rev = d.review_prompt("i", "", {}, "", "", "/r", None, "Fix it in ha.py")
     assert "## Plan written before the fix\nFix it in ha.py" in rev and "Plan changed:" in rev
+
+
+def test_verdict_tiers():
+    assert d.verdict_tier(True, False, 0) == "held_back" and d.verdict_tier(True, True, 2) == "held_back"
+    assert d.verdict_tier(False, True, 0) == "off_plan" and d.verdict_tier(False, True, 2) == "off_plan"
+    assert d.verdict_tier(False, False, 1) == "after_repair"
+    assert d.verdict_tier(False, False, 0) == "first_pass"
+    assert d.PLAN_CHANGED_RE.search("Root cause: x.\nPlan changed: did not touch ha.py because ...")
+    assert not d.PLAN_CHANGED_RE.search("We followed the plan, no plan changed here")

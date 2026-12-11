@@ -10,7 +10,24 @@ from pathlib import Path
 from typing import Any
 
 from factory_poc.schemas.models import Configuration, RunRecord
-from factory_poc.services import factory_run
+from factory_poc.services import factory_run, precision
+
+TIER_TEXT = {
+    "first_pass": (
+        "first pass",
+        "All checks passed on the first attempt and the agent kept its plan. This is the only tier called ready. "
+        "It is still the AI's own work: in the 21-task run, patches in this tier were fixed only about a third of the time.",
+    ),
+    "after_repair": (
+        "after repair",
+        "The checks passed only after repair rounds, so they may have been met on paper. Treated as unverified: a human should look.",
+    ),
+    "off_plan": (
+        "left its plan",
+        "The checks passed, but the agent left the plan it wrote before coding. Treated as unverified: a human should look.",
+    ),
+    "held_back": ("held back", "A blocking check failed, so the patch is not called ready."),
+}
 
 CHECKS = [
     (
@@ -252,4 +269,6 @@ def build(record: RunRecord, run_dir: Path) -> dict[str, Any]:
                                             if record.usage else {}),
         "problem": ((ev or {}).get("problem_statement") or "")[:900],
         "ready_basis": ((ev or {}).get("verdict") or {}).get("ready_basis"),
+        "tier_label": TIER_TEXT[precision.tier_of(ev)][0],
+        "tier_note": TIER_TEXT[precision.tier_of(ev)][1],
     }  # fmt: skip
