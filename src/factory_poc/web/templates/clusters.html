@@ -12,7 +12,7 @@
 <p><b class="ok">Frozen</b> &middot; {{ frozen.frozen_on[:10] }} &middot; {% if frozen.intact %}<span class="ok">unchanged</span>{% else %}<b class="bad">changed after freezing</b>{% endif %}</p>
 {% for c in clusters %}<div class="card"><h3>{{ c.order }}. {{ c.name }} <span class="muted">({{ c.task_ids|length }})</span></h3>
 <div class="d">{{ c.description }}</div>
-<table>{% for tid in c.task_ids %}<tr><td class="t">{{ tasks[tid].date }}</td><td><code>{{ tid.split('-')[-1] }}</code></td><td>{{ tasks[tid].title }}</td></tr>{% endfor %}</table></div>{% endfor %}
+<table>{% for tid in c.task_ids %}<tr>{% set tk = tasks.get(tid) %}<td class="t">{{ tk.date if tk else '' }}</td><td><code>{{ tid.split('-')[-1] }}</code></td><td>{% if tk %}{{ tk.title }}{% else %}<span class="bad">not in the current task list</span>{% endif %}</td></tr>{% endfor %}</table></div>{% endfor %}
 
 <h2 style="margin-top:28px">Clustered learning run</h2>
 <p>A separate run of the factory that learns. It starts from kit v0 in its own copy of the kit, goes through the groups above one by one (each group oldest first), and learns on two levels. After a task whose fix was wrong or needed a repair, the improver writes a <b>task lesson</b> from the failures of the same group so far. After the last task of a group, if at least 2 of its runs failed or needed a repair, it writes one <b>group lesson</b> from all of the group together. Its lessons are numbered C001, C002 &hellip;, checked automatically and applied at once to its own kit (each can be reversed here). It uses its own runs (stage <code>clustered</code>), so the main run, its kit and its results are not touched. Its results are not in the Results page yet.</p>

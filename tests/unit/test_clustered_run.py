@@ -17,6 +17,7 @@ from factory_poc.api.deps import get_settings
 from factory_poc.config import Settings
 from factory_poc.main import create_app
 from factory_poc.schemas.models import (
+    Cluster,
     Lesson,
     LessonKind,
     LessonStatus,
@@ -476,3 +477,13 @@ def test_the_clustered_run_uses_every_task_including_held_out_ones_the_main_run_
     assert [g.task_ids for g in clustering.frozen_order(cs)] == [[T[0], T[2]], [T[1], T[3]]]
     assert orchestrator.cluster_of(cs, T[3]) is not None
     assert orchestrator.task_order(settings) == [T[0], T[1], T[2]]  # the main run still leaves it out
+
+
+def test_the_page_survives_a_clustered_task_that_is_not_in_the_task_list(
+    client: TestClient,  # noqa: F811
+    settings: Settings,  # noqa: F811
+) -> None:
+    ids = [*T[:2], "patroni__patroni-9999"]
+    clustering.write_draft(settings, [Cluster(name="One", description="d", task_ids=ids)], "ai")
+    page = client.get("/clusters")
+    assert page.status_code == 200 and "not in the current task list" in page.text
