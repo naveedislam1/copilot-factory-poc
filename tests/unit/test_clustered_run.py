@@ -17,7 +17,6 @@ from factory_poc.api.deps import get_settings
 from factory_poc.config import Settings
 from factory_poc.main import create_app
 from factory_poc.schemas.models import (
-    Cluster,
     Lesson,
     LessonKind,
     LessonStatus,
@@ -483,7 +482,9 @@ def test_the_page_survives_a_clustered_task_that_is_not_in_the_task_list(
     client: TestClient,  # noqa: F811
     settings: Settings,  # noqa: F811
 ) -> None:
-    ids = [*T[:2], "patroni__patroni-9999"]
-    clustering.write_draft(settings, [Cluster(name="One", description="d", task_ids=ids)], "ai")
+    clustering.write_draft(settings, clustering.parse_draft(ANSWER, clustering.patroni_tasks(settings)), "ai")
+    assert client.post("/api/clusters/freeze").status_code == 200
+    path = clustering.frozen_path(settings)
+    path.write_text(path.read_text().replace(T[0], "patroni__patroni-9999"))  # a task the list no longer has
     page = client.get("/clusters")
     assert page.status_code == 200 and "not in the current task list" in page.text
