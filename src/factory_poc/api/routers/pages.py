@@ -209,18 +209,59 @@ KIT_PART = {
 }
 
 
+def _items(lines: list[str]) -> list[str]:
+    """Join wrapped lines into one text per bullet: an indented line continues the one before."""
+    out: list[str] = []
+    for raw in lines:
+        text = raw.strip()
+        if not text:
+            continue
+        if out and raw[:1] == " ":
+            out[-1] += " " + text
+        else:
+            out.append(text)
+    return out
+
+
 def diff_files(diff: str) -> list[dict[str, Any]]:
-    """One row per file in a lesson's diff: lines added and removed, and what the file is for."""
+    """One row per file in a lesson's diff: lines added and removed, what the file is for, and the changes as
+    readable before/after pairs (`changes`: each has `before` and `after`, a list of texts; `before` is empty
+    when text was only added)."""
     rows: list[dict[str, Any]] = []
+    gone: list[str] = []
+    came: list[str] = []
+
+    def close() -> None:
+        if rows and (gone or came):
+            rows[-1]["changes"].append({"before": _items(gone), "after": _items(came)})
+        gone.clear()
+        came.clear()
+
     for line in diff.splitlines():
         if line.startswith("diff --git "):
+            close()
             name = line.split(" b/", 1)[-1].strip()
             part = name.split("/", 1)[0]
-            rows.append({"file": name, "added": 0, "removed": 0, "role": KIT_PART.get(part, "a kit file")})
-        elif rows and line.startswith("+") and not line.startswith("+++"):
+            rows.append(
+                {
+                    "file": name,
+                    "added": 0,
+                    "removed": 0,
+                    "role": KIT_PART.get(part, "a kit file"),
+                    "changes": [],
+                }
+            )
+        elif not rows or line.startswith(("+++", "---", "@@", "index ", "new file", "deleted file")):
+            close()
+        elif line.startswith("+"):
             rows[-1]["added"] += 1
-        elif rows and line.startswith("-") and not line.startswith("---"):
+            came.append(line[1:])
+        elif line.startswith("-"):
             rows[-1]["removed"] += 1
+            gone.append(line[1:])
+        else:
+            close()  # an unchanged line ends the group
+    close()
     return rows
 
 

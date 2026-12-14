@@ -429,3 +429,25 @@ def test_a_budget_message_from_the_improver_is_an_error_not_a_lesson(settings, m
     with pytest.raises(RuntimeError, match="budget"):
         lessons.propose(settings, "patroni__patroni-1", "tok")
     assert lessons.list_lessons(settings) == []
+
+
+def test_a_diff_is_shown_as_before_and_after() -> None:
+    from factory_poc.api.routers.pages import diff_files
+
+    diff = (
+        "diff --git a/companion/engineering.md b/companion/engineering.md\n--- a/companion/engineering.md\n"
+        "+++ b/companion/engineering.md\n@@ -7,3 +7,4 @@\n - kept line\n"
+        "-- Avoid new dependencies.\n-  Check the runtime.\n"
+        "+- Never add a dependency.\n+  Gate on the version.\n"
+        "diff --git a/knowledge/cases.md b/knowledge/cases.md\n--- a/knowledge/cases.md\n+++ b/knowledge/cases.md\n"
+        "@@ -6,3 +6,5 @@\n   old\n+- Area: zip files.\n+  Symptom: missing.\n"
+    )
+    eng, cases = diff_files(diff)
+    assert eng["changes"] == [
+        {
+            "before": ["- Avoid new dependencies. Check the runtime."],
+            "after": ["- Never add a dependency. Gate on the version."],
+        }
+    ]
+    assert cases["changes"] == [{"before": [], "after": ["- Area: zip files. Symptom: missing."]}]
+    assert (eng["added"], eng["removed"], cases["added"]) == (2, 2, 2)
