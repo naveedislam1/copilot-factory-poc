@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block body %}
 <style>
 .ls .card{margin:12px 0}.ls h3{margin:0 0 2px;font-size:16px}.ls pre{max-height:320px}
+.lessondlg{width:min(900px,92vw);max-height:88vh;overflow:auto;padding:0;border:1px solid var(--line);border-radius:8px}.lessondlg::backdrop{background:rgba(0,0,0,.4)}
 .ls .rec th{text-align:left;width:150px;vertical-align:top;white-space:nowrap}.ls .tag{font-size:12px;padding:1px 9px;border-radius:10px;border:1px solid var(--line);margin-left:6px}
 </style>
 <div class="ls">
@@ -25,14 +26,14 @@
 {% for r in L.tasks %}<tr><td>{{ r.n }}</td><td><code>{{ r.task_id }}</code></td>
 <td>{% if r.result == 'correct' %}<span class="ok">passed</span>{% elif r.result == 'wrong' %}<span class="bad">not passed</span>{% else %}<span class="muted">not tested</span>{% endif %}</td>
 <td>{{ r.task_status or '' }}</td>
-<td class="muted">{{ r.kit or '' }}</td><td>{{ r.lessons|join(', ') }}</td>
+<td class="muted">{{ r.kit or '' }}</td><td>{% for lid in r.lessons %}<button type="button" title="Open {{ lid.split(' ')[0] }}" onclick="document.getElementById('d-{{ lid.split(' ')[0] }}').showModal()">{{ lid }}</button> {% endfor %}</td>
 <td>{% if r.development %}<span class="warn" title="The reference of this task was used to write a lesson, so running it again is not an independent test.">yes</span>{% endif %}</td></tr>{% endfor %}</table>{% endif %}</div>
 <div class="card"><h3>Run a task with the lessons</h3>
 <p class="muted">Runs one task through the Factory on the current kit{% if kit %} (<b>{{ kit }}</b>){% endif %}, so with every lesson applied so far, just like a plain Copilot run from the Tasks page. It is a practice run: it never counts toward a result and it writes no lesson.</p>
 <div class="bar">
 <label>task <select id="rt">{% for r in task_rows %}<option value="{{ r.id }}" {{ 'disabled' if r.image != 'ok' }}>{{ r.order or '' }} &middot; {{ r.id }}{{ '' if r.image == 'ok' else ' (no image)' }}</option>{% endfor %}</select></label>
 <button class="primary" id="rg" {{ 'disabled' if not task_rows }} onclick="if(confirm('Run '+document.getElementById('rt').value+' through the Factory on the current kit? It uses Copilot credits and up to 30 minutes.'))act(this,'POST','/api/runs/batch',{task_ids:[document.getElementById('rt').value],repetitions:1,configuration:'factory',stage:'learning_dev'},d=>'Run queued',()=>location.href='/runs')">Run this task</button></div></div>
-{% for l in lessons %}<div class="card">
+{% for l in lessons %}<dialog id="d-{{ l.lesson_id }}" class="lessondlg"><div class="card">
 {% set label = {'approved':'applied','proposed':'checked, not applied yet','rejected':'rejected by the checks','no_change':'no change needed','needs_investigation':'needs further investigation','reverted':'reversed'}[l.status] %}
 <h3>{{ l.lesson_id }} &middot; {{ l.title or 'No title' }}
 <span class="tag {{ 'ok' if l.status == 'approved' else ('bad' if l.status in ('rejected','reverted') else 'warn') }}">{{ label }}{{ ' (automatic)' if l.auto_approved and l.status in ('approved','reverted') else '' }}</span>
@@ -46,8 +47,12 @@
 {% if l.rejected_reason %}<p class="bad">Rejected: {{ l.rejected_reason }}</p>{% endif %}
 {% if l.reverted_reason %}<p class="bad">Reversed: {{ l.reverted_reason }}</p>{% endif %}
 {% if l.files %}<p class="muted">Changes: {{ l.files|join(', ') }}</p>{% endif %}
-{% if l.diff %}<details {{ 'open' if l.status == 'proposed' }}><summary>The change</summary><pre>{{ l.diff }}</pre></details>{% endif %}
+{% if l.diff %}<h4 style="margin:10px 0 4px">What the change does</h4>
+<p>The change adds text to the kit, the folder of notes Copilot reads at the start of every later task. Nothing else is touched: no project code, no tests. From the next task on, Copilot sees the new text, and that is how the lesson reaches it. It does not run anything by itself.</p>
+{% if l.diff_files %}<table><tr><th>File</th><th>Lines added</th><th>Lines removed</th><th>What this file is</th></tr>
+{% for f in l.diff_files %}<tr><td><code>{{ f.file }}</code></td><td class="ok">+{{ f.added }}</td><td class="bad">&minus;{{ f.removed }}</td><td class="muted">{{ f.role }}</td></tr>{% endfor %}</table>{% endif %}
+<details {{ 'open' if l.status == 'proposed' }}><summary>The exact text (lines starting with + were added, lines starting with - were removed)</summary><pre>{{ l.diff }}</pre></details>{% endif %}
 {% if l.status == 'approved' %}<div class="bar">
 <button class="danger" onclick="const r=prompt('Reverse {{ l.lesson_id }}? The kit goes back to how it was without this lesson (a new version is made, nothing is deleted). Why? (optional)');if(r!==null)act(this,'POST','/api/lessons/{{ l.lesson_id }}/revert',{reason:r},d=>'Reversed',()=>location.reload())">Reverse this lesson</button></div>{% endif %}
-</div>{% else %}<p class="muted">No lessons yet. The improver writes one after a task that failed or needed a correction.</p>{% endfor %}
+<div class="bar"><form method="dialog"><button>Close</button></form></div></div></dialog>{% else %}<p class="muted">No lessons yet. The improver writes one after a task that failed or needed a correction.</p>{% endfor %}
 </div>{% endblock %}

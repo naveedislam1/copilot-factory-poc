@@ -177,6 +177,11 @@ def test_pages_and_reference_api(settings, monkeypatch):
         and "Development data" in lessons_page
     )
     assert lesson.lesson_id in lessons_page
+    assert f'showModal()">{lesson.lesson_id}' in lessons_page.replace(
+        " (group)", ""
+    )  # a button in the Lesson column opens it
+    assert f'<dialog id="d-{lesson.lesson_id}"' in lessons_page
+    assert "What the change does" in lessons_page and "Lines added" in lessons_page
     results = c.get("/results").text
     assert "Task status" in results and "Passed after correction" in results and "Development data" in results
     tasks = c.get("/tasks").text

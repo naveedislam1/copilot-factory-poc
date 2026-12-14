@@ -200,9 +200,34 @@ def clusters_page(request: Request, settings: SettingsDep) -> HTMLResponse:
     )
 
 
+KIT_PART = {
+    "companion": "general habits the agent reads before it starts",
+    "knowledge": "facts about the project and notes on earlier cases, read before it starts",
+    "checks": "a script the agent runs on its own work",
+    "skills": "how to work (reproduce, choose tests, decide ready)",
+}
+
+
+def diff_files(diff: str) -> list[dict[str, Any]]:
+    """One row per file in a lesson's diff: lines added and removed, and what the file is for."""
+    rows: list[dict[str, Any]] = []
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            name = line.split(" b/", 1)[-1].strip()
+            part = name.split("/", 1)[0]
+            rows.append({"file": name, "added": 0, "removed": 0, "role": KIT_PART.get(part, "a kit file")})
+        elif rows and line.startswith("+") and not line.startswith("+++"):
+            rows[-1]["added"] += 1
+        elif rows and line.startswith("-") and not line.startswith("---"):
+            rows[-1]["removed"] += 1
+    return rows
+
+
 @router.get("/lessons", response_class=HTMLResponse)
 def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
-    items = [x.model_dump() for x in reversed(lessons.list_lessons(settings))]
+    items = [
+        {**x.model_dump(), "diff_files": diff_files(x.diff)} for x in reversed(lessons.list_lessons(settings))
+    ]
     try:
         learn = {False: orchestrator.status(settings, False)}
     except ValueError as exc:
