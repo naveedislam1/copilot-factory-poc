@@ -18,6 +18,7 @@ from factory_poc.services import (
     factory_run,
     handoff,
     jobs,
+    kitstore,
     learning_metrics,
     lessons,
     metrics,
@@ -202,12 +203,14 @@ def clusters_page(request: Request, settings: SettingsDep) -> HTMLResponse:
 @router.get("/lessons", response_class=HTMLResponse)
 def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
     items = [x.model_dump() for x in reversed(lessons.list_lessons(settings))]
-    learn = {}
-    for practice in (True, False):
-        try:
-            learn[practice] = orchestrator.status(settings, practice)
-        except ValueError as exc:
-            learn[practice] = {"error": str(exc)}
+    try:
+        learn = {False: orchestrator.status(settings, False)}
+    except ValueError as exc:
+        learn = {False: {"error": str(exc)}}
+    try:
+        kit = kitstore.version_label(settings)
+    except Exception:  # noqa: BLE001 - the page must open even when the kit is missing
+        kit = ""
     running = [j for j in jobs.list_jobs(settings) if j.kind.startswith("learn") and jobs.is_running(j)]
     return _page(
         request,
@@ -217,6 +220,8 @@ def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
             "lessons": items,
             "learn": learn,
             "learn_job": running[0] if running else None,
+            "kit": kit,
+            "task_rows": overview.tasks_overview(settings),
         },
     )
 
