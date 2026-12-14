@@ -20,6 +20,7 @@
 {% else %}<span class="ok">Finished: every task has been tested, oldest to latest.</span>{% endif %}</b></p>
 {% if learn_job %}<p>Running now: <a href="/jobs/{{ learn_job.job_id }}">{{ learn_job.job_id }}</a></p>{% endif %}
 <div class="bar">
+<a class="btn" href="/kit" title="See every file in the kit, the notes Copilot reads">View the kit{% if kit %} ({{ kit }}){% endif %}</a>
 <button class="primary" {% if learn_job or n.kind in ('wait_approval','finished','blocked') %}disabled{% endif %} onclick="if(confirm('{{ 'Practice' if practice else 'Real' }} learning run: it tests tasks one at a time and writes a lesson after each wrong fix. It uses Copilot credits and stops when a lesson needs your approval. Start or continue?'))act(this,'POST','/api/jobs',{kind:'{{ 'learn-practice' if practice else 'learn' }}'},d=>'Started',d=>location.href='/jobs/'+d.job_id)">Start / continue</button></div>
 <table style="margin-top:8px"><tr><th>#</th><th>Benchmark task (in benchmark order)</th><th>Benchmark result</th><th>Task status</th><th>Kit it ran on</th><th>Lesson</th><th>Kit after the lesson</th><th>Development data</th></tr>
 {% for r in L.tasks %}<tr><td>{{ r.n }}</td><td><code>{{ r.task_id }}</code></td>

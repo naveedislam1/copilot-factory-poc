@@ -179,6 +179,7 @@ def test_pages_and_reference_api(settings, monkeypatch):
     detail = c.get(f"/lessons/{lesson.lesson_id}").text
     assert "Observed" in detail and lesson.lesson_id in detail
     assert "What the change does" in detail and "Lines added" in detail
+    assert 'href="/kit"' in detail and "/kit?file=" in detail
     assert c.get("/lessons/L999").status_code == 404
     row = next(r for r in orchestrator.status(settings)["tasks"] if r["task_id"] == "patroni__patroni-1")
     assert "kit_version" in row and row["kit_after"] is None  # the lesson is not applied yet

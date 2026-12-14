@@ -174,6 +174,7 @@ def test_lessons_page_shows_the_learning_panel_and_jobs_exist(settings: Settings
     assert "Run a task with the lessons" in page.text and "Run this task" in page.text
     assert "on the current kit (<b>" in page.text  # the kit label was found
     assert "Kit after the lesson" in page.text
+    assert 'href="/kit"' in page.text and "View the kit" in page.text
 
 
 def test_runs_made_on_an_older_kit_are_not_a_tasks_test_after_a_lesson(settings: Settings) -> None:  # noqa: F811
