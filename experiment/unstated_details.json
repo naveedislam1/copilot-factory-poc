@@ -1,0 +1,17 @@
+{
+  "classified_on": "2026-12-14",
+  "method": "After the 21-task learning run (protocol 1.0): for each failed task the final patch was read against the real fix and the hidden tests (answer key), and the names the hidden test needs were searched for in the issue text and in hints_text. This is a reporting label only; it never reaches the agent, the kit or the driver. It was made AFTER seeing the results, so it must be shown next to the plain count, never in place of it.",
+  "kinds": {
+    "invented_name": "The hidden test needs a name or shape that only the real fix invents (a new module, attribute, key or tuple layout). It appears in neither the issue nor hints_text.",
+    "hints_only": "The deciding fact is in hints_text (the maintainers' discussion), which the agent never sees, and not in the issue."
+  },
+  "tasks": {
+    "patroni__patroni-3018": {"kind": "invented_name", "detail": "available_parameters.conf_dir module and its logger"},
+    "patroni__patroni-3148": {"kind": "invented_name", "detail": "expected_active key and the xmin column position in the slot rows"},
+    "patroni__patroni-2998": {"kind": "invented_name", "detail": "_recovery_params loaded by load_current_server_parameters"},
+    "patroni__patroni-3026": {"kind": "invented_name", "detail": "_reauthenticate attribute and deadline-exceeded returning False in consul and etcd3"},
+    "patroni__patroni-3370": {"kind": "invented_name", "detail": "_SyncState tuple reshaped to (type, numsync, sync, sync_confirmed, active)"},
+    "patroni__patroni-3318": {"kind": "hints_only", "detail": "stale etcd node detected by raft term: the mechanism is in the discussion, not the issue"},
+    "patroni__patroni-3426": {"kind": "hints_only", "detail": "the watch response with canceled=true is shown only in the discussion"}
+  }
+}

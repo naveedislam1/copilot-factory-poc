@@ -487,6 +487,13 @@ def test_planner_is_sent_to_the_kit_and_gets_the_matched_lessons():
     with_lessons = d.plan_prompt("issue", "/testbed", "- L001: Trace the loop")
     assert "Earlier lessons matched to this issue" in with_lessons and "L001: Trace the loop" in with_lessons
     assert with_lessons.index("L001") < with_lessons.index("The issue:")
+    assert (
+        "If the issue itself\n   names a function" in plan and "choose another place only with a fact" in plan
+    )
+    assert (
+        "copy their\n   level, message style and exception types" in plan
+        and "Name no new public function" in plan
+    )
     impl = d.implement_prompt("issue", "/testbed")
     assert "neighbouring code's conventions" in impl
 

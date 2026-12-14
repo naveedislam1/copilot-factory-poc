@@ -33,3 +33,16 @@ def test_halves_and_lessons_are_counted(settings):
 def test_no_runs_gives_empty_counts(settings):
     m = learning_metrics.compute(settings)
     assert m["tasks_run"] == 0 and m["all"]["runs"] == 0 and m["per_lesson"] == []
+
+
+def test_not_fixed_tasks_are_split_by_what_the_issue_allows(settings):
+    (settings.root / "experiment").mkdir(parents=True, exist_ok=True)
+    (settings.root / "experiment" / "unstated_details.json").write_text(
+        '{"tasks": {"p__p-1": {"kind": "invented_name"}, "p__p-2": {"kind": "hints_only"}}}'
+    )
+    assert learning_metrics.unstated_details(settings) == {"p__p-1": "invented_name", "p__p-2": "hints_only"}
+    _run(settings, "20261201T000001-a", 1, config=Configuration.LEARNING_FACTORY, resolved=False)
+    _run(settings, "20261202T000001-b", 2, config=Configuration.LEARNING_FACTORY, resolved=True)
+    b = learning_metrics.compute(settings)["all"]
+    assert b["passes"] == 1 and b["not_fixed"] == 1
+    assert (b["not_fixed_invented_name"], b["not_fixed_hints_only"], b["not_fixed_other"]) == (1, 0, 0)

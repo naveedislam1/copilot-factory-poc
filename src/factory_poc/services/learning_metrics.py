@@ -3,6 +3,7 @@
 With about twenty tasks and one run per task, differences are small. Every block says how many runs it has.
 """
 
+import json
 from typing import Any
 
 from factory_poc.config import Settings
@@ -11,6 +12,19 @@ from factory_poc.services import dataset, evidence, lessons, run_store
 
 FACTORY = (Configuration.FACTORY, Configuration.LEARNING_FACTORY)
 VALIDATIONS = ("fixed", "no_effect", "regression", "skipped")
+
+
+def unstated_details(settings: Settings) -> dict[str, str]:
+    """task id -> kind, for tasks whose hidden test needs something the issue never states.
+
+    A reporting label made after the run (experiment/unstated_details.json); the agent never sees it. It is
+    shown next to the plain pass count, never in place of it.
+    """
+    path = settings.root / "experiment" / "unstated_details.json"
+    if not path.is_file():
+        return {}
+    tasks = json.loads(path.read_text()).get("tasks", {})
+    return {t: v.get("kind", "") for t, v in tasks.items()}
 
 
 def _first_runs(settings: Settings) -> list[tuple[int, RunRecord]]:
@@ -34,12 +48,13 @@ def _first_runs(settings: Settings) -> list[tuple[int, RunRecord]]:
 
 def _row(settings: Settings, pos: int, r: RunRecord) -> dict[str, Any]:
     ev = evidence._read_evidence(settings, r.run_id) or {}  # noqa: SLF001
+    unstated = unstated_details(settings).get(r.task_id) if not r.resolved else None
     repairs = ev.get("repair_rounds") or 0
     return {
         "task_id": r.task_id, "pos": pos, "resolved": bool(r.resolved), "repairs": repairs,
         "first_pass": bool(r.resolved) and repairs == 0,
         "credits": (r.usage.ai_credits if r.usage else None), "minutes": r.minutes,
-        "offered": list(r.lessons_offered), "opened": list(r.kit_items_loaded),
+        "offered": list(r.lessons_offered), "opened": list(r.kit_items_loaded), "unstated": unstated,
     }  # fmt: skip
 
 
@@ -50,9 +65,14 @@ def _avg(xs: list[float | None]) -> float | None:
 
 def _block(rows: list[dict[str, Any]]) -> dict[str, Any]:
     n = len(rows)
+    failed = [r for r in rows if not r["resolved"]]
     return {
         "runs": n,
         "passes": sum(r["resolved"] for r in rows),
+        "not_fixed": len(failed),
+        "not_fixed_invented_name": sum(r["unstated"] == "invented_name" for r in failed),
+        "not_fixed_hints_only": sum(r["unstated"] == "hints_only" for r in failed),
+        "not_fixed_other": sum(r["unstated"] not in ("invented_name", "hints_only") for r in failed),
         "first_pass": sum(r["first_pass"] for r in rows),
         "avg_credits": _avg([r["credits"] for r in rows]),
         "avg_minutes": _avg([r["minutes"] for r in rows]),

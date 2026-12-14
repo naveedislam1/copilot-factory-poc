@@ -5,6 +5,11 @@
 <table><tr><th></th><th>Runs</th><th>Passed</th><th>Passed with no repair round</th><th>Average credits</th><th>Average minutes</th></tr>
 {% for key,label in [('first_half','First half of the tasks'),('second_half','Second half of the tasks'),('all','All')] %}{% set b = m[key] %}
 <tr><td>{{ label }}</td><td>{{ b.runs }}</td><td>{{ b.passes }}</td><td>{{ b.first_pass }}</td><td>{{ b.avg_credits if b.avg_credits is not none else '-' }}</td><td>{{ b.avg_minutes if b.avg_minutes is not none else '-' }}</td></tr>{% endfor %}</table>
+<h2>Not fixed, by what the issue allows</h2>
+<p>The plain count above is the result. This splits the tasks that were not fixed by a label made after the run (<code>experiment/unstated_details.json</code>): the hidden test needs a name the issue never gives, or the deciding fact is only in the maintainers' discussion that the agent never sees.</p>
+<table><tr><th></th><th>Not fixed</th><th>Hidden test needs a name the issue never gives</th><th>Deciding fact only in the discussion</th><th>Other (the agent could have found it)</th></tr>
+{% for key,label in [('first_half','First half of the tasks'),('second_half','Second half of the tasks'),('all','All')] %}{% set b = m[key] %}
+<tr><td>{{ label }}</td><td>{{ b.not_fixed }}</td><td>{{ b.not_fixed_invented_name }}</td><td>{{ b.not_fixed_hints_only }}</td><td>{{ b.not_fixed_other }}</td></tr>{% endfor %}</table>
 <h2>Lessons</h2>
 <p>By outcome: {% for k,v in m.lessons.by_status.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% else %}none yet{% endfor %}.
 Second attempts after a rejection: {{ m.lessons.revisions }} (approved: {{ m.lessons.revisions_approved }}).
