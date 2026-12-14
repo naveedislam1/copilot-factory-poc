@@ -514,3 +514,18 @@ def test_verdict_tiers():
     assert d.verdict_tier(False, False, 0) == "first_pass"
     assert d.PLAN_CHANGED_RE.search("Root cause: x.\nPlan changed: did not touch ha.py because ...")
     assert not d.PLAN_CHANGED_RE.search("We followed the plan, no plan changed here")
+
+
+def test_independent_tests_are_switched_on_by_the_harness_and_can_be_turned_off(monkeypatch):
+    from factory_poc.config import Settings
+    from factory_poc.services import agent_runner
+
+    on = Settings()
+    assert on.factory_independent_tests and agent_runner.driver_limits(on)["DRIVER_INDEP_TESTS"] == "1"
+    off = Settings(factory_independent_tests=False)
+    assert agent_runner.driver_limits(off)["DRIVER_INDEP_TESTS"] == "0"
+    assert agent_runner.driver_limits(on)["DRIVER_MAX_REPAIRS"] == "2"
+    monkeypatch.setenv("DRIVER_BASE_COMMIT", "abc")
+    for key, value in agent_runner.driver_limits(on).items():
+        monkeypatch.setenv(key, value)
+    assert d.Config.from_env().indep_tests is True  # the driver reads exactly what the harness sets

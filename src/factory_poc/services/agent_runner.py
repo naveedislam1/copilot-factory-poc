@@ -86,6 +86,25 @@ def kit_commit(kit_dir: Path) -> str:
     return git("rev-parse", "HEAD")
 
 
+def driver_limits(s: Settings) -> dict[str, str]:
+    """The time and credit limits and the switches the frozen driver reads from its environment."""
+    return {
+        "DRIVER_TOTAL_SECS": str(s.agent_timeout_min * 60 - 60),
+        "DRIVER_IMPLEMENT_SECS": str(int(s.factory_min_implement * 60)),
+        "DRIVER_REVIEW_SECS": str(int(s.factory_min_review * 60)),
+        "DRIVER_REPAIR_SECS": str(int(s.factory_min_repair * 60)),
+        "DRIVER_CREDITS_TOTAL": str(s.factory_credits_total),
+        "DRIVER_CREDITS_IMPLEMENT": str(s.factory_credits_implement),
+        "DRIVER_CREDITS_REVIEW": str(s.factory_credits_review),
+        "DRIVER_CREDITS_TESTS": str(s.factory_credits_tests),
+        "DRIVER_TESTS_SECS": str(int(s.factory_min_tests * 60)),
+        "DRIVER_CREDITS_REPAIR": str(s.factory_credits_repair),
+        "DRIVER_MAX_REPAIRS": str(s.factory_max_repairs),
+        # Since protocol 1.4 a separate call writes tests from the issue alone before the fix (G9, advisory).
+        "DRIVER_INDEP_TESTS": "1" if s.factory_independent_tests else "0",
+    }
+
+
 def _factory_mounts(
     settings: Settings, task: Task, record: RunRecord, out: Path
 ) -> tuple[list[str], list[str]]:
@@ -106,17 +125,7 @@ def _factory_mounts(
         "DRIVER_BASE_COMMIT": task.base_commit, "DRIVER_MODEL": record.model, "DRIVER_KIT_VERSION": commit,
         "DRIVER_RUN_ID": record.run_id, "DRIVER_TASK_ID": record.task_id,
         "DRIVER_CLUSTER_ID": "",  # tasks are no longer grouped; the frozen driver still reads this variable
-        "DRIVER_TOTAL_SECS": str(s.agent_timeout_min * 60 - 60),
-        "DRIVER_IMPLEMENT_SECS": str(int(s.factory_min_implement * 60)),
-        "DRIVER_REVIEW_SECS": str(int(s.factory_min_review * 60)),
-        "DRIVER_REPAIR_SECS": str(int(s.factory_min_repair * 60)),
-        "DRIVER_CREDITS_TOTAL": str(s.factory_credits_total),
-        "DRIVER_CREDITS_IMPLEMENT": str(s.factory_credits_implement),
-        "DRIVER_CREDITS_REVIEW": str(s.factory_credits_review),
-        "DRIVER_CREDITS_TESTS": str(s.factory_credits_tests),
-        "DRIVER_TESTS_SECS": str(int(s.factory_min_tests * 60)),
-        "DRIVER_CREDITS_REPAIR": str(s.factory_credits_repair),
-        "DRIVER_MAX_REPAIRS": str(s.factory_max_repairs),
+        **driver_limits(s),
     }  # fmt: skip
     mounts = ["-v", f"{s.kit_dir.resolve()}:/kit:ro", "-v", f"{s.driver_dir}:/driver:ro"]
     env_args = [a for k, v in env.items() for a in ("-e", f"{k}={v}")]
