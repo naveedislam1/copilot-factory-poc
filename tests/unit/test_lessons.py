@@ -259,16 +259,18 @@ def test_api_and_page(settings: Settings, monkeypatch) -> None:
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: settings
     c = TestClient(app)
-    page = c.get("/lessons").text
+    page = c.get("/lessons/L001").text
     assert "Check slots first" in page and "Check replica slots too." in page
     assert "checked, not applied yet" in page and ">Approve<" not in page and "Reject</button>" not in page
     assert c.post("/api/lessons/L009/approve").status_code == 404
     assert c.post("/api/lessons/L001/approve").status_code == 200
     assert c.post("/api/lessons/L001/approve").status_code == 409
     assert c.get("/api/lessons").json()[0]["kit_version_after"] == "v1"
-    page = c.get("/lessons").text
+    page = c.get("/lessons/L001").text
     assert "Reverse this lesson" in page and "kit before it: <b>v0</b>" in page
     assert c.post("/api/lessons/L001/revert", json={"reason": "no good"}).status_code == 200
     assert c.post("/api/lessons/L001/revert", json={}).status_code == 409  # already reversed
     assert c.get("/api/lessons").json()[0]["status"] == "reverted"
-    assert "reversed" in c.get("/lessons").text and "Reverse this lesson" not in c.get("/lessons").text
+    assert (
+        "reversed" in c.get("/lessons/L001").text and "Reverse this lesson" not in c.get("/lessons/L001").text
+    )

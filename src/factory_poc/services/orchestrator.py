@@ -346,6 +346,19 @@ def drive(settings: Settings, token: str, practice: bool = False, poll: float = 
             return Action("blocked", act.task_id, note=act.note)
 
 
+def _kit_after(all_lessons: list[Lesson], task_id: str, practice: bool) -> str | None:
+    """The kit version the lesson written from this task produced, or None if it did not change the kit."""
+    made = [
+        x
+        for x in all_lessons
+        if x.trigger_task_id == task_id and x.practice == practice and x.level == "task"
+    ]
+    versions = [
+        x.kit_version_after for x in made if x.status is LessonStatus.APPROVED and x.kit_version_after
+    ]
+    return versions[-1] if versions else None
+
+
 def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
     """For the UI: the next action and a per-task table of what has happened."""
     _check_track(settings, practice)
@@ -365,7 +378,10 @@ def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
                      "result": None if r is None else ("correct" if r.resolved else "wrong"),
                      "task_status": outcome.TASK_STATUS_LABELS.get((r.task_status if r else None) or ""),
                      "development": tid in development,
-                     "kit": r.kit_version[:8] if r and r.kit_version else None, "lessons": les})  # fmt: skip
+                     "kit": r.kit_version[:8] if r and r.kit_version else None,
+                     "kit_version": kitstore.version_label(settings, r.kit_version) if r and r.kit_version else None,
+                     "kit_after": _kit_after(all_lessons, tid, practice),
+                     "lessons": les})  # fmt: skip
     a = next_action(settings, practice)
     return {"next": a.__dict__, "tasks": rows, "practice": practice}
 

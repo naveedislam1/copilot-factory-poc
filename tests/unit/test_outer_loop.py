@@ -171,17 +171,17 @@ def test_pages_and_reference_api(settings, monkeypatch):
     assert c.get("/api/tasks/patroni__patroni-2/reference").status_code == 403  # a later task: still hidden
 
     lessons_page = c.get("/lessons").text
+    assert "Benchmark result" in lessons_page and "Development data" in lessons_page
     assert (
-        "Observed" in lessons_page
-        and "Benchmark result" in lessons_page
-        and "Development data" in lessons_page
-    )
-    assert lesson.lesson_id in lessons_page
-    assert f'showModal()">{lesson.lesson_id}' in lessons_page.replace(
-        " (group)", ""
-    )  # a button in the Lesson column opens it
-    assert f'<dialog id="d-{lesson.lesson_id}"' in lessons_page
-    assert "What the change does" in lessons_page and "Lines added" in lessons_page
+        f'href="/lessons/{lesson.lesson_id}"' in lessons_page
+    )  # the Lesson column links to the lesson's own page
+    assert "Observed" not in lessons_page  # the lesson text is not on the list page any more
+    detail = c.get(f"/lessons/{lesson.lesson_id}").text
+    assert "Observed" in detail and lesson.lesson_id in detail
+    assert "What the change does" in detail and "Lines added" in detail
+    assert c.get("/lessons/L999").status_code == 404
+    row = next(r for r in orchestrator.status(settings)["tasks"] if r["task_id"] == "patroni__patroni-1")
+    assert "kit_version" in row and row["kit_after"] is None  # the lesson is not applied yet
     results = c.get("/results").text
     assert "Task status" in results and "Passed after correction" in results and "Development data" in results
     tasks = c.get("/tasks").text

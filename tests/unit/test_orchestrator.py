@@ -173,6 +173,7 @@ def test_lessons_page_shows_the_learning_panel_and_jobs_exist(settings: Settings
     assert "practice: nothing counts" not in page.text and "learn-practice" not in page.text
     assert "Run a task with the lessons" in page.text and "Run this task" in page.text
     assert "on the current kit (<b>" in page.text  # the kit label was found
+    assert "Kit after the lesson" in page.text
 
 
 def test_runs_made_on_an_older_kit_are_not_a_tasks_test_after_a_lesson(settings: Settings) -> None:  # noqa: F811
@@ -182,6 +183,8 @@ def test_runs_made_on_an_older_kit_are_not_a_tasks_test_after_a_lesson(settings:
         run_store.save(settings, RunRecord(run_id=f"v{n}", task_id=f"patroni__patroni-{n}", arm="copilot", model="m",
                                            status=RunStatus.DONE, configuration=Configuration.FACTORY, stage=Stage.MAIN,
                                            resolved=ok, kit_version=v0))  # fmt: skip
+    row = orchestrator.status(settings)["tasks"][0]
+    assert row["kit_version"] == "v0" and row["kit_after"] is None  # the kit each task ran on, by version
     act = orchestrator.next_action(settings)
     assert (
         act.kind == "propose" and act.task_id == "patroni__patroni-1"

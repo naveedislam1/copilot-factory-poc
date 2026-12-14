@@ -251,6 +251,19 @@ def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
     )
 
 
+@router.get("/lessons/{lesson_id}", response_class=HTMLResponse)
+def lesson_page(request: Request, lesson_id: str, settings: SettingsDep) -> HTMLResponse:
+    try:
+        item = lessons.load(settings, lesson_id)
+    except (KeyError, ValueError, FileNotFoundError):
+        raise HTTPException(404, "unknown lesson") from None
+    return _page(
+        request,
+        "lesson.html",
+        {"nav": "lessons", "lesson": {**item.model_dump(), "diff_files": diff_files(item.diff)}},
+    )
+
+
 @router.get("/learning", response_class=HTMLResponse)
 def learning_page(request: Request, settings: SettingsDep) -> HTMLResponse:
     return _page(request, "learning.html", {"nav": "learning", "m": learning_metrics.compute(settings)})
