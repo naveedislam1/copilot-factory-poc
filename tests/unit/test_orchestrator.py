@@ -170,6 +170,9 @@ def test_lessons_page_shows_the_learning_panel_and_jobs_exist(settings: Settings
     page = TestClient(app).get("/lessons")
     assert page.status_code == 200 and "Learning run" in page.text and "Start / continue" in page.text
     assert "Next: test task 1" in page.text
+    assert "practice: nothing counts" not in page.text and "learn-practice" not in page.text
+    assert "Run a task with the lessons" in page.text and "Run this task" in page.text
+    assert "on the current kit (<b>" in page.text  # the kit label was found
 
 
 def test_runs_made_on_an_older_kit_are_not_a_tasks_test_after_a_lesson(settings: Settings) -> None:  # noqa: F811
