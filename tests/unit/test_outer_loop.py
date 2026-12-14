@@ -171,7 +171,7 @@ def test_pages_and_reference_api(settings, monkeypatch):
     assert c.get("/api/tasks/patroni__patroni-2/reference").status_code == 403  # a later task: still hidden
 
     lessons_page = c.get("/lessons").text
-    assert "Benchmark result" in lessons_page and "Development data" in lessons_page
+    assert "Benchmark result" in lessons_page and "Development data" not in lessons_page
     assert (
         f'href="/lessons/{lesson.lesson_id}"' in lessons_page
     )  # the Lesson column links to the lesson's own page
