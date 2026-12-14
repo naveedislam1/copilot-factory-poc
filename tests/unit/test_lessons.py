@@ -274,3 +274,28 @@ def test_api_and_page(settings: Settings, monkeypatch) -> None:
     assert (
         "reversed" in c.get("/lessons/L001").text and "Reverse this lesson" not in c.get("/lessons/L001").text
     )
+
+
+def test_every_kit_file_has_a_note(settings: Settings) -> None:
+    """The Kit page explains each file: which loop uses it and the functions involved."""
+    from factory_poc.services import kitdocs
+
+    for rel in (
+        "INDEX.md",
+        "skills/reproduce.md",
+        "checks/lint.sh",
+        "knowledge/cases.md",
+        "knowledge/slots.md",
+    ):
+        a = kitdocs.about(rel)
+        assert a["loop"] and a["what"] and a["used"], rel
+    assert "driver.kit_check" in kitdocs.about("checks/lint.sh")["functions"]
+    new = kitdocs.about("knowledge/added-by-a-lesson.md")  # a file a lesson created gets its folder's note
+    assert new["loop"] == kitdocs.BOTH and new["what"]
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    c = TestClient(app)
+    got = c.get("/api/kit/file", params={"path": "INDEX.md"}).json()
+    assert got["about"]["loop"] == kitdocs.INNER and "driver.implement_prompt" in got["about"]["functions"]
+    page = c.get("/kit").text
+    assert "How the kit is used" in page and "aboutBox" in page

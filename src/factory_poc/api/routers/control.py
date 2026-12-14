@@ -16,6 +16,7 @@ from factory_poc.services import (
     control,
     evaluation,
     jobs,
+    kitdocs,
     kitstore,
     lessons,
     metrics,
@@ -365,9 +366,9 @@ def stop_job(job_id: str, settings: SettingsDep) -> dict[str, object]:
 
 
 @router.get("/kit/file")
-def kit_file(path: str, settings: SettingsDep) -> dict[str, str]:
+def kit_file(path: str, settings: SettingsDep) -> dict[str, Any]:
     try:
-        return {"path": path, "text": overview.kit_file(settings, path)}
+        return {"path": path, "text": overview.kit_file(settings, path), "about": kitdocs.about(path)}
     except KeyError:
         raise HTTPException(404, "no such kit file") from None
 

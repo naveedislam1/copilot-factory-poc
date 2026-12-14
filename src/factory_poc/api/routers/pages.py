@@ -18,6 +18,7 @@ from factory_poc.services import (
     factory_run,
     handoff,
     jobs,
+    kitdocs,
     kitstore,
     learning_metrics,
     lessons,
@@ -307,7 +308,9 @@ def experiment(request: Request, settings: SettingsDep) -> HTMLResponse:
 
 @router.get("/kit", response_class=HTMLResponse)
 def kit(request: Request, settings: SettingsDep) -> HTMLResponse:
-    return _page(request, "kit.html", {"nav": "kit", "kit": overview.kit_info(settings)})
+    return _page(
+        request, "kit.html", {"nav": "kit", "kit": overview.kit_info(settings), "overview": kitdocs.OVERVIEW}
+    )
 
 
 @router.get("/jobs", response_class=HTMLResponse)
