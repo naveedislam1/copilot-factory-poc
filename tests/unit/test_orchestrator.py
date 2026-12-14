@@ -15,6 +15,7 @@ from factory_poc.schemas.models import (
     RunRecord,
     RunStatus,
     Stage,
+    Usage,
 )
 from factory_poc.services import kitstore, lessons, orchestrator, run_store
 
@@ -186,6 +187,13 @@ def test_runs_made_on_an_older_kit_are_not_a_tasks_test_after_a_lesson(settings:
                                            resolved=ok, kit_version=v0))  # fmt: skip
     row = orchestrator.status(settings)["tasks"][0]
     assert row["kit_version"] == "v0" and row["kit_after"] is None  # the kit each task ran on, by version
+    assert row["credits"] is None and row["usd"] is None  # no usage recorded: shown as a dash
+    first = run_store.load(settings, "v1")
+    first.usage = Usage(ai_credits=12.5, usd_estimate=0.15, input_total=1, cache_read=0, cache_write=0,
+                        output=1, reasoning=0, model_calls=1, tool_calls=1)  # fmt: skip
+    run_store.save(settings, first)
+    row = orchestrator.status(settings)["tasks"][0]
+    assert row["credits"] == 12.5 and row["usd"] == 0.15
     act = orchestrator.next_action(settings)
     assert (
         act.kind == "propose" and act.task_id == "patroni__patroni-1"

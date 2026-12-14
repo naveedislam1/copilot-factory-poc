@@ -378,6 +378,8 @@ def status(settings: Settings, practice: bool = False) -> dict[str, Any]:
                      "result": None if r is None else ("correct" if r.resolved else "wrong"),
                      "task_status": outcome.TASK_STATUS_LABELS.get((r.task_status if r else None) or ""),
                      "development": tid in development,
+                     "credits": r.usage.ai_credits if r and r.usage else None,
+                     "usd": r.usage.usd_estimate if r and r.usage else None,
                      "kit": r.kit_version[:8] if r and r.kit_version else None,
                      "kit_version": kitstore.version_label(settings, r.kit_version) if r and r.kit_version else None,
                      "kit_after": _kit_after(all_lessons, tid, practice),
