@@ -39,6 +39,7 @@ CO_CHANGE_TOP = 3  # files that most often changed in the same past commit as ea
 MAX_PLACES = 10  # other places the agent must name (callers and parallel implementations)
 CHECKLIST = ("right_layer", "other_places", "whole_pattern", "minimal", "existing_tests", "real_behaviour")
 MIN_DECISION_CHARS = 60  # a parallel implementation needs a real sentence of reasoning, not just a name
+MIN_QUOTE_CHARS = 8  # a quoted line of code (or of the issue) must be at least this long to count as evidence
 KIT_PATH_RE = re.compile(r"/kit/([A-Za-z0-9_./-]+\.(?:md|sh))")
 JUNK_DIRS = ("__pycache__", ".pytest_cache")
 
@@ -403,6 +404,29 @@ def reasoned(path: str, block: str) -> bool:
     return any(name in line and len(line.strip()) >= MIN_DECISION_CHARS for line in block.splitlines())
 
 
+def squash(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+def quoted_spans(text: str, minimum: int) -> list[str]:
+    """Text in backticks or double quotes, at least `minimum` characters long (whitespace squashed)."""
+    spans = re.findall(r"`([^`\n]+)`|\"([^\"\n]+)\"", text)
+    return [s for s in (squash(a or b) for a, b in spans) if len(s) >= minimum]
+
+
+def quotes_the_file(cfg: Config, path: str, block: str) -> bool:
+    """A line that names the file also quotes code that is really in it: a 'no change' needs evidence, not a claim."""
+    target = cfg.repo / path
+    if not target.is_file():
+        return True  # deleted or not readable: nothing to check against
+    body = squash(target.read_text(errors="replace"))
+    name = "/".join(path.split("/")[-2:] if path.endswith("__init__.py") else path.split("/")[-1:])
+    return any(
+        name in line and any(span in body for span in quoted_spans(line, MIN_QUOTE_CHARS))
+        for line in block.splitlines()
+    )
+
+
 def gate_siblings(cfg: Config, files: list[str] | None = None) -> dict[str, Any]:
     """G7: the agent names EVERY other place the harness found that defines or uses what changed, and what it decided."""
     p = cfg.scratch / "root_cause.md"
@@ -440,6 +464,16 @@ def gate_siblings(cfg: Config, files: list[str] | None = None) -> dict[str, Any]
             "you changed, and your 'Other places checked:' text does not name them with a decision (same change "
             f"needed, or why not; open each one and look before you decide): {listing}",
             missing=sorted(missing),
+        )
+    unquoted = {f: why for f, why in places.items() if not quotes_the_file(cfg, f, block)}
+    if unquoted:
+        listing = "; ".join(f"{f} ({why})" for f, why in unquoted.items())
+        return gate(
+            "fail",
+            "a decision about another place needs evidence: on the line that names each file below, quote in "
+            "backticks the line of code in it that uses what you changed (copy it exactly from the file), then say "
+            f"what it does after your fix. Not quoted: {listing}",
+            unquoted=sorted(unquoted),
         )
     return gate("pass", "other places named: " + m.group(1).strip()[:200], checked=sorted(places))
 
@@ -499,6 +533,23 @@ def gate_existing_tests(cfg: Config, files: list[str] | None = None) -> dict[str
     m = EXISTING_RE.search(text)
     block = text[m.start() :] if m else ""
     unnamed = [t for t in failing if short_name(t) not in block]
+    issue_file = cfg.out / "problem_statement.txt"
+    issue = squash(issue_file.read_text(errors="replace")) if issue_file.is_file() else ""
+    named = [t for t in failing if t not in unnamed]
+    if (
+        not unnamed and named and issue
+    ):  # an old expectation may change only if the issue itself says it is wrong
+        lines = [ln for ln in block.splitlines() if EXISTING_RE.search(ln)] or [block]
+        if not any(span in issue for ln in lines for span in quoted_spans(ln, MIN_QUOTE_CHARS)):
+            return gate(
+                "fail",
+                "the ORIGINAL versions of tests you edited fail on your patch: "
+                + "; ".join(named[:8])
+                + ". Changing an old expectation needs evidence from the issue: on the 'Existing tests changed:' "
+                "line, quote in double quotes the words of the issue that say the old behaviour is wrong (copy "
+                "them exactly). If the issue does not say so, fix the source so the old test passes.",
+                failing=named,
+            )
     if unnamed:
         return gate(
             "fail",
@@ -690,28 +741,44 @@ def implement_prompt(problem: str, repo: str, lessons: str = "", indep: bool = F
         "   warning sign.\n"
         "7. Write the root cause in 1 to 3 sentences to /out/scratch/root_cause.md, then add one line\n"
         "   that starts with 'Other places checked:' and names the other places that use what you\n"
-        "   changed and what you decided for each (if there are none, say how you know).\n"
+        "   changed and what you decided for each (if there are none, say how you know). For every place you\n"
+        "   decide needs NO change, put on that same line, in backticks, the line of code from that file that\n"
+        "   uses what you changed (copied exactly), and what it does after your fix.\n"
         "   If the bug truly cannot be reproduced in a unit test (it needs a real database, say), write\n"
         "   why to /out/scratch/cannot_reproduce.md instead of adding a test.\n"
         "   The harness checks both lines: it lists the other files that define or use what you changed and\n"
         "   needs each one named with your decision; and it runs the ORIGINAL versions of any existing test\n"
         "   you edit against your patch. An existing test that asserts exactly the behaviour the issue calls\n"
         "   wrong MUST be updated to the new behaviour: name it on a line\n"
-        "   'Existing tests changed: <test name>: the issue says <old behaviour> is wrong'. Any other existing\n"
+        "   'Existing tests changed: <test name>: the issue says \"<its exact words>\" is wrong' (copy the words\n"
+        "   of the issue in double quotes). Any other existing\n"
         "   test that fails means your fix is wrong or too broad: fix the source, do not rewrite that test.\n\n"
         "Rules: do not git commit or change git history; do not edit anything under /kit; do not look up\n"
         "the project's upstream fix or pull requests on the internet; change only the project's\n"
-        "source, tests and docs (the source-only check in the kit tells you).\n\n"
+        "source, tests and docs (the source-only check in the kit tells you).\n"
+        "Follow the neighbouring code's conventions: the same log level and message format, the same exception\n"
+        "types and helpers it already uses. Do not invent new public names, parameters or log messages the\n"
+        "issue does not call for; make the smallest change that supplies what is missing.\n\n"
         f"{extra}"
         f"The issue:\n\n{problem}"
     )
 
 
-def plan_prompt(problem: str, repo: str) -> str:
+def plan_prompt(problem: str, repo: str, lessons: str = "") -> str:
+    matched = (
+        "Earlier lessons matched to this issue (selected for you; carry out their checks while you plan):\n\n"
+        f"{lessons.strip()}\n\n"
+        if lessons.strip()
+        else ""
+    )
     return (
         "PLAN TASK. Do NOT fix the issue below and do NOT edit any file under "
         f"{repo} or /kit. Investigate the code and write a short plan to /out/scratch/plan.md\n"
-        "(at most 40 lines) for the engineer who will make the fix. The plan must say:\n"
+        "(at most 40 lines) for the engineer who will make the fix.\n"
+        "FIRST read /kit/INDEX.md and load every page it marks ALWAYS and the knowledge pages for the area the\n"
+        "issue touches, BEFORE you choose where the fix goes: the plan decides the place, so what the kit knows\n"
+        "about this repository must reach it now, not only the engineer afterwards.\n"
+        "The plan must say:\n"
         "1. Where the wrong value or error is PRODUCED or decoded: the file and function. Choose the lowest shared\n"
         "   place that all affected callers go through, not the place where the symptom shows.\n"
         "2. Every other place that must change with it, each with yes or no and why: other classes or backends\n"
@@ -731,6 +798,7 @@ def plan_prompt(problem: str, repo: str) -> str:
         "   wrong. Name each one and the assertion; those must be updated with the fix. Any other existing test\n"
         "   must keep passing unchanged.\n"
         "Do not look up the project's upstream fix or pull requests on the internet.\n\n"
+        f"{matched}"
         f"The issue:\n\n{problem}"
     )
 
@@ -911,7 +979,8 @@ class Driver:
         cfg = self.cfg
         p = cfg.scratch / "plan.md"
         p.unlink(missing_ok=True)
-        res = self.call("plan", plan_prompt(self.problem, str(cfg.repo)), cfg.plan_secs, cfg.credits_plan)
+        prompt = plan_prompt(self.problem, str(cfg.repo), read_lessons(cfg))
+        res = self.call("plan", prompt, cfg.plan_secs, cfg.credits_plan)
         if changed_files(cfg):  # the planner must not change the repository
             restore(cfg, "")
             self.event("plan", restored="the planner touched the repository; change put back")

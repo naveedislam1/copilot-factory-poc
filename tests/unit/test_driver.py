@@ -331,16 +331,28 @@ def test_other_places_are_found_by_the_harness_and_each_must_be_named(world):
     g = d.gate_siblings(world)
     assert g["status"] == "fail" and set(g["missing"]) == {"patroni/bar.py", "patroni/baz.py"}
     rc.write_text(  # bar.py is named, baz.py (a parallel implementation) only by name: not enough
-        "Integer division.\nOther places checked: bar.py only calls half(), no change needed.\nbaz.py: fine\n"
+        "Integer division.\nOther places checked: bar.py `return half(x)` only passes the value on, no change needed.\nbaz.py: fine\n"
     )
     g = d.gate_siblings(world)
     assert g["status"] == "fail" and g["thin"] == ["patroni/baz.py"] and "DEFAULT" not in g["detail"]
     assert "same change" in g["detail"]
     rc.write_text(
+        "Integer division.\nOther places checked: bar.py `return half(x)` only passes the value on, no change needed.\n"
+        "baz.py: `return x // 2` in Other.half() is only reached with ints from the scheduler, so the truncation is already right there.\n"
+    )
+    g = d.gate_siblings(world)
+    assert g["status"] == "pass"
+    rc.write_text(  # the same decisions without any quoted code are a claim, not evidence
         "Integer division.\nOther places checked: bar.py only calls half(), no change needed.\n"
         "baz.py: Other.half() is only reached with ints from the scheduler, so the truncation is already right there.\n"
     )
-    assert d.gate_siblings(world)["status"] == "pass"
+    g = d.gate_siblings(world)
+    assert g["status"] == "fail" and set(g["unquoted"]) == {"patroni/bar.py", "patroni/baz.py"}
+    rc.write_text(  # a quote that is not in the file does not count
+        "Integer division.\nOther places checked: bar.py `return something_else(x)` no change needed.\n"
+        "baz.py: `return x // 2` in Other.half() is only reached with ints from the scheduler, so already right.\n"
+    )
+    assert d.gate_siblings(world)["unquoted"] == ["patroni/bar.py"]
 
 
 def test_original_versions_of_edited_existing_tests_must_still_pass_or_be_named(world):
@@ -356,7 +368,20 @@ def test_original_versions_of_edited_existing_tests_must_still_pass_or_be_named(
     (world.scratch / "root_cause.md").write_text(
         "x\nExisting tests changed: test_half: the old expectation was wrong."
     )
+    assert d.gate_existing_tests(world)["status"] == "pass"  # no issue text on disk: nothing to quote from
+    (world.out / "problem_statement.txt").write_text(
+        "half() truncates:  it should be true division, not floor."
+    )
+    g = d.gate_existing_tests(world)
+    assert g["status"] == "fail" and "quote in double quotes" in g["detail"]
+    (world.scratch / "root_cause.md").write_text(
+        'x\nExisting tests changed: test_half: the issue says "it should be true division" for half().'
+    )
     assert d.gate_existing_tests(world)["status"] == "pass"
+    (world.scratch / "root_cause.md").write_text(
+        'x\nExisting tests changed: test_half: the issue says "something it never said at all".'
+    )
+    assert d.gate_existing_tests(world)["status"] == "fail"
     (world.repo / "patroni/foo.py").write_text(
         "def half(x):\n    return x / 2\n"
     )  # fixing the source passes outright
@@ -434,7 +459,9 @@ def test_co_changed_files_come_from_history_and_join_the_other_places_check(worl
     rc.write_text("Integer division.\nOther places checked: no other callers.\n")
     g = d.gate_siblings(world)
     assert g["status"] == "fail" and "patroni/qux.py" in g["missing"] and "same commit" in g["detail"]
-    rc.write_text("Integer division.\nOther places checked: qux.py only holds a version number, no change.\n")
+    rc.write_text(
+        "Integer division.\nOther places checked: qux.py only holds `VERSION = 1`, a number, no change.\n"
+    )
     assert d.gate_siblings(world)["status"] == "pass"
 
 
@@ -451,6 +478,17 @@ def test_plan_prompt_and_pinned_repair():
         "i", "", {}, "", "", "/r", ["right_layer"]
     )
     assert "G9" not in d.BLOCKING
+
+
+def test_planner_is_sent_to_the_kit_and_gets_the_matched_lessons():
+    plan = d.plan_prompt("issue", "/testbed")
+    assert "FIRST read /kit/INDEX.md" in plan and "BEFORE you choose where the fix goes" in plan
+    assert "Earlier lessons matched" not in plan
+    with_lessons = d.plan_prompt("issue", "/testbed", "- L001: Trace the loop")
+    assert "Earlier lessons matched to this issue" in with_lessons and "L001: Trace the loop" in with_lessons
+    assert with_lessons.index("L001") < with_lessons.index("The issue:")
+    impl = d.implement_prompt("issue", "/testbed")
+    assert "neighbouring code's conventions" in impl
 
 
 def test_plan_is_binding_and_existing_tests_that_encode_the_bug_may_change():
