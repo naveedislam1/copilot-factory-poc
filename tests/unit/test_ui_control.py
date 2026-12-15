@@ -201,3 +201,18 @@ def test_batch_accepts_configuration_and_stage(client: TestClient) -> None:
     assert r.status_code == 404  # unknown task, but the new fields were accepted
     bad = client.post("/api/runs/batch", json={"task_ids": ["x"], "configuration": "bogus"})
     assert bad.status_code == 422
+
+
+def test_every_kit_file_and_folder_has_a_one_line_note() -> None:
+    from factory_poc.services import kitdocs
+
+    for rel in (
+        "INDEX.md",
+        "skills/reproduce.md",
+        "knowledge/layout.md",
+        "checks/lint.sh",
+        "knowledge/new-lesson.md",
+    ):
+        line = kitdocs.oneline(rel)
+        assert line and "\n" not in line and len(line) <= 120
+    assert set(kitdocs.FOLDER_LINES) == {"top", "skills", "companion", "knowledge", "checks"}

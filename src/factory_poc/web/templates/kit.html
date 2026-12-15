@@ -9,7 +9,8 @@
 <p class="muted">Mounted read-only into each factory run at this commit. The number beside an item is how many runs have loaded it.</p>
 <div class="cols" style="margin-top:12px">
 <div>{% for group in ['top','skills','companion','knowledge','checks'] %}{% if kit.files[group] %}<h2 style="margin-top:6px">{{ group if group != 'top' else 'index' }}</h2>
-<table>{% for f in kit.files[group] %}<tr><td><a href="#" onclick="show('{{ f }}');return false">{{ f }}</a></td><td class="muted" style="text-align:right">{{ kit.loaded.get(f, 0) or '' }}</td></tr>{% endfor %}</table>{% endif %}{% endfor %}</div>
+<p class="muted" style="margin:0 0 4px">{{ folder_lines[group] }}</p>
+<table>{% for f in kit.files[group] %}<tr><td style="white-space:nowrap"><a href="#" onclick="show('{{ f }}');return false">{{ f }}</a></td><td class="muted">{{ notes.get(f, '') }}</td><td class="muted" style="text-align:right">{{ kit.loaded.get(f, 0) or '' }}</td></tr>{% endfor %}</table>{% endif %}{% endfor %}</div>
 <div><h2 style="margin-top:6px" id="fn">Select a file</h2><div id="about" class="card" style="display:none;margin:0 0 8px"></div><pre id="body" style="max-height:640px">Click a file on the left.</pre></div></div>
 <script>function aboutBox(a){const b=document.getElementById('about');if(!a){b.style.display='none';return}
 const row=(k,v)=>v?'<tr><th style="text-align:left;white-space:nowrap;vertical-align:top;width:110px">'+k+'</th><td>'+esc(v)+'</td></tr>':'';

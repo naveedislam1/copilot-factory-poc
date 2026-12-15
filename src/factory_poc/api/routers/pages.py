@@ -355,8 +355,18 @@ def experiment(request: Request, settings: SettingsDep) -> HTMLResponse:
 
 @router.get("/kit", response_class=HTMLResponse)
 def kit(request: Request, settings: SettingsDep) -> HTMLResponse:
+    info = overview.kit_info(settings)
+    notes = {f: kitdocs.oneline(f) for files in (info.get("files") or {}).values() for f in files}
     return _page(
-        request, "kit.html", {"nav": "kit", "kit": overview.kit_info(settings), "overview": kitdocs.OVERVIEW}
+        request,
+        "kit.html",
+        {
+            "nav": "kit",
+            "kit": info,
+            "overview": kitdocs.OVERVIEW,
+            "notes": notes,
+            "folder_lines": kitdocs.FOLDER_LINES,
+        },
     )
 
 

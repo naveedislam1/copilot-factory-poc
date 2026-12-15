@@ -192,3 +192,20 @@ def about(rel: str) -> dict[str, Any]:
     if rel in PACK:
         base["what"] = PACK[rel]
     return base
+
+
+# One line for each folder of the kit, shown under its heading on the Kit page.
+FOLDER_LINES = {
+    "top": "Entry files: INDEX.md (what to read first), README.md and profile.env (where this repository keeps source and tests).",
+    "skills": "How to work: investigate, choose tests, decide a patch is ready. Fixed process; lessons cannot change it.",
+    "companion": "General habits for any repository. The improver may add to it.",
+    "knowledge": "Facts about this repository: layout, tests, config, the HA loop, slots, earlier cases. The improver may add notes.",
+    "checks": "Small scripts the agent and the driver run on the patch (nearby tests, source only, lint, siblings). A lesson may add or edit one.",
+}
+
+
+def oneline(rel: str, limit: int = 120) -> str:
+    """The first sentence of a file's note, cut to one line for the file list."""
+    text = str(about(rel).get("what", "")).strip()
+    first = text.split(". ")[0].rstrip(".")
+    return first if len(first) <= limit else first[: limit - 1].rstrip() + "…"

@@ -149,7 +149,7 @@ def start(settings: Settings, kind: str, arg: str | None = None) -> Job:
             # one learning run at a time: they share the Copilot budget and the one machine
             raise ValueError(f"{j.kind} is already running ({j.job_id}); wait for it to stop first")
     tag = (
-        hashlib.sha1(arg.encode()).hexdigest()[:8] if arg and "," in arg else arg
+        hashlib.sha256(arg.encode()).hexdigest()[:8] if arg and "," in arg else arg
     )  # a list is too long for a name
     job_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + f"-{kind}" + (f"-{tag}" if tag else "")
     job = Job(job_id=job_id, kind=kind, arg=arg, started_at=datetime.now(UTC), description=description)
