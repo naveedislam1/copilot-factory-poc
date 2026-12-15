@@ -1,9 +1,9 @@
 {% extends "base.html" %}{% block body %}
 <h1>Tasks</h1>
-<p class="muted">Steps run in this order: images (already built; the Build buttons are switched off), record images, then runs. Each button starts a background job (see Jobs) and never needs a terminal.</p>
+<p class="muted">Steps run in this order: the images are already built and recorded (the Build and Record buttons are switched off), then runs. Each button starts a background job (see Jobs) and never needs a terminal.</p>
 <div class="bar">
 <button disabled title="Switched off: building images takes a long time and is not done from the page. Run it from a terminal if you need it.">Build all</button>
-<button title="{{ kinds['record-images'] }}" onclick="job('record-images')">Record images</button>
+<button disabled title="Switched off: the images are already built and recorded. {{ kinds['record-images'] }}">Record images</button>
 </div>
 <div class="bar">
 <button class="primary" id="go" onclick="runSel()" disabled>Run selected</button>

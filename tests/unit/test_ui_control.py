@@ -191,7 +191,9 @@ def test_runbook_page_and_mode_selector(client: TestClient) -> None:
     assert (
         "job('build-all')" not in tasks and "job('build-image'" not in tasks
     )  # image building is switched off
-    assert "<button disabled" in tasks and "job('record-images')" in tasks
+    assert (
+        "<button disabled" in tasks and "job('record-images')" not in tasks
+    )  # recording is switched off too
 
 
 def test_batch_accepts_configuration_and_stage(client: TestClient) -> None:
