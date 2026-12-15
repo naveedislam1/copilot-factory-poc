@@ -46,3 +46,19 @@ def test_not_fixed_tasks_are_split_by_what_the_issue_allows(settings):
     b = learning_metrics.compute(settings)["all"]
     assert b["passes"] == 1 and b["not_fixed"] == 1
     assert (b["not_fixed_invented_name"], b["not_fixed_hints_only"], b["not_fixed_other"]) == (1, 0, 0)
+
+
+def test_lesson_check_groups_practice_runs_by_kit_and_lists_the_lessons(settings):
+    from factory_poc.schemas.models import Stage
+    from factory_poc.services import lesson_check
+
+    r = _run(settings, "20261203T000001-a", 1, config=Configuration.FACTORY, resolved=True)
+    r.stage = Stage.LEARNING_DEV
+    r.kit_version = "abcdef1234567"
+    from factory_poc.services import run_store
+
+    run_store.save(settings, r)
+    c = lesson_check.compute(settings)
+    assert len(c["kits"]) == 1 and c["kits"][0]["passed"] == 1 and c["kits"][0]["graded"] == 1
+    assert c["kits"][0]["runs"][0]["result"] == "passed"
+    assert c["matrix"][c["tasks"][0]["id"]][c["kits"][0]["label"]] == "1/1"

@@ -27,10 +27,24 @@
 <td>{% if r.result == 'correct' %}<span class="ok">passed</span>{% elif r.result == 'wrong' %}<span class="bad">not passed</span>{% else %}<span class="muted">not tested</span>{% endif %}</td>
 <td>{{ r.task_status or '' }}</td>
 <td>{% if r.kit_version %}<b>{{ r.kit_version }}</b> <span class="muted">{{ r.kit }}</span>{% endif %}</td><td>{% for lid in r.lessons %}<a class="btn" href="/lessons/{{ lid.split(' ')[0] }}" title="Open {{ lid.split(' ')[0] }}">{{ lid }}</a> {% endfor %}</td><td>{% if r.kit_after %}<b>{{ r.kit_after }}</b>{% elif r.lessons %}<span class="muted">unchanged (not applied)</span>{% elif r.result == 'correct' %}<span class="muted">no lesson needed</span>{% endif %}</td><td>{% if r.credits is not none %}{{ '%.1f'|format(r.credits) }} credits / ${{ '%.2f'|format(r.usd or 0) }}{% else %}<span class="muted">-</span>{% endif %}</td></tr>{% endfor %}</table>{% endif %}</div>
-<div class="card"><h3>Run a task with the lessons</h3>
-<p class="muted">Runs one task through the Factory on the current kit{% if kit %} (<b>{{ kit }}</b>){% endif %}, so with every lesson applied so far, just like a plain Copilot run from the Tasks page. It is a practice run: it never counts toward a result and it writes no lesson.</p>
-<div class="bar">
-<label>task <select id="rt">{% for r in task_rows %}<option value="{{ r.id }}" {{ 'disabled' if r.image != 'ok' }}>{{ r.order or '' }} &middot; {{ r.id }}{{ '' if r.image == 'ok' else ' (no image)' }}</option>{% endfor %}</select></label>
-<button class="primary" id="rg" {{ 'disabled' if not task_rows }} onclick="if(confirm('Run '+document.getElementById('rt').value+' through the Factory on the current kit? It uses Copilot credits and up to 30 minutes.'))act(this,'POST','/api/runs/batch',{task_ids:[document.getElementById('rt').value],repetitions:1,configuration:'factory',stage:'learning_dev'},d=>'Run queued',()=>location.href='/runs')">Run this task</button></div></div>
+<div class="card"><h3>Run tasks with the lessons</h3>
+<p class="muted">Runs the tasks you tick through the Factory on the current kit{% if kit %} (<b>{{ kit }}</b>){% endif %}, so with every lesson applied so far. These are practice runs: they never count toward a result and write no lesson. Each finished run appears in the <a href="/lessons/check">check report</a>, grouped by kit version with the lessons that version added.</p>
+<div class="bar"><button id="all" type="button" onclick="document.querySelectorAll('.rt').forEach(c=>{if(!c.disabled)c.checked=true});cnt()">Select all</button>
+<button type="button" onclick="document.querySelectorAll('.rt').forEach(c=>c.checked=false);cnt()">Clear</button>
+<label>first <input id="firstn" type="number" min="1" value="3" style="width:56px"> tasks <button type="button" onclick="pickFirst()">Select</button></label>
+<label>repetitions <input id="reps" type="number" min="1" max="5" value="1" style="width:56px"></label>
+<span class="muted" id="cnt">0 selected</span></div>
+<div style="columns:2;column-gap:24px;margin:8px 0">{% for r in task_rows %}<label style="display:block;white-space:nowrap"><input type="checkbox" class="rt" value="{{ r.id }}" {{ 'disabled' if r.image != 'ok' }} onchange="cnt()"> {{ r.order or '' }} &middot; {{ r.id }}{{ '' if r.image == 'ok' else ' (no image)' }}</label>{% endfor %}</div>
+<div class="bar"><button class="primary" id="rg" {{ 'disabled' if not task_rows }} onclick="runSel(this)">Run selected</button>
+<a class="btn" href="/lessons/check">Open the check report</a></div></div>
+<script>
+function sel(){return [...document.querySelectorAll('.rt:checked')].map(c=>c.value)}
+function cnt(){document.getElementById('cnt').textContent=sel().length+' selected'}
+function pickFirst(){const n=+document.getElementById('firstn').value||0;let i=0;document.querySelectorAll('.rt').forEach(c=>{c.checked=!c.disabled&&i<n;if(!c.disabled)i++});cnt()}
+function runSel(b){const ids=sel(),reps=Math.min(5,Math.max(1,+document.getElementById('reps').value||1));
+if(!ids.length){toast('Tick at least one task');return}
+if(confirm('Run '+ids.length+' task(s) x '+reps+' repetition(s) = '+ids.length*reps+' run(s) through the Factory on the current kit? It uses Copilot credits (about 50 per run) and up to 30 minutes per run. Several run at once; the rest wait.'))
+act(b,'POST','/api/runs/batch',{task_ids:ids,repetitions:reps,configuration:'factory',stage:'learning_dev'},d=>d.length+' run(s) queued',()=>location.href='/lessons/check')}
+</script>
 {% if not lessons %}<p class="muted">No lessons yet. The improver writes one after a task that failed or needed a correction.</p>{% endif %}
 </div>{% endblock %}

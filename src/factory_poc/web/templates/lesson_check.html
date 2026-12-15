@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block body %}
+<style>.lc .card{margin:12px 0}.lc h3{margin:0 0 4px}.lc td,.lc th{vertical-align:top}.lc .num{text-align:right}</style>
+<div class="lc">
+<h1>Lesson check report</h1>
+<p class="muted">Practice runs of the Factory (they never count toward a result), grouped by the kit version each run used. A kit version is the kit with every lesson applied up to it, so you can see whether newer lessons changed the result. The current kit is <b>{{ c.current_kit or 'unknown' }}</b>. <a href="/lessons">Back to Lessons</a></p>
+{% if not c.kits %}<div class="card"><p class="muted">No practice runs yet. Tick tasks on the Lessons page and press Run selected.</p></div>{% endif %}
+{% if c.kits|length > 0 %}
+<div class="card"><h3>Summary by kit version</h3>
+<table><tr><th>Kit</th><th>Lessons added by this version</th><th class="num">Runs</th><th class="num">Graded</th><th class="num">Passed</th><th class="num">Credits</th><th class="num">Dollars</th></tr>
+{% for k in c.kits %}<tr><td><b>{{ k.label }}</b>{% if k.label == c.current_kit %} <span class="muted">(current)</span>{% endif %}</td>
+<td>{% for l in k.lessons %}<a class="btn" href="/lessons/{{ l.id }}" title="{{ l.title }}">{{ l.id }}</a> {{ l.title }}{% if l.status == 'reverted' %} <span class="bad">(reverted)</span>{% endif %}<br>{% else %}<span class="muted">none (the starting kit, or a version with no lesson)</span>{% endfor %}</td>
+<td class="num">{{ k.total }}</td><td class="num">{{ k.graded }}</td><td class="num"><b>{{ k.passed }}</b> / {{ k.graded }}</td><td class="num">{{ '%.1f'|format(k.credits) }}</td><td class="num">${{ '%.2f'|format(k.usd) }}</td></tr>{% endfor %}</table></div>
+<div class="card"><h3>Each task across kit versions</h3>
+<p class="muted">passed / graded runs of that task on that kit. An empty cell means no run on that kit.</p>
+<table><tr><th>#</th><th>Task</th>{% for k in c.kits %}<th class="num">{{ k.label }}</th>{% endfor %}</tr>
+{% for t in c.tasks %}<tr><td>{{ t.order or '' }}</td><td><code>{{ t.id }}</code></td>{% for k in c.kits %}<td class="num">{{ c.matrix[t.id][k.label] }}</td>{% endfor %}</tr>{% endfor %}</table></div>
+{% for k in c.kits|reverse %}<div class="card"><h3>Kit {{ k.label }}: every run</h3>
+<table><tr><th>#</th><th>Task</th><th>Rep</th><th>Result</th><th>Factory verdict</th><th>Lessons offered to the agent</th><th class="num">Credits</th><th class="num">Dollars</th><th class="num">Min</th><th></th></tr>
+{% for x in k.runs %}<tr><td>{{ x.order or '' }}</td><td><code>{{ x.task_id }}</code></td><td>{{ x.repetition }}</td>
+<td>{% if x.result == 'passed' %}<span class="ok">passed</span>{% elif x.result == 'not passed' %}<span class="bad">not passed</span>{% else %}<span class="muted">{{ x.result }}</span>{% endif %}</td>
+<td>{{ x.verdict }}</td><td>{% for l in x.offered %}<a class="btn" href="/lessons/{{ l.split(' ')[0] }}">{{ l.split(' ')[0] }}</a> {% else %}<span class="muted">none</span>{% endfor %}</td>
+<td class="num">{{ '%.1f'|format(x.credits) if x.credits is not none else '' }}</td><td class="num">{{ '$%.2f'|format(x.usd) if x.usd is not none else '' }}</td><td class="num">{{ '%.1f'|format(x.minutes) if x.minutes is not none else '' }}</td>
+<td><a class="btn" href="/runs/{{ x.run_id }}/report">Report</a></td></tr>{% endfor %}</table></div>{% endfor %}
+{% endif %}
+</div>{% endblock %}

@@ -172,7 +172,8 @@ def test_lessons_page_shows_the_learning_panel_and_jobs_exist(settings: Settings
     assert page.status_code == 200 and "Learning run" in page.text and "Start / continue" in page.text
     assert "Next: test task 1" in page.text
     assert "practice: nothing counts" not in page.text and "learn-practice" not in page.text
-    assert "Run a task with the lessons" in page.text and "Run this task" in page.text
+    assert "Run tasks with the lessons" in page.text and "Run selected" in page.text
+    assert 'type="checkbox"' in page.text and '<select id="rt">' not in page.text
     assert "on the current kit (<b>" in page.text  # the kit label was found
     assert "Kit after the lesson" in page.text
     assert 'href="/kit"' in page.text and "View the kit" in page.text
@@ -312,3 +313,35 @@ def test_a_checked_lesson_is_applied_by_the_loop_itself_or_it_says_why_not(setti
     assert orchestrator.next_action(settings).kind == "apply"
     settings.learn_auto_approve = False
     assert orchestrator.next_action(settings).kind == "wait_approval"
+
+
+def test_lesson_check_page_lists_practice_runs_by_kit_and_the_lessons(settings: Settings) -> None:  # noqa: F811
+    from fastapi.testclient import TestClient
+
+    from factory_poc.api.deps import get_settings
+    from factory_poc.main import create_app
+    from factory_poc.schemas.models import Configuration, RunRecord, RunStatus, Stage
+    from factory_poc.services import run_store
+
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    empty = TestClient(app).get("/lessons/check")
+    assert empty.status_code == 200 and "No practice runs yet" in empty.text
+    run_store.save(
+        settings,
+        RunRecord(
+            run_id="20261215T000001-factory-learning_dev-abcdef1-patroni__patroni-1-r1",
+            task_id="patroni__patroni-1",
+            arm="copilot",
+            model=settings.pinned_model,
+            status=RunStatus.DONE,
+            configuration=Configuration.FACTORY,
+            stage=Stage.LEARNING_DEV,
+            kit_version="abcdef1234567",
+            resolved=False,
+            ready_reason="held back",
+        ),
+    )
+    page = TestClient(app).get("/lessons/check")
+    assert page.status_code == 200 and "not passed" in page.text and "patroni__patroni-1" in page.text
+    assert "Summary by kit version" in page.text and "Each task across kit versions" in page.text

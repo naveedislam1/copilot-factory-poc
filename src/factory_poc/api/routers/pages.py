@@ -21,6 +21,7 @@ from factory_poc.services import (
     kitdocs,
     kitstore,
     learning_metrics,
+    lesson_check,
     lessons,
     metrics,
     orchestrator,
@@ -291,6 +292,11 @@ def lessons_page(request: Request, settings: SettingsDep) -> HTMLResponse:
             "task_rows": overview.tasks_overview(settings),
         },
     )
+
+
+@router.get("/lessons/check", response_class=HTMLResponse)
+def lessons_check_page(request: Request, settings: SettingsDep) -> HTMLResponse:
+    return _page(request, "lesson_check.html", {"nav": "lessons", "c": lesson_check.compute(settings)})
 
 
 @router.get("/lessons/{lesson_id}", response_class=HTMLResponse)
