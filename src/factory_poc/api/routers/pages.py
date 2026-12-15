@@ -364,6 +364,7 @@ def kit(request: Request, settings: SettingsDep) -> HTMLResponse:
             "nav": "kit",
             "kit": info,
             "overview": kitdocs.OVERVIEW,
+            "steps": kitdocs.STEPS,
             "notes": notes,
             "folder_lines": kitdocs.FOLDER_LINES,
         },

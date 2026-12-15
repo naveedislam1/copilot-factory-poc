@@ -218,3 +218,18 @@ def test_every_kit_file_and_folder_has_a_one_line_note() -> None:
         line = kitdocs.oneline(rel)
         assert line and "\n" not in line and len(line) <= 120
     assert set(kitdocs.FOLDER_LINES) == {"top", "skills", "companion", "knowledge", "checks"}
+
+
+def test_every_kit_file_says_in_easy_words_which_step_uses_it() -> None:
+    from factory_poc.services import kitdocs
+
+    for rel in (
+        "INDEX.md",
+        "skills/ready.md",
+        "checks/siblings.sh",
+        "knowledge/layout.md",
+        "knowledge/new-lesson.md",
+    ):
+        a = kitdocs.about(rel)
+        assert a["simple"] and "Step" in a["step"]
+    assert [n.split(".")[0] for n, _, _ in kitdocs.STEPS] == ["1", "2", "3", "4", "5", "6"]

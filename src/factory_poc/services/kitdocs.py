@@ -15,12 +15,12 @@ OUTER = "Outer loop (across bugs, on the host)"
 BOTH = "Both loops"
 
 OVERVIEW = [
-    "The kit is a folder of notes and small scripts. It is mounted read-only into the container at /kit for every Factory run "
-    f"({A}: _factory_mounts), at one recorded commit, so a run always says which kit version it used.",
-    f"Inner loop: Copilot reads INDEX.md and the pages it points to, then runs the check scripts. The driver ({D}: Driver.run) "
-    "also runs some of the scripts itself as gates.",
-    f"Outer loop: after a bug fails, the improver ({L}: propose) may add to companion/, knowledge/ or checks/. "
-    f"An approved lesson becomes a new kit version ({L}: approve, {K}: merge_and_tag). skills/ and profile.env are never changed by it.",
+    "The kit is the Factory's notebook: a folder of notes and small scripts. Every run gets a read-only copy at /kit, at one "
+    f"recorded version, so a run always says which version it used ({A}: _factory_mounts).",
+    f"While fixing one bug (inner loop) the agent reads INDEX.md and the pages it points to, and runs the check scripts. "
+    f"The driver also runs some scripts itself as gates ({D}: Driver.run).",
+    f"After a bug stays unfixed (outer loop) the improver may add one note to companion/, knowledge/ or checks/. If approved, it "
+    f"becomes the next kit version ({L}: approve). skills/ and profile.env are never changed by it.",
 ]
 
 FILES: dict[str, dict[str, Any]] = {
@@ -179,10 +179,115 @@ PACK = {
 }
 
 
+# The steps of one run, in order, and what the kit does in each. Shown at the top of the Kit page.
+STEPS = [
+    (
+        "1. Plan",
+        "Inner",
+        "The agent reads INDEX.md and the knowledge pages for the area, then decides where the fix goes. It also gets the lessons that match the issue.",
+    ),
+    (
+        "2. Independent tests",
+        "Inner",
+        "A separate agent writes tests from the issue alone. It reads INDEX.md only to learn how this repository writes tests.",
+    ),
+    (
+        "3. Implement",
+        "Inner",
+        "The agent reads INDEX.md, the skills, companion/engineering.md and cases.md, edits the code and runs the check scripts.",
+    ),
+    (
+        "4. Gates",
+        "Inner",
+        "The driver runs the check scripts itself (nearby tests, source only, lint) and checks the other gates. A failed gate sends the agent back to repair.",
+    ),
+    ("5. Review", "Inner", "A reviewer reads the patch. The kit is not used here."),
+    (
+        "6. Learn",
+        "Outer",
+        "If the bug stayed unfixed, the improver reads the evidence and may add one note to companion/, knowledge/ or checks/. Approved, it becomes the next kit version (v1, v2 ...).",
+    ),
+]
+
+# Very easy words, and the step of the run where each file is used. Merged into about().
+SIMPLE = {
+    "INDEX.md": (
+        "The table of contents. It tells the agent what to read and what to do before saying done.",
+        "Step 1 Plan, step 2 Independent tests, step 3 Implement",
+    ),
+    "README.md": ("A note for people about the kit. The agent never opens it.", "Not used in a run"),
+    "profile.env": (
+        "A small settings file: where this repository keeps its source, tests and docs.",
+        "Step 3 and step 4: every check script reads it",
+    ),
+    "skills/reproduce.md": (
+        "How to start: prove the bug with a failing test first.",
+        "Step 3 Implement (checked in step 4, gate G1)",
+    ),
+    "skills/choose-tests.md": (
+        "Which tests to run so you do not run too few or too many.",
+        "Step 3 Implement (the driver runs them in step 4, gate G2)",
+    ),
+    "skills/ready.md": ("When you may say the patch is ready.", "Step 3 Implement, just before finishing"),
+    "companion/engineering.md": (
+        "Good habits for editing any code: copy the style, add tests, fix the cause not the symptom.",
+        "Step 1 Plan and step 3 Implement. Step 6 Learn may add to it",
+    ),
+    "knowledge/cases.md": (
+        "A diary of earlier bugs: what went wrong and what to check next time.",
+        "Step 1 Plan and step 3 Implement. Step 6 Learn writes here most",
+    ),
+    "checks/nearby_tests.sh": (
+        "Runs the tests that sit next to the files you changed.",
+        "Step 3 (agent runs it) and step 4 (driver runs it, gate G2)",
+    ),
+    "checks/source_only.sh": (
+        "Fails if you touched something other than source, tests or docs.",
+        "Step 3 (agent) and step 4 (driver, gate G3)",
+    ),
+    "checks/lint.sh": (
+        "Runs the code style checker on your changes. It only warns.",
+        "Step 3 (agent) and step 4 (driver, gate G4, never blocks)",
+    ),
+    "checks/siblings.sh": (
+        "Lists other files that use the same names, so you do not fix only one of several places.",
+        "Step 3 Implement (the driver's G7 reads the notes the agent wrote)",
+    ),
+    "checks/existing_tests.sh": (
+        "Lists the old tests that cover the code you changed. They must keep passing.",
+        "Step 3 Implement (the driver runs the old tests in step 4, gate G8)",
+    ),
+    "checks/_profile.sh": (
+        "A helper the other scripts load to find the source and test folders.",
+        "Step 3 and step 4, inside every script",
+    ),
+}
+SIMPLE_FOLDER = {
+    "knowledge": (
+        "A fact sheet about this repository.",
+        "Step 1 Plan and step 3 Implement, when INDEX.md says the issue is in that area. Step 6 Learn may add to it",
+    ),
+    "companion": ("General good habits.", "Step 1 Plan and step 3 Implement. Step 6 Learn may add to it"),
+    "checks": (
+        "A small script that checks the work.",
+        "Step 3 Implement and step 4 Gates. Step 6 Learn may add or edit one",
+    ),
+    "skills": ("A how-to for one part of the job.", "Step 3 Implement"),
+}
+
+
+def _simple(rel: str) -> dict[str, str]:
+    """The easy-words line and the run step for a file, falling back to its folder."""
+    hit = SIMPLE.get(rel) or SIMPLE_FOLDER.get(rel.split("/", 1)[0])
+    if rel in PACK:
+        hit = (PACK[rel], SIMPLE_FOLDER["knowledge"][1])
+    return {"simple": hit[0], "step": hit[1]} if hit else {}
+
+
 def about(rel: str) -> dict[str, Any]:
     """The note for one kit file: loop, what it is, who reads it, who changes it, and the functions involved."""
     if rel in FILES:
-        return FILES[rel]
+        return {**FILES[rel], **_simple(rel)}
     top = rel.split("/", 1)[0]
     base = dict(
         FOLDER_DEFAULT.get(
@@ -191,7 +296,7 @@ def about(rel: str) -> dict[str, Any]:
     )
     if rel in PACK:
         base["what"] = PACK[rel]
-    return base
+    return {**base, **_simple(rel)}
 
 
 # One line for each folder of the kit, shown under its heading on the Kit page.
@@ -206,6 +311,7 @@ FOLDER_LINES = {
 
 def oneline(rel: str, limit: int = 120) -> str:
     """The first sentence of a file's note, cut to one line for the file list."""
-    text = str(about(rel).get("what", "")).strip()
+    a = about(rel)
+    text = str(a.get("simple") or a.get("what", "")).strip()
     first = text.split(". ")[0].rstrip(".")
     return first if len(first) <= limit else first[: limit - 1].rstrip() + "…"
