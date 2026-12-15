@@ -188,6 +188,10 @@ def test_runbook_page_and_mode_selector(client: TestClient) -> None:
     assert 'href="/runbook"' in html  # in the navigation
     tasks = client.get("/tasks").text
     assert "Factory practice run" not in tasks and "Plain Copilot (baseline, counted)" in tasks
+    assert (
+        "job('build-all')" not in tasks and "job('build-image'" not in tasks
+    )  # image building is switched off
+    assert "<button disabled" in tasks and "job('record-images')" in tasks
 
 
 def test_batch_accepts_configuration_and_stage(client: TestClient) -> None:

@@ -171,7 +171,10 @@ def test_lessons_page_shows_the_learning_panel_and_jobs_exist(settings: Settings
     page = TestClient(app).get("/lessons")
     assert page.status_code == 200 and "Learning run" in page.text and "Start / continue" in page.text
     assert "Next: test task 1" in page.text
-    assert "practice: nothing counts" not in page.text and "learn-practice" not in page.text
+    assert (
+        "practice: nothing counts" not in page.text and "kind:'learn-practice'}" not in page.text
+    )  # the old panel
+    assert "learn-practice-select" in page.text and "Also write lessons" in page.text
     assert "Run tasks with the lessons" in page.text and "Run selected" in page.text
     assert 'type="checkbox"' in page.text and '<select id="rt">' not in page.text
     assert "on the current kit (<b>" in page.text  # the kit label was found
@@ -345,3 +348,16 @@ def test_lesson_check_page_lists_practice_runs_by_kit_and_the_lessons(settings: 
     page = TestClient(app).get("/lessons/check")
     assert page.status_code == 200 and "not passed" in page.text and "patroni__patroni-1" in page.text
     assert "Summary by kit version" in page.text and "Each task across kit versions" in page.text
+
+
+def test_a_practice_learning_run_can_be_limited_to_chosen_tasks(settings: Settings) -> None:  # noqa: F811
+    from factory_poc.services import jobs
+
+    chosen = settings.model_copy(update={"learn_only": ["patroni__patroni-3", "patroni__patroni-1"]})
+    assert orchestrator.task_order(chosen) == [
+        "patroni__patroni-1",
+        "patroni__patroni-3",
+    ]  # still oldest first
+    with pytest.raises(ValueError, match="none of the chosen"):
+        orchestrator.task_order(settings.model_copy(update={"learn_only": ["nope"]}))
+    assert "learn-practice-select" in jobs.KINDS and jobs.KINDS["learn-practice-select"][1] is True

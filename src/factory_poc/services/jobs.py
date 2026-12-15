@@ -1,6 +1,7 @@
 """Setup and measurement steps started from the UI. Each runs the same `poc` command a person would type,
 as a child process, with its output captured to jobs/<id>/log.txt. Only the commands listed here can run."""
 
+import hashlib
 import json
 import os
 import signal
@@ -59,6 +60,12 @@ KINDS: dict[str, tuple[list[str], bool, str]] = {
         ["learn", "--practice"],
         False,
         "Learning factory, practice: oldest task first, nothing counts (uses Copilot credits)",
+    ),
+    "learn-practice-select": (
+        ["learn", "--practice", "--only"],
+        True,
+        "Learning factory, practice, on the tasks you ticked: oldest first, a lesson after each wrong fix, "
+        "nothing counts (uses Copilot credits)",
     ),
     "learn": (
         ["learn"],
@@ -132,7 +139,8 @@ def start(settings: Settings, kind: str, arg: str | None = None) -> Job:
     args, needs_arg, description = KINDS[kind]
     if needs_arg and not arg:
         raise ValueError(f"{kind} needs a task id")
-    if arg and not all(c.isalnum() or c in "_-." for c in arg):
+    allowed = "_-.," if kind == "learn-practice-select" else "_-."  # this kind takes a list of task ids
+    if arg and not all(c.isalnum() or c in allowed for c in arg):
         raise ValueError("invalid task id")
     for j in list_jobs(settings):
         if j.kind == kind and j.arg == arg and is_running(j):
@@ -140,7 +148,10 @@ def start(settings: Settings, kind: str, arg: str | None = None) -> Job:
         if kind.startswith("learn") and j.kind.startswith("learn") and is_running(j):
             # one learning run at a time: they share the Copilot budget and the one machine
             raise ValueError(f"{j.kind} is already running ({j.job_id}); wait for it to stop first")
-    job_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + f"-{kind}" + (f"-{arg}" if arg else "")
+    tag = (
+        hashlib.sha1(arg.encode()).hexdigest()[:8] if arg and "," in arg else arg
+    )  # a list is too long for a name
+    job_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + f"-{kind}" + (f"-{tag}" if tag else "")
     job = Job(job_id=job_id, kind=kind, arg=arg, started_at=datetime.now(UTC), description=description)
     d = _dir(settings, job_id)
     d.mkdir(parents=True, exist_ok=True)

@@ -59,7 +59,9 @@ def compute(settings: Settings) -> dict[str, Any]:
     practice = [
         r
         for r in run_store.list_runs(settings)
-        if r.configuration == Configuration.FACTORY and r.stage == Stage.LEARNING_DEV and r.kit_version
+        if r.configuration in (Configuration.FACTORY, Configuration.LEARNING_FACTORY)
+        and r.stage == Stage.LEARNING_DEV
+        and r.kit_version
     ]
     all_lessons = lessons.list_lessons(settings)
     labelled: dict[str, list[RunRecord]] = {}

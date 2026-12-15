@@ -1,8 +1,9 @@
 {% extends "base.html" %}{% block body %}
 <h1>Tasks</h1>
-<p class="muted">Steps run in this order: build images, record images, then runs. Each button starts a background job (see Jobs) and never needs a terminal.</p>
+<p class="muted">Steps run in this order: images (already built; the Build buttons are switched off), record images, then runs. Each button starts a background job (see Jobs) and never needs a terminal.</p>
 <div class="bar">
-{% for k in ['build-all','record-images'] %}<button title="{{ kinds[k] }}" onclick="job('{{ k }}')">{{ k.replace('-',' ').capitalize() }}</button>{% endfor %}
+<button disabled title="Switched off: building images takes a long time and is not done from the page. Run it from a terminal if you need it.">Build all</button>
+<button title="{{ kinds['record-images'] }}" onclick="job('record-images')">Record images</button>
 </div>
 <div class="bar">
 <button class="primary" id="go" onclick="runSel()" disabled>Run selected</button>
@@ -18,7 +19,7 @@
 <td class="{{ 'ok' if r.image=='ok' else ('bad' if r.image=='bad' else 'muted') }}">{{ r.image }}</td>
 <td>{{ r.runs }}</td><td>{{ r.resolved }}</td>
 <td>{% if r.active %}<a href="/runs/{{ r.active }}" class="warn">running</a>{% elif r.last %}<a href="/runs/{{ r.last }}">open</a>{% else %}-{% endif %}</td>
-<td><button onclick="job('build-image','{{ r.id }}')">Build</button></td></tr>{% endfor %}
+<td><button disabled title="Switched off: building an image is not done from the page.">Build</button></td></tr>{% endfor %}
 </table></div>
 <p class="muted">Order is the benchmark order: oldest task first. The learning run goes through the tasks in this order. Held-out tasks are kept apart until the end.</p>
 <h2>Environment repair</h2>

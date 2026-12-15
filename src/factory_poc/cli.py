@@ -264,11 +264,12 @@ def lesson_propose(
 
 
 @app.command("learn")
-def learn(practice: bool = False, status_only: bool = False) -> None:
+def learn(practice: bool = False, status_only: bool = False, only: str = "") -> None:
     """Run the learning factory: test each task, oldest first, and propose a lesson after each wrong fix.
 
     Stops when a lesson needs approval (Lessons page); run it again afterwards to carry on. --practice uses
-    the learning_dev stage; nothing it does counts toward a result.
+    the learning_dev stage; nothing it does counts toward a result. --only a,b,c (with --practice) learns from
+    just those tasks, oldest first.
     """
     import os
 
@@ -277,6 +278,10 @@ def learn(practice: bool = False, status_only: bool = False) -> None:
     from factory_poc.services import orchestrator
 
     s = get_settings()
+    if only:
+        if not practice:
+            raise typer.BadParameter("--only is for practice runs: the counted run always uses every task")
+        s = s.model_copy(update={"learn_only": [t for t in only.split(",") if t]})
     if status_only:
         for r in orchestrator.status(s, practice)["tasks"]:
             typer.echo(

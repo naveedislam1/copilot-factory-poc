@@ -87,7 +87,12 @@ def task_order(settings: Settings) -> list[str]:
     if settings.track == "clusters":
         return order  # the clustered run learns from all tasks, held-out ones included
     # held-out tasks are never part of the main learning run (run_held_out runs them afterwards, on the final kit)
-    return [t for t in order if t not in settings.held_out_tasks]
+    order = [t for t in order if t not in settings.held_out_tasks]
+    if settings.learn_only:  # a practice run on chosen tasks: they keep their oldest-first order
+        order = [t for t in order if t in settings.learn_only]
+        if not order:
+            raise ValueError("none of the chosen tasks is a task of this run")
+    return order
 
 
 def cluster_of(settings: Settings, task_id: str) -> Cluster | None:

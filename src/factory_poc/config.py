@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     factory_credits_repair: int = 40
     factory_credits_total: int = 250
     factory_max_repairs: int = 2
+    learn_only: list[str] = []  # practice learning on these tasks only (oldest first); empty = all tasks
     factory_independent_tests: bool = True  # G9: tests written from the issue alone, advisory (protocol 1.4)
     run_cpus: str = ""
     run_memory: str = ""
