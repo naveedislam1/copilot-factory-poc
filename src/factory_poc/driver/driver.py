@@ -32,7 +32,16 @@ from typing import Any
 MIN_CALL_CREDITS = 30  # the Copilot CLI refuses --max-ai-credits below this
 SAFETY_SECS = 45  # kept free at the end of the wall clock for the verdict and the patch
 MIN_PHASE_SECS = 60  # a Copilot call with less time than this is skipped, not started
-BLOCKING = ("G1", "G2", "G3", "G5", "G6", "G7", "G8")  # G9 (independent tests) is advisory
+BLOCKING = (
+    "G1",
+    "G2",
+    "G3",
+    "G5",
+    "G6",
+    "G7",
+    "G8",
+    "G9",
+)  # G9 (independent tests) blocks since 1.5; G4 is advisory
 REPAIR_ORDER = ("G3", "G1", "G8", "G5", "G7", "G2", "G6", "G9")  # most important first
 CO_CHANGE_MIN = 2
 CO_CHANGE_TOP = 3  # files that most often changed in the same past commit as each changed file
@@ -888,7 +897,12 @@ def review_prompt(
 
 
 def repair_prompt(
-    problem: str, failed: list[str], gates: dict[str, Any], test_tail: str, accepted: list[str] | None = None
+    problem: str,
+    failed: list[str],
+    gates: dict[str, Any],
+    test_tail: str,
+    accepted: list[str] | None = None,
+    repeated: list[str] | None = None,
 ) -> str:
     ordered = [g for g in REPAIR_ORDER if g in failed] + [g for g in failed if g not in REPAIR_ORDER]
     lines = [f"{i}. {g}: {gates[g]['detail']}" for i, g in enumerate(ordered, 1) if g in gates]
@@ -900,6 +914,14 @@ def repair_prompt(
         if accepted
         else ""
     )
+    if repeated:  # the same checks failed after the last repair: the approach is wrong, not the details
+        pinned = (
+            "The same checks failed again after your last repair ("
+            + ", ".join(repeated)
+            + "). Your current\n"
+            "approach is probably wrong. Do NOT patch it further: undo your source change, re-read the issue\n"
+            "and the plan, choose a DIFFERENT place or mechanism for the fix, and implement that.\n\n"
+        )
     return (
         "REPAIR TASK. Your earlier attempt at the issue below did not pass the factory's checks. Fix the\n"
         "problems, keep the change small, and do not git commit. Update /out/scratch/root_cause.md if your\n"
@@ -913,7 +935,8 @@ def repair_prompt(
         "G6 = root cause written; G7 = root_cause.md names every other file the harness found that defines or\n"
         "uses what you changed, or usually changes with it, with your decision for each; G8 = the ORIGINAL\n"
         "versions of existing tests you edited must still pass on your patch (fix the source, do not rewrite the\n"
-        "test); G9 = advisory: tests written from the issue alone, in /out/scratch/indep_valid/.)\n\n"
+        "test); G9 = tests written from the issue alone, in /out/scratch/indep_valid/, must pass, or be\n"
+        "rejected with a reason on an 'Independent tests rejected:' line.)\n\n"
         f"## Test output (tail)\n{test_tail}\n\n## The issue\n{problem}"
     )
 
@@ -1092,9 +1115,10 @@ class Driver:
                 or self.credits_spent() > cfg.credits_total - MIN_CALL_CREDITS
             ):
                 break
+            repeated = sorted(set(failed) & set(history[-2]["failed"])) if len(history) > 1 else []
             rounds += 1
             t0 = time.time()
-            res = self.call(f"repair-{rounds}", repair_prompt(self.problem, failed, gates, test_tail, accepted),
+            res = self.call(f"repair-{rounds}", repair_prompt(self.problem, failed, gates, test_tail, accepted, repeated),
                             min(repair_left, cfg.repair_secs), cfg.credits_repair)  # fmt: skip
             repair_left -= time.time() - t0
             if res.get("skipped"):

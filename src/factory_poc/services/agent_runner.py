@@ -100,7 +100,7 @@ def driver_limits(s: Settings) -> dict[str, str]:
         "DRIVER_TESTS_SECS": str(int(s.factory_min_tests * 60)),
         "DRIVER_CREDITS_REPAIR": str(s.factory_credits_repair),
         "DRIVER_MAX_REPAIRS": str(s.factory_max_repairs),
-        # Since protocol 1.4 a separate call writes tests from the issue alone before the fix (G9, advisory).
+        # Since 1.4 a separate call writes tests from the issue alone before the fix (G9; blocking since 1.5).
         "DRIVER_INDEP_TESTS": "1" if s.factory_independent_tests else "0",
     }
 

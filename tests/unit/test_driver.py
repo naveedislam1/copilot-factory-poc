@@ -195,6 +195,7 @@ def test_helpers():
         "G6",
         "G7",
         "G8",
+        "G9",
     ]
 
 
@@ -477,7 +478,10 @@ def test_plan_prompt_and_pinned_repair():
     assert "earlier review already agreed on: right_layer" in d.review_prompt(
         "i", "", {}, "", "", "/r", ["right_layer"]
     )
-    assert "G9" not in d.BLOCKING
+    assert "G9" in d.BLOCKING  # blocking since protocol 1.5
+    again = d.repair_prompt("issue", ["G1"], {"G1": {"detail": "x"}}, "", ["right_layer"], ["G1"])
+    assert "DIFFERENT place" in again and "KEEP it" not in again
+    assert "DIFFERENT place" not in rep
 
 
 def test_planner_is_sent_to_the_kit_and_gets_the_matched_lessons():
