@@ -9,6 +9,7 @@
 <div class="card" style="margin:10px 0"><b>The steps of one run, and where the kit is used</b><table>{% for n,l,t in steps %}<tr><td style="white-space:nowrap"><b>{{ n }}</b></td><td class="muted">{{ l }}</td><td>{{ t }}</td></tr>{% endfor %}</table></div>
 <div class="card" style="margin:10px 0"><b>Same as Warp factories</b><p style="margin:6px 0">{{ warp_intro }}</p>
 <table><tr><th style="text-align:left">Our kit</th><th style="text-align:left">Warp factory</th><th style="text-align:left">Same or different</th></tr>{% for a,b,c in warp_map %}<tr><td>{{ a }}</td><td>{{ b }}</td><td class="muted">{{ c }}</td></tr>{% endfor %}</table>
+<b style="display:block;margin-top:8px">Why it is different, in simple words</b><ul style="margin:4px 0 0">{% for t in warp_why %}<li>{{ t }}</li>{% endfor %}</ul>
 <p class="muted" style="margin:6px 0 0">Source: <a href="{{ warp_urls[0] }}">Warp factory skills</a>, <a href="{{ warp_urls[1] }}">warp-factory-examples</a>.</p></div>
 <p class="muted">Mounted read-only into each factory run at this commit. The number beside an item is how many runs have loaded it.</p>
 <div class="cols" style="margin-top:12px">

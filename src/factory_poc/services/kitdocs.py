@@ -33,6 +33,18 @@ WARP_INTRO = (
     "description at the top. The reviewer's severities (critical, important, suggestion, nit) and the standard it judges "
     "against come from Warp's default code-review and code-quality skills, adapted to an automated bug-fix run."
 )
+# Why the two differ, in easy words (shown on the Kit page under the table).
+WARP_WHY = [
+    "Warp's factory is a workplace for a team: several AI workers (triage, plan, code, review) and people who answer "
+    "questions, approve a plan and do the final merge. Its aim is to get real work done.",
+    "Our factory is a lab experiment: one script runs each bug alone, nobody is asked anything, and the answer is checked "
+    "against hidden tests the agent never sees. Its aim is to measure whether this setup fixes more bugs than plain Copilot.",
+    "So Warp trusts its workers and its people. We do not trust the agent: scripts check the work (a test that fails before "
+    "the fix and passes after, the old tests, other places that use the change), because we must know the fix is really right.",
+    "What we copied: one folder per skill, and the reviewer's labels (critical, important, suggestion, nit). What we left "
+    "out: asking the user, approving a plan before coding, looking for duplicate tickets, and screenshot or video proof. "
+    "Those need a person or a screen, and a benchmark run has neither.",
+]
 # (our item, the Warp equivalent, what is the same or different)
 WARP_MAP = [
     ("skills/<name>/SKILL.md", "skills/<name>/SKILL.md", "Same layout and same name/description header."),
