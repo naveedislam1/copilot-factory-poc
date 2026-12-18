@@ -227,7 +227,7 @@ def test_rejecting_deletes_the_branch_and_keeps_the_reason(settings: Settings, m
     [
         ({"knowledge/slots.md": "# slots\nHappened in patroni__patroni-3 before.\n"}, "guard"),
         ({"knowledge/slots.md": f"# slots\n{COPIED} 1\n"}, "guard"),
-        ({"skills/ready.md": "ready, but changed\n"}, "outside companion/"),
+        ({"skills/ready/SKILL.md": "ready, but changed\n"}, "outside companion/"),
         ({"knowledge/a.md": "a\n", "knowledge/b.md": "b\n", "knowledge/c.md": "c\n"}, "too large"),
         ({"knowledge/slots.md": "# slots\n" + "\n".join(f"line {i}" for i in range(60))}, "too large"),
         ({}, "no change"),
@@ -282,7 +282,7 @@ def test_every_kit_file_has_a_note(settings: Settings) -> None:
 
     for rel in (
         "INDEX.md",
-        "skills/reproduce.md",
+        "skills/reproduce/SKILL.md",
         "checks/lint.sh",
         "knowledge/cases.md",
         "knowledge/slots.md",

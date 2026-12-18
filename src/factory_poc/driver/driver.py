@@ -46,6 +46,12 @@ REPAIR_ORDER = ("G3", "G1", "G8", "G5", "G7", "G2", "G6", "G9")  # most importan
 CO_CHANGE_MIN = 2
 CO_CHANGE_TOP = 3  # files that most often changed in the same past commit as each changed file
 MAX_PLACES = 10  # other places the agent must name (callers and parallel implementations)
+# Protocol 1.6. Finding severities follow the code-review skill in Warp's default factory blueprint
+# (https://github.com/warpdotdev/warp-factory-examples, examples/warp-default-blueprint/skills/code-review):
+# critical and important findings block; suggestion and nit are advice only. Our reviewer writes them to
+# review.json and gate_review turns them into the G5 verdict; the severity words are defined in
+# kit_seed/core/skills/code-quality/SKILL.md.
+BLOCKING_SEVERITIES = ("critical", "important")
 CHECKLIST = ("right_layer", "other_places", "whole_pattern", "minimal", "existing_tests", "real_behaviour")
 MIN_DECISION_CHARS = 60  # a parallel implementation needs a real sentence of reasoning, not just a name
 MIN_QUOTE_CHARS = 8  # a quoted line of code (or of the issue) must be at least this long to count as evidence
@@ -626,6 +632,12 @@ def gate_independent(cfg: Config) -> dict[str, Any]:
 
 
 def gate_review(cfg: Config) -> dict[str, Any]:
+    """G5: read the reviewer's review.json (written by review_prompt) and decide approval.
+
+    Approval needs (1) approved=true, (2) every checklist answer true, and since protocol 1.6 (3) no finding of
+    severity critical or important. Dimensions the reviewer lists under "unexamined" are shown in the detail and
+    are never counted as clean (the same rule as Warp's code-review skill: unexamined is reported as unexamined).
+    """
     p = cfg.scratch / "review.json"
     if not p.is_file():
         return gate("fail", "the reviewer did not write a verdict", approved=False, reasons=[])
@@ -636,6 +648,22 @@ def gate_review(cfg: Config) -> dict[str, Any]:
     reasons = [str(r) for r in d.get("reasons", [])] if isinstance(d.get("reasons"), list) else []
     checks = d.get("checks") if isinstance(d.get("checks"), dict) else {}
     approved = d.get("approved") is True
+    raw = d.get("findings") if isinstance(d.get("findings"), list) else []
+    blocking = [
+        f for f in raw if isinstance(f, dict) and str(f.get("severity", "")).lower() in BLOCKING_SEVERITIES
+    ]
+    if (
+        approved and blocking
+    ):  # a critical or important finding withdraws approval, whatever the reviewer wrote
+        approved = False
+        reasons = [f"approval withdrawn: {len(blocking)} critical or important finding(s)", *reasons]
+    reasons += [
+        f"[{f.get('severity')}] {f.get('file', '')}:{f.get('line', '')} {f.get('problem', '')} Fix: {f.get('fix', '')}"
+        for f in blocking
+    ]
+    unexamined = [str(u) for u in d.get("unexamined", [])] if isinstance(d.get("unexamined"), list) else []
+    if unexamined:
+        reasons.append("not examined by the reviewer: " + ", ".join(unexamined))
     no = [k for k in CHECKLIST if checks.get(k) is not True]
     if approved and no:  # approval needs every checklist answer to be true; a missing answer is not a yes
         approved = False
@@ -837,6 +865,9 @@ def tests_prompt(problem: str, repo: str) -> str:
     )
 
 
+# The review step, as the factory runs it: a fresh session, read-only, judging the diff against
+# skill.code-quality. Findings, severities and "unexamined" were added in protocol 1.6, modelled on Warp's
+# code-review skill (see BLOCKING_SEVERITIES); the six-point checklist is our own and still decides approval.
 def review_prompt(
     problem: str,
     diff: str,
@@ -888,7 +919,14 @@ def review_prompt(
         "that expects the old behaviour is not a valid reason, and then right_layer is false.\n\n"
         'Write your decision as JSON to /out/scratch/review.json, exactly: {"approved": true or false,\n'
         '"checks": {"right_layer": true or false, "other_places": ..., "whole_pattern": ..., "minimal": ...,\n'
-        '"existing_tests": ..., "real_behaviour": ...}, "reasons": ["short reason", ...]}. Give at least one reason either way.\n\n'
+        '"existing_tests": ..., "real_behaviour": ...}, "reasons": ["short reason", ...],\n'
+        '"findings": [{"severity": "critical|important|suggestion|nit", "file": "path", "line": 0,\n'
+        '"problem": "...", "fix": "..."}], "unexamined": ["a dimension you did not look at"]}.\n'
+        "Judge the change against /kit/skills/code-quality/SKILL.md. Give at least one reason either way.\n"
+        "Severities: critical = wrong behaviour, data loss, security or failing tests; important = a gap in\n"
+        "correctness or tests a maintainer would send back; suggestion = worth doing, not blocking; nit = only\n"
+        "with a concrete fix. Any critical or important finding means approved must be false. A dimension you\n"
+        "did not examine goes in unexamined; never count it as clean.\n\n"
         f"## Issue\n{problem}\n\n## Plan written before the fix\n{plan.strip()[:5000] or '(none)'}\n\n"
         f"## Root cause the author wrote\n{root_cause or '(none)'}\n\n"
         f"## Automatic checks\n{mech}\n\n## Test output (tail)\n{test_tail}\n\n"

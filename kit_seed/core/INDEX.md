@@ -14,13 +14,14 @@ Read this file first. Then load the pages marked ALWAYS and any other page the t
 - Run `check.siblings` and decide for each hit whether it needs the same change.
 - Run `check.existing-tests`: it lists the tests that already cover what you changed. Run them against your change: an existing test that fails means your change is probably wrong or too broad, so fix the source. An existing test that asserts exactly the behaviour the issue calls wrong must be updated: name it on an `Existing tests changed:` line in root_cause.md. Do not rewrite any other existing test to agree with your change.
 - Run `check.nearby-tests`, `check.source-only`, `check.lint`.
-- Read `skill.ready`. In your verdict reason, name the sibling paths you checked and what you decided for each.
+- Read `skill.ready` and `skill.code-quality`. In your verdict reason, name the sibling paths you checked and what you decided for each.
 - Do not call a patch ready only because your own test passes: say what you did NOT verify.
 
 ## skills/
-- `skill.reproduce` (skills/reproduce.md): write a failing test for the issue before changing code; how to investigate.
-- `skill.choose-tests` (skills/choose-tests.md): pick which tests to run, and when to stop.
-- `skill.ready` (skills/ready.md): the rule for calling a patch ready, and what to write in verdict.json.
+- `skill.reproduce` (skills/reproduce/SKILL.md): write a failing test for the issue before changing code; how to investigate.
+- `skill.choose-tests` (skills/choose-tests/SKILL.md): pick which tests to run, and when to stop.
+- `skill.ready` (skills/ready/SKILL.md): the rule for calling a patch ready, and what to write in verdict.json.
+- `skill.code-quality` (skills/code-quality/SKILL.md): the standard your change is judged against; read it before you say ready.
 
 ## companion/ (habits for any repository)
 - `companion.engineering` (companion/engineering.md): general rules for editing code. ALWAYS.

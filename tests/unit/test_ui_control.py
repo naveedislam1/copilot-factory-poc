@@ -210,7 +210,7 @@ def test_every_kit_file_and_folder_has_a_one_line_note() -> None:
 
     for rel in (
         "INDEX.md",
-        "skills/reproduce.md",
+        "skills/reproduce/SKILL.md",
         "knowledge/layout.md",
         "checks/lint.sh",
         "knowledge/new-lesson.md",
@@ -225,7 +225,7 @@ def test_every_kit_file_says_in_easy_words_which_step_uses_it() -> None:
 
     for rel in (
         "INDEX.md",
-        "skills/ready.md",
+        "skills/ready/SKILL.md",
         "checks/siblings.sh",
         "knowledge/layout.md",
         "knowledge/new-lesson.md",

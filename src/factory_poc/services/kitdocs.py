@@ -48,7 +48,7 @@ FILES: dict[str, dict[str, Any]] = {
         "changed": "Copied from the repository pack (kitseed.build). Lessons cannot change it.",
         "functions": ["kitseed.build"],
     },
-    "skills/reproduce.md": {
+    "skills/reproduce/SKILL.md": {
         "loop": INNER,
         "what": "How to start: restate the issue, find the code path, list every place that uses the broken value, write the "
         "smallest failing test. Step 1 of the work.",
@@ -57,20 +57,31 @@ FILES: dict[str, dict[str, Any]] = {
         "changed": "Fixed process. Lessons cannot change it (lessons.py only accepts companion/, knowledge/ and checks/).",
         "functions": ["driver.implement_prompt", "driver.gate_reproduce"],
     },
-    "skills/choose-tests.md": {
+    "skills/choose-tests/SKILL.md": {
         "loop": INNER,
         "what": "Which tests to run and when to stop: your new test, the whole test file of each edited module, then direct callers.",
         "used": f"Opened by the agent when it picks tests. The driver's G2 gate runs the nearby tests itself ({D}: measure).",
         "changed": "Fixed process. Not changed by lessons.",
         "functions": ["driver.measure"],
     },
-    "skills/ready.md": {
+    "skills/ready/SKILL.md": {
         "loop": INNER,
         "what": "The rule for calling a patch ready, and what to write in the verdict.",
         "used": f"The agent reads it before it says ready. The driver does not trust it: the verdict comes from the gates and the "
         f"review ({D}: Driver.run, verdict_tier).",
         "changed": "Fixed process. Not changed by lessons.",
         "functions": ["driver.Driver.run", "driver.verdict_tier"],
+    },
+    # Protocol 1.6: skills are folders with a SKILL.md (Warp factory layout, https://docs.warp.dev/factories/factory-skills);
+    # code-quality and its severities are adapted from Warp's default-blueprint code-quality and code-review skills.
+    "skills/code-quality/SKILL.md": {
+        "loop": INNER,
+        "what": "The standard a change is judged against: correctness, standards, complexity, comments, tests, security, "
+        "and the four severities the reviewer uses.",
+        "used": "Named in INDEX.md. The agent reads it before it says ready, and the review step judges the diff against it "
+        f"({D}: review_prompt, gate_review).",
+        "changed": "Fixed process. Not changed by lessons.",
+        "functions": ["driver.review_prompt", "driver.gate_review"],
     },
     "companion/engineering.md": {
         "loop": BOTH,
@@ -220,15 +231,22 @@ SIMPLE = {
         "A small settings file: where this repository keeps its source, tests and docs.",
         "Step 3 and step 4: every check script reads it",
     ),
-    "skills/reproduce.md": (
+    "skills/reproduce/SKILL.md": (
         "How to start: prove the bug with a failing test first.",
         "Step 3 Implement (checked in step 4, gate G1)",
     ),
-    "skills/choose-tests.md": (
+    "skills/choose-tests/SKILL.md": (
         "Which tests to run so you do not run too few or too many.",
         "Step 3 Implement (the driver runs them in step 4, gate G2)",
     ),
-    "skills/ready.md": ("When you may say the patch is ready.", "Step 3 Implement, just before finishing"),
+    "skills/ready/SKILL.md": (
+        "When you may say the patch is ready.",
+        "Step 3 Implement, just before finishing",
+    ),
+    "skills/code-quality/SKILL.md": (
+        "The standard your change is judged against, and the severities a reviewer uses.",
+        "Step 3 Implement and step 5 Review",
+    ),
     "companion/engineering.md": (
         "Good habits for editing any code: copy the style, add tests, fix the cause not the symptom.",
         "Step 1 Plan and step 3 Implement. Step 6 Learn may add to it",

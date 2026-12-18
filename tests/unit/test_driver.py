@@ -420,6 +420,29 @@ def test_reviewer_approval_needs_every_checklist_answer_true(world):
     assert d.gate_review(world)["status"] == "fail"
 
 
+def test_reviewer_severities_decide_approval(world):
+    world.scratch.mkdir(parents=True, exist_ok=True)
+    review = world.scratch / "review.json"
+    checks = dict.fromkeys(d.CHECKLIST, True)
+    base = {"approved": True, "checks": checks, "reasons": ["fine"]}
+    nit = {"severity": "nit", "file": "a.py", "line": 3, "problem": "name", "fix": "rename"}
+    review.write_text(json.dumps({**base, "findings": [nit]}))
+    assert d.gate_review(world)["status"] == "pass"  # suggestions and nits never block
+    bad = {"severity": "Important", "file": "a.py", "line": 9, "problem": "caller missed", "fix": "update it"}
+    review.write_text(json.dumps({**base, "findings": [nit, bad]}))
+    g = d.gate_review(world)
+    assert g["status"] == "fail" and not g["approved"]
+    assert "caller missed" in g["detail"] and "withdrawn" in g["detail"]
+    review.write_text(json.dumps({**base, "unexamined": ["security"]}))
+    g = d.gate_review(world)
+    assert g["status"] == "pass" and "not examined by the reviewer: security" in g["detail"]
+
+
+def test_review_prompt_asks_for_findings_and_names_the_skill() -> None:
+    p = " ".join(d.review_prompt("i", "", {}, "", "", "/r").split())
+    assert "code-quality/SKILL.md" in p and '"findings"' in p and "unexamined" in p
+
+
 def test_new_prompts_name_the_harness_checks_and_the_checklist() -> None:
     impl = " ".join(d.implement_prompt("issue", "/testbed", "", indep=True).split())
     assert "Existing tests changed:" in impl and "ORIGINAL versions" in impl

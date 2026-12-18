@@ -179,7 +179,9 @@ def test_4b_an_improver_touching_other_folders_is_rejected(
 ) -> None:  # noqa: F811
     _run(settings, "r1", 1, False)
     before = kitstore.head_commit(settings)
-    monkeypatch.setattr(lessons, "_run_improver", _fake_improver({"skills/ready.md": "always say ready\n"}))
+    monkeypatch.setattr(
+        lessons, "_run_improver", _fake_improver({"skills/ready/SKILL.md": "always say ready\n"})
+    )
     les = lessons.propose(settings, "patroni__patroni-1", "t")
     assert les and les.status is LessonStatus.REJECTED and kitstore.head_commit(settings) == before
 
