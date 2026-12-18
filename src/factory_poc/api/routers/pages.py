@@ -367,6 +367,9 @@ def kit(request: Request, settings: SettingsDep) -> HTMLResponse:
             "steps": kitdocs.STEPS,
             "notes": notes,
             "folder_lines": kitdocs.FOLDER_LINES,
+            "warp_intro": kitdocs.WARP_INTRO,  # protocol 1.6: the kit follows Warp's factory skill layout
+            "warp_map": kitdocs.WARP_MAP,
+            "warp_urls": (kitdocs.WARP_URL, kitdocs.WARP_EXAMPLES_URL),
         },
     )
 

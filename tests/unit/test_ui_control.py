@@ -87,6 +87,13 @@ def test_kit_viewer_cannot_leave_the_kit(client: TestClient) -> None:
         assert client.get("/api/kit/file", params={"path": bad}).status_code == 404
 
 
+def test_kit_page_says_it_follows_warp_factories(client: TestClient) -> None:
+    html = client.get("/kit").text
+    assert "Same as Warp factories" in html and "docs.warp.dev/factories/factory-skills" in html
+    note = client.get("/api/kit/file", params={"path": "skills/a.md"}).json()["about"]
+    assert "Warp" in note["warp"]  # every file under skills/ carries the Warp layout note
+
+
 def test_every_page_renders_on_an_empty_install(client: TestClient) -> None:
     for url in ("/", "/tasks", "/runs", "/experiment", "/kit", "/jobs", "/system"):
         assert client.get(url).status_code == 200, url

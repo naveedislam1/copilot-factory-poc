@@ -23,6 +23,52 @@ OVERVIEW = [
     f"becomes the next kit version ({L}: approve). skills/ and profile.env are never changed by it.",
 ]
 
+# Protocol 1.6: the kit follows Warp's factory layout for skills, and its reviewer severities. This block feeds the
+# "Same as Warp" card on the Kit page and the "Same as Warp" row in a file's note. Sources:
+# https://docs.warp.dev/factories/factory-skills and https://github.com/warpdotdev/warp-factory-examples
+WARP_URL = "https://docs.warp.dev/factories/factory-skills"
+WARP_EXAMPLES_URL = "https://github.com/warpdotdev/warp-factory-examples"
+WARP_INTRO = (
+    "Skills are laid out the way Warp's factories lay them out: one folder per skill, with a SKILL.md that has a name and a "
+    "description at the top. The reviewer's severities (critical, important, suggestion, nit) and the standard it judges "
+    "against come from Warp's default code-review and code-quality skills, adapted to an automated bug-fix run."
+)
+# (our item, the Warp equivalent, what is the same or different)
+WARP_MAP = [
+    ("skills/<name>/SKILL.md", "skills/<name>/SKILL.md", "Same layout and same name/description header."),
+    (
+        "INDEX.md lists each skill",
+        "Warp finds any folder that holds a SKILL.md",
+        "Different: the agent reads INDEX.md first, so a skill must be listed there.",
+    ),
+    (
+        "skills/code-quality",
+        "code-quality skill",
+        "Adapted: same dimensions (correctness, standards, complexity, comments, tests, security), shorter.",
+    ),
+    (
+        "Reviewer findings and severities (G5)",
+        "code-review skill",
+        "Adapted: critical and important block; suggestion and nit do not; 'unexamined' is never counted as clean.",
+    ),
+    (
+        "checks/*.sh",
+        "scripts beside a skill",
+        "Different: our checks live in one folder and the driver also runs them as gates.",
+    ),
+    (
+        "Improver edits companion/, knowledge/, checks/",
+        "self-improvement agent opens PRs",
+        "Different: ours may not change skills/; a human approves each lesson.",
+    ),
+    (
+        "Not used",
+        "scoping gates, spec approval, duplicate-work search, UI proof",
+        "A benchmark run has no user to ask and no UI.",
+    ),
+]
+WARP_FILE = "Same layout as Warp's factory skills: skills/<name>/SKILL.md with a name and description header (docs.warp.dev/factories/factory-skills)."
+
 FILES: dict[str, dict[str, Any]] = {
     "INDEX.md": {
         "loop": INNER,
@@ -304,8 +350,9 @@ def _simple(rel: str) -> dict[str, str]:
 
 def about(rel: str) -> dict[str, Any]:
     """The note for one kit file: loop, what it is, who reads it, who changes it, and the functions involved."""
+    warp = {"warp": WARP_FILE} if rel.startswith("skills/") else {}
     if rel in FILES:
-        return {**FILES[rel], **_simple(rel)}
+        return {**FILES[rel], **_simple(rel), **warp}
     top = rel.split("/", 1)[0]
     base = dict(
         FOLDER_DEFAULT.get(
@@ -314,13 +361,13 @@ def about(rel: str) -> dict[str, Any]:
     )
     if rel in PACK:
         base["what"] = PACK[rel]
-    return {**base, **_simple(rel)}
+    return {**base, **_simple(rel), **warp}
 
 
 # One line for each folder of the kit, shown under its heading on the Kit page.
 FOLDER_LINES = {
     "top": "Entry files: INDEX.md (what to read first), README.md and profile.env (where this repository keeps source and tests).",
-    "skills": "How to work: investigate, choose tests, decide a patch is ready. Fixed process; lessons cannot change it.",
+    "skills": "How to work: investigate, choose tests, decide a patch is ready, the code-quality standard. One folder per skill (SKILL.md), as in Warp factories. Fixed process; lessons cannot change it.",
     "companion": "General habits for any repository. The improver may add to it.",
     "knowledge": "Facts about this repository: layout, tests, config, the HA loop, slots, earlier cases. The improver may add notes.",
     "checks": "Small scripts the agent and the driver run on the patch (nearby tests, source only, lint, siblings). A lesson may add or edit one.",

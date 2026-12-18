@@ -7,6 +7,9 @@
 <div class="stat"><b>{{ kit.files.values()|map('length')|sum }}</b> files</div></div>
 <div class="card" style="margin:10px 0"><b>How the kit is used</b><ul style="margin:6px 0 0">{% for t in overview %}<li>{{ t }}</li>{% endfor %}</ul></div>
 <div class="card" style="margin:10px 0"><b>The steps of one run, and where the kit is used</b><table>{% for n,l,t in steps %}<tr><td style="white-space:nowrap"><b>{{ n }}</b></td><td class="muted">{{ l }}</td><td>{{ t }}</td></tr>{% endfor %}</table></div>
+<div class="card" style="margin:10px 0"><b>Same as Warp factories</b><p style="margin:6px 0">{{ warp_intro }}</p>
+<table><tr><th style="text-align:left">Our kit</th><th style="text-align:left">Warp factory</th><th style="text-align:left">Same or different</th></tr>{% for a,b,c in warp_map %}<tr><td>{{ a }}</td><td>{{ b }}</td><td class="muted">{{ c }}</td></tr>{% endfor %}</table>
+<p class="muted" style="margin:6px 0 0">Source: <a href="{{ warp_urls[0] }}">Warp factory skills</a>, <a href="{{ warp_urls[1] }}">warp-factory-examples</a>.</p></div>
 <p class="muted">Mounted read-only into each factory run at this commit. The number beside an item is how many runs have loaded it.</p>
 <div class="cols" style="margin-top:12px">
 <div>{% for group in ['top','skills','companion','knowledge','checks'] %}{% if kit.files[group] %}<h2 style="margin-top:6px">{{ group if group != 'top' else 'index' }}</h2>
@@ -15,7 +18,7 @@
 <div><h2 style="margin-top:6px" id="fn">Select a file</h2><div id="about" class="card" style="display:none;margin:0 0 8px"></div><pre id="body" style="max-height:640px">Click a file on the left.</pre></div></div>
 <script>function aboutBox(a){const b=document.getElementById('about');if(!a){b.style.display='none';return}
 const row=(k,v)=>v?'<tr><th style="text-align:left;white-space:nowrap;vertical-align:top;width:110px">'+k+'</th><td>'+esc(v)+'</td></tr>':'';
-b.innerHTML='<table>'+row('In simple words',a.simple)+row('Used at step',a.step)+row('Used in',a.loop)+row('Technical',a.what)+row('Who reads it',a.used)+row('Who changes it',a.changed)+row('Functions',(a.functions||[]).join(', '))+'</table>';b.style.display='block'}
+b.innerHTML='<table>'+row('In simple words',a.simple)+row('Used at step',a.step)+row('Used in',a.loop)+row('Technical',a.what)+row('Who reads it',a.used)+row('Who changes it',a.changed)+row('Same as Warp',a.warp)+row('Functions',(a.functions||[]).join(', '))+'</table>';b.style.display='block'}
 async function show(p){document.getElementById('fn').textContent=p;try{const d=await api('GET','/api/kit/file?path='+encodeURIComponent(p));document.getElementById('body').textContent=d.text;aboutBox(d.about)}catch(e){document.getElementById('body').textContent=e.message}}
 const qf=new URLSearchParams(location.search).get('file');if(qf)show(qf)</script>
 {% endif %}{% endblock %}
