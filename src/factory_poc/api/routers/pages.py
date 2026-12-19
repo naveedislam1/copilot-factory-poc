@@ -370,6 +370,12 @@ def kit(request: Request, settings: SettingsDep) -> HTMLResponse:
             "warp_intro": kitdocs.WARP_INTRO,  # protocol 1.6: the kit follows Warp's factory skill layout
             "warp_map": kitdocs.WARP_MAP,
             "warp_why": kitdocs.WARP_WHY,
+            "start_here": kitdocs.START_HERE,  # plain-language cards for readers who are not programmers
+            "glossary": kitdocs.GLOSSARY,
+            "gates": kitdocs.GATES,
+            "gates_note": kitdocs.GATES_NOTE,
+            "patroni_intro": kitdocs.PATRONI_INTRO,
+            "patroni_terms": kitdocs.PATRONI_TERMS,
             "warp_urls": (kitdocs.WARP_URL, kitdocs.WARP_EXAMPLES_URL),
         },
     )

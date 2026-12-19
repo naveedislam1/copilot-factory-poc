@@ -11,7 +11,7 @@ from factory_poc.api.deps import get_settings
 from factory_poc.config import Settings
 from factory_poc.main import create_app
 from factory_poc.schemas.models import RunRecord, RunStatus
-from factory_poc.services import control, jobs, run_store
+from factory_poc.services import control, jobs, kitdocs, run_store
 
 
 @pytest.fixture
@@ -93,6 +93,16 @@ def test_kit_page_says_it_follows_warp_factories(client: TestClient) -> None:
     assert "Same as Warp factories" in html and "docs.warp.dev/factories/factory-skills" in html
     note = client.get("/api/kit/file", params={"path": "skills/a.md"}).json()["about"]
     assert "Warp" in note["warp"]  # every file under skills/ carries the Warp layout note
+
+
+def test_kit_page_explains_itself_to_a_non_technical_reader(client: TestClient) -> None:
+    html = client.get("/kit").text
+    for text in ("Start here (in plain words)", "The checks (gates) in plain words", "Patroni in plain words",
+                 "Words used on this page", "Split brain", "Independent tests pass"):  # fmt: skip
+        assert text in html
+    assert {g for g, *_ in kitdocs.GATES} == {f"G{i}" for i in range(1, 10)}
+    for rel in kitdocs.PACK:  # every Patroni page has an easy-words line
+        assert rel in kitdocs.SIMPLE_PACK
 
 
 def test_every_page_renders_on_an_empty_install(client: TestClient) -> None:

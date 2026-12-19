@@ -10,18 +10,181 @@ L = "services/lessons.py"
 K = "services/kitstore.py"
 
 # The two loops, in one place, so every note can say which one it belongs to.
-INNER = "Inner loop (one bug, inside the container)"
-OUTER = "Outer loop (across bugs, on the host)"
-BOTH = "Both loops"
+INNER = "While fixing one bug (inner loop)"
+OUTER = "Across bugs, learning (outer loop)"
+BOTH = "Both: fixing a bug and learning"
 
 OVERVIEW = [
-    "The kit is the Factory's notebook: a folder of notes and small scripts. Every run gets a read-only copy at /kit, at one "
-    f"recorded version, so a run always says which version it used ({A}: _factory_mounts).",
-    f"While fixing one bug (inner loop) the agent reads INDEX.md and the pages it points to, and runs the check scripts. "
-    f"The driver also runs some scripts itself as gates ({D}: Driver.run).",
-    f"After a bug stays unfixed (outer loop) the improver may add one note to companion/, knowledge/ or checks/. If approved, it "
-    f"becomes the next kit version ({L}: approve). skills/ and profile.env are never changed by it.",
+    "The kit is the Factory's notebook: a folder of notes, how-to guides and small checking tools. Every bug the AI tries to "
+    "fix gets a read-only copy of it, at one recorded version, so each run always says which version of the kit it used.",
+    "While the AI fixes one bug (the inner loop) it reads the table of contents (INDEX.md) and the pages that match the bug, "
+    "then runs the small checking tools on its own work. A separate program, the driver, also runs some of those tools itself "
+    "as pass-or-fail checks called gates.",
+    "After a bug stays unfixed (the outer loop) a second AI, the improver, may add one short note to companion/, knowledge/ or "
+    "checks/. A person approves it, and the kit becomes the next version (v1, v2 ...). The skills/ folder and profile.env are "
+    "never changed by it.",
 ]
+
+# For a reader who is not a programmer: what this page is, in a few plain sentences.
+START_HERE = [
+    (
+        "What is the kit?",
+        "Think of the folder a new engineer gets in their first week: a table of contents, how-to guides, "
+        "good habits, facts about the code, and small tools that check your work. The AI agent gets this folder for every bug.",
+    ),
+    (
+        "Why does it exist?",
+        "The experiment asks one question: does giving an AI this folder help it fix more bugs than the "
+        "same AI without it? The score is decided by hidden tests the AI never sees.",
+    ),
+    (
+        "How does it grow?",
+        "When the AI fails a bug, a second AI (the improver) may write one short note. A person approves "
+        "it, and the folder becomes the next version. We then check whether later bugs are fixed more often.",
+    ),
+    (
+        "What are the bugs in?",
+        "A program called Patroni. It keeps a PostgreSQL database running when a server breaks. "
+        "See the Patroni card below for the words that come up.",
+    ),
+    (
+        "How to read this page",
+        "The list on the left shows every file in the kit. Click one to read, on the right, what it "
+        "says and a plain explanation of who uses it and when.",
+    ),
+]
+
+# Words used on this page, in easy language. (term, meaning)
+GLOSSARY = [
+    ("Agent", "The AI that tries to fix the bug. It reads the kit and edits the code."),
+    (
+        "Driver",
+        "A fixed program that runs the steps in order, calls the AI, and runs the checks. The AI cannot change it.",
+    ),
+    ("Bug report (issue)", "The written description of a problem. It is all the AI is told."),
+    ("Patch", "The set of code changes the AI makes. It is what gets graded."),
+    (
+        "Hidden tests",
+        "Tests the AI never sees. They decide whether the patch really fixed the bug. This is the score.",
+    ),
+    (
+        "Test",
+        "A small program that checks the code does what it should. A good fix has one that fails before and passes after.",
+    ),
+    (
+        "Gate",
+        "A pass-or-fail check on the patch. The patch is only called ready if the blocking gates pass (see the gates card).",
+    ),
+    ("Reviewer", "A second AI that reads the patch with fresh eyes and answers a checklist."),
+    ("Repair", "A second or third try after a gate fails. At most two repairs per bug."),
+    ("Skill", "A short how-to guide, such as how to prove a bug with a failing test first."),
+    (
+        "Check script",
+        "A small tool that checks the AI's work, for example which tests to run or whether other files use the same names.",
+    ),
+    (
+        "Lesson",
+        "One short note the improver writes after a failure, so later bugs go better. A person must approve it.",
+    ),
+    ("Improver", "The AI that writes lessons from failed runs."),
+    ("Kit version (v0, v1 ...)", "v0 is the starting kit. Each approved lesson makes the next version."),
+    ("Inner loop", "What happens inside one bug: plan, write tests, fix, check, review."),
+    ("Outer loop", "What happens across bugs: learn from failures and update the kit."),
+    (
+        "Protocol version",
+        "The rules of the experiment. A change to the rules gets a new number (now 1.6), so results are never mixed.",
+    ),
+    ("Credit", "What a Copilot call costs. About 100 credits is one US dollar."),
+]
+
+# What the G-numbers on this page mean, in plain words. (gate, name, meaning, blocks?)
+GATES = [
+    (
+        "G1",
+        "Proof test",
+        "The AI added a test that fails on the old code and passes on the fixed code. This proves it really reproduced the bug.",
+        "blocks",
+    ),
+    ("G2", "Nearby tests pass", "The existing tests for the files it changed still pass.", "blocks"),
+    ("G3", "Only the right files", "It changed only source code, tests or docs, and nothing else.", "blocks"),
+    ("G4", "Style check", "The code follows the project's formatting rules. A warning only.", "advice only"),
+    (
+        "G5",
+        "Reviewer approves",
+        "A second AI answers a six-question checklist and lists problems as critical, important, suggestion or nit. Critical or important problems block.",
+        "blocks",
+    ),
+    ("G6", "Root cause written", "The AI explained, in a few sentences, why the bug happened.", "blocks"),
+    (
+        "G7",
+        "Other places checked",
+        "The AI named the other places that use the changed code and decided, with a reason, whether each needs the same fix.",
+        "blocks",
+    ),
+    (
+        "G8",
+        "Old tests still agree",
+        "Existing tests the AI edited still pass in their original form, unless the issue itself says the old behaviour was wrong.",
+        "blocks",
+    ),
+    (
+        "G9",
+        "Independent tests pass",
+        "Tests written by a separate AI from the bug report alone must pass on the fix (blocks since protocol 1.5).",
+        "blocks",
+    ),
+]
+GATES_NOTE = (
+    "A patch is called ready only when every blocking gate passed on the first attempt and the AI kept its own plan. "
+    "After repairs it is marked unverified and needs a person to look. The real score is still the hidden tests, "
+    "never the gates."
+)
+
+# Patroni in plain words, because the kit's knowledge pages assume it. (term, meaning)
+PATRONI_INTRO = (
+    "Patroni is a program that keeps a PostgreSQL database available. It runs one copy of the database as the leader "
+    "(it takes the writes) and others as replicas (live copies). If the leader fails, Patroni quickly promotes a replica "
+    "so the service keeps working. Keeping a service available like this is called HA, high availability."
+)
+PATRONI_TERMS = [
+    ("HA (high availability)", "Keeping the database running even when a server breaks. Patroni's main job."),
+    ("Leader (primary)", "The one database copy that accepts changes. Only one may exist at a time."),
+    ("Replica", "A live copy that follows the leader and can take over."),
+    (
+        "DCS",
+        "A shared notice board (etcd, Consul, ZooKeeper, Kubernetes) where the servers agree who the leader is.",
+    ),
+    (
+        "Leader key",
+        "A note on the DCS that says who the leader is. The leader must keep renewing it, or it expires.",
+    ),
+    (
+        "Failover / switchover",
+        "Failover is an automatic leader change after a failure. Switchover is a planned, manual one.",
+    ),
+    (
+        "Split brain",
+        "Two servers both believing they are the leader. It can corrupt data, and Patroni's design prevents it.",
+    ),
+    (
+        "The HA loop",
+        "Every few seconds each server checks the cluster and decides one action: renew the key, follow, or run an election.",
+    ),
+    (
+        "Synchronous replication",
+        "A replica must confirm each write before it counts. Safer, but writes can wait if no replica answers.",
+    ),
+    ("Replication slot", "A bookmark that stops the leader throwing away data a replica still needs."),
+    ("Pause mode", "Switches off Patroni's automatic actions for maintenance."),
+    ("REST API", "A web address the program offers so tools and load balancers can ask a server its state."),
+    ("patronictl", "The command-line tool people use to list the cluster, switch leader or edit settings."),
+    (
+        "Dynamic config",
+        "Settings stored on the DCS and shared by the whole cluster, as opposed to a server's own file.",
+    ),
+    ("Python 3.6+", "Patroni still supports old Python, so the AI must not use newer language features."),
+]
+
 
 # Protocol 1.6: the kit follows Warp's factory layout for skills, and its reviewer severities. This block feeds the
 # "Same as Warp" card on the Kit page and the "Same as Warp" row in a file's note. Sources:
@@ -248,33 +411,48 @@ PACK = {
 }
 
 
+# The same pages in easy words, for the "In simple words" row. The technical line stays in PACK.
+SIMPLE_PACK = {
+    "knowledge/repo.md": "What Patroni is, the old Python versions it must keep working on, and the rules to follow when editing it.",
+    "knowledge/layout.md": "A map of the Patroni code: which file runs the leader election, which talks to PostgreSQL, which to the shared notice board.",
+    "knowledge/testing.md": "How to run Patroni's tests, and the ready-made fake databases and servers the tests use.",
+    "knowledge/config.md": "How Patroni reads its settings, from a file or from the shared notice board, and how it checks them.",
+    "knowledge/ha-loop.md": "How Patroni decides, every few seconds, who is leader, and what it does when the leader fails. The heart of the project.",
+    "knowledge/rest-api-ctl.md": "The web address and the command-line tool people use to ask about, or change, the cluster.",
+    "knowledge/slots.md": "Replication slots: bookmarks that keep a replica's data from being thrown away, and how they move on failover.",
+}
+
 # The steps of one run, in order, and what the kit does in each. Shown at the top of the Kit page.
 STEPS = [
     (
         "1. Plan",
-        "Inner",
-        "The agent reads INDEX.md and the knowledge pages for the area, then decides where the fix goes. It also gets the lessons that match the issue.",
+        "While fixing one bug",
+        "The AI reads the table of contents and the pages for the area, then decides where the fix belongs. It also gets any past lessons that match the bug.",
     ),
     (
         "2. Independent tests",
-        "Inner",
-        "A separate agent writes tests from the issue alone. It reads INDEX.md only to learn how this repository writes tests.",
+        "While fixing one bug",
+        "A separate AI writes tests from the bug report alone, so they are not shaped by the fix.",
     ),
     (
         "3. Implement",
-        "Inner",
-        "The agent reads INDEX.md, the skills, companion/engineering.md and cases.md, edits the code and runs the check scripts.",
+        "While fixing one bug",
+        "The AI reads the guides and habits, writes a failing test, fixes the cause, and runs the checking tools.",
     ),
     (
         "4. Gates",
-        "Inner",
-        "The driver runs the check scripts itself (nearby tests, source only, lint) and checks the other gates. A failed gate sends the agent back to repair.",
+        "While fixing one bug",
+        "The driver runs the pass-or-fail checks itself. A failed gate sends the AI back for a repair, up to twice.",
     ),
-    ("5. Review", "Inner", "A reviewer reads the patch. The kit is not used here."),
+    (
+        "5. Review",
+        "While fixing one bug",
+        "A second AI reads the patch and approves it or lists problems. The kit is not used here.",
+    ),
     (
         "6. Learn",
-        "Outer",
-        "If the bug stayed unfixed, the improver reads the evidence and may add one note to companion/, knowledge/ or checks/. Approved, it becomes the next kit version (v1, v2 ...).",
+        "After a bug stays unfixed",
+        "The improver may write one note into companion/, knowledge/ or checks/. A person approves it, and it becomes the next kit version.",
     ),
 ]
 
@@ -356,7 +534,7 @@ def _simple(rel: str) -> dict[str, str]:
     """The easy-words line and the run step for a file, falling back to its folder."""
     hit = SIMPLE.get(rel) or SIMPLE_FOLDER.get(rel.split("/", 1)[0])
     if rel in PACK:
-        hit = (PACK[rel], SIMPLE_FOLDER["knowledge"][1])
+        hit = (SIMPLE_PACK.get(rel, PACK[rel]), SIMPLE_FOLDER["knowledge"][1])
     return {"simple": hit[0], "step": hit[1]} if hit else {}
 
 
@@ -378,11 +556,11 @@ def about(rel: str) -> dict[str, Any]:
 
 # One line for each folder of the kit, shown under its heading on the Kit page.
 FOLDER_LINES = {
-    "top": "Entry files: INDEX.md (what to read first), README.md and profile.env (where this repository keeps source and tests).",
-    "skills": "How to work: investigate, choose tests, decide a patch is ready, the code-quality standard. One folder per skill (SKILL.md), as in Warp factories. Fixed process; lessons cannot change it.",
-    "companion": "General habits for any repository. The improver may add to it.",
-    "knowledge": "Facts about this repository: layout, tests, config, the HA loop, slots, earlier cases. The improver may add notes.",
-    "checks": "Small scripts the agent and the driver run on the patch (nearby tests, source only, lint, siblings). A lesson may add or edit one.",
+    "top": "The front of the kit: the table of contents (INDEX.md), a note for people (README.md) and a small settings file (profile.env).",
+    "skills": "Short how-to guides: how to start, which tests to run, when a patch is ready, and the quality standard. One folder per skill, the same layout as Warp factories. Fixed: lessons cannot change them.",
+    "companion": "Good habits for editing any code, whatever the project. The improver may add to it.",
+    "knowledge": "Facts about Patroni: where code lives, how tests run, settings, the HA loop, replication slots, the REST API, and notes on earlier cases. The improver may add notes.",
+    "checks": "Small tools that check the AI's work: nearby tests, source only, style, other places, old tests. A lesson may add or edit one.",
 }
 
 
