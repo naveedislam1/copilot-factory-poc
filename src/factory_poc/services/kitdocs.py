@@ -91,8 +91,8 @@ GLOSSARY = [
     ("Inner loop", "What happens inside one bug: plan, write tests, fix, check, review."),
     ("Outer loop", "What happens across bugs: learn from failures and update the kit."),
     (
-        "Protocol version",
-        "The rules of the experiment. A change to the rules gets a new number (now 1.6), so results are never mixed.",
+        "Experiment rules",
+        "The fixed rules of the experiment. A change to the rules is recorded as a new version, so results are never mixed.",
     ),
     ("Credit", "What a Copilot call costs. About 100 credits is one US dollar."),
 ]
@@ -130,7 +130,7 @@ GATES = [
     (
         "G9",
         "Independent tests pass",
-        "Tests written by a separate AI from the bug report alone must pass on the fix (blocks since protocol 1.5).",
+        "Tests written by a separate AI from the bug report alone must pass on the fix (blocks).",
         "blocks",
     ),
 ]
@@ -186,7 +186,7 @@ PATRONI_TERMS = [
 ]
 
 
-# Protocol 1.6: the kit follows Warp's factory layout for skills, and its reviewer severities. This block feeds the
+# The kit follows Warp's factory layout for skills, and its reviewer severities. This block feeds the
 # "Same as Warp" card on the Kit page and the "Same as Warp" row in a file's note. Sources:
 # https://docs.warp.dev/factories/factory-skills and https://github.com/warpdotdev/warp-factory-examples
 WARP_URL = "https://docs.warp.dev/factories/factory-skills"
@@ -225,6 +225,21 @@ WARP_MAP = [
         "Reviewer findings and severities (G5)",
         "code-review skill",
         "Adapted: critical and important block; suggestion and nit do not; 'unexamined' is never counted as clean.",
+    ),
+    (
+        "Prompt layout (implement and review prompts)",
+        "stage prompts: Outcome, Procedure, Outputs, Skills",
+        "Adapted: Outcome, Skills, Procedure, Outputs, Honesty, Boundaries. Skills are loaded by a general rule, not by a written path.",
+    ),
+    (
+        "Reviewer treats the change as claims to verify",
+        "adversarial review (untrusted author)",
+        "Same idea. Our reviewer also feeds the gates, and the hidden tests decide the score.",
+    ),
+    (
+        "Prompt, INDEX.md and skill repeat some method",
+        "procedures in the stage prompt, general rules in worker.md, playbooks in skills",
+        "Different, and open: Warp keeps each in one place. Removing our repeats changes agent behaviour, so it needs its own measured version.",
     ),
     (
         "checks/*.sh",
@@ -293,7 +308,7 @@ FILES: dict[str, dict[str, Any]] = {
         "changed": "Fixed process. Not changed by lessons.",
         "functions": ["driver.Driver.run", "driver.verdict_tier"],
     },
-    # Protocol 1.6: skills are folders with a SKILL.md (Warp factory layout, https://docs.warp.dev/factories/factory-skills);
+    # Skills are folders with a SKILL.md (Warp factory layout, https://docs.warp.dev/factories/factory-skills);
     # code-quality and its severities are adapted from Warp's default-blueprint code-quality and code-review skills.
     "skills/code-quality/SKILL.md": {
         "loop": INNER,

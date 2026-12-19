@@ -18,7 +18,7 @@ def test_default_repo_path_is_testbed() -> None:
 
 def test_implement_prompt_uses_the_given_path_and_testbed_is_unchanged() -> None:
     assert d.implement_prompt("ISSUE", "/testbed").startswith(
-        "Resolve the following issue in the repository at /testbed.\n\nWork like a careful engineer"
+        "Resolve the following issue in the repository at /testbed.\n\n## Outcome\n"
     )
     assert "at /work/repo.\n" in d.implement_prompt("ISSUE", "/work/repo")
     assert "/testbed" not in d.implement_prompt("ISSUE", "/work/repo")

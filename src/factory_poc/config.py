@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     factory_credits_total: int = 250
     factory_max_repairs: int = 2
     learn_only: list[str] = []  # practice learning on these tasks only (oldest first); empty = all tasks
-    factory_independent_tests: bool = True  # G9: tests from the issue alone (blocks, 1.5)
+    factory_independent_tests: bool = True  # G9: tests from the issue alone (blocks)
     run_cpus: str = ""
     run_memory: str = ""
     repo_path: str = "/testbed"  # where the task's code sits inside the container (set by the harness)

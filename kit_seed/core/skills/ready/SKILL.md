@@ -2,7 +2,7 @@
 name: ready
 description: The rule for calling a patch ready, and what to write in verdict.json.
 ---
-<!-- Moved to skills/<name>/SKILL.md in protocol 1.6 (Warp factory skill layout: https://docs.warp.dev/factories/factory-skills). Text unchanged. -->
+<!-- Laid out as skills/<name>/SKILL.md, the Warp factory skill layout ( https://docs.warp.dev/factories/factory-skills). Text unchanged. -->
 # skill.ready: when a patch is ready
 
 Ready means all of these are true:

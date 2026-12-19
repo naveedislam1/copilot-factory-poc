@@ -2,7 +2,7 @@
 name: reproduce
 description: Reproduce the bug with a failing test and investigate every place that uses the broken value before you change source.
 ---
-<!-- Moved to skills/<name>/SKILL.md in protocol 1.6 (Warp factory skill layout: https://docs.warp.dev/factories/factory-skills). Text unchanged. -->
+<!-- Laid out as skills/<name>/SKILL.md, the Warp factory skill layout ( https://docs.warp.dev/factories/factory-skills). Text unchanged. -->
 # skill.reproduce: reproduce before you fix, and investigate before you decide
 
 1. Restate the issue in one sentence: what input, what happens, what should happen.

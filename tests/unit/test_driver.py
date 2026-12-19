@@ -135,7 +135,7 @@ def test_good_run_is_ready_with_no_repairs(world, monkeypatch):
 def test_missing_test_fails_g1_then_repair_fixes_it(world, monkeypatch):
     ev = run(world, "needs_repair", monkeypatch)
     assert ev["first_failed_gate"] == "G1" and ev["repair_rounds"] == 1
-    # the checks pass in the end, but only after a repair: unverified, not called ready (protocol 1.1)
+    # the checks pass in the end, but only after a repair: unverified, not called ready
     assert ev["verdict"]["ready"] is False and ev["verdict"]["tier"] == "after_repair"
     assert "only after 1 repair round" in ev["verdict"]["reason"]
     assert ev["scorers"]["reviewer_objected"] is True
@@ -438,6 +438,20 @@ def test_reviewer_severities_decide_approval(world):
     assert g["status"] == "pass" and "not examined by the reviewer: security" in g["detail"]
 
 
+def test_prompts_follow_the_warp_layout() -> None:
+    impl = d.implement_prompt("issue", "/testbed")
+    heads = [
+        h
+        for h in ("## Outcome", "## Skills", "## Procedure", "## Outputs", "## Honesty", "## Boundaries")
+        if h in impl
+    ]
+    assert heads == ["## Outcome", "## Skills", "## Procedure", "## Outputs", "## Honesty", "## Boundaries"]
+    assert [impl.index(h) for h in heads] == sorted(impl.index(h) for h in heads)  # in that order
+    assert "/kit/skills/" not in impl  # skills are found through INDEX.md, never by a written path
+    rev = " ".join(d.review_prompt("i", "d", {}, "", "", "/r").split())
+    assert "someone you do not trust" in rev and "claims" in rev and "## Outputs" in rev
+
+
 def test_review_prompt_asks_for_findings_and_names_the_skill() -> None:
     p = " ".join(d.review_prompt("i", "", {}, "", "", "/r").split())
     assert "code-quality/SKILL.md" in p and '"findings"' in p and "unexamined" in p
@@ -501,7 +515,7 @@ def test_plan_prompt_and_pinned_repair():
     assert "earlier review already agreed on: right_layer" in d.review_prompt(
         "i", "", {}, "", "", "/r", ["right_layer"]
     )
-    assert "G9" in d.BLOCKING  # blocking since protocol 1.5
+    assert "G9" in d.BLOCKING  # G9 blocks
     again = d.repair_prompt("issue", ["G1"], {"G1": {"detail": "x"}}, "", ["right_layer"], ["G1"])
     assert "DIFFERENT place" in again and "KEEP it" not in again
     assert "DIFFERENT place" not in rep

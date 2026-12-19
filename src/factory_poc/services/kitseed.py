@@ -1,6 +1,6 @@
 """Build the starting kit (v0) for a repository from the generic core plus that repository's pack.
 
-Skills are folders (skills/<name>/SKILL.md), the layout Warp's factories use (protocol 1.6); copytree below
+Skills are folders (skills/<name>/SKILL.md), the layout Warp's factories use; copytree below
 copies them as they are, so adding a skill folder to kit_seed/core is all it takes (and one INDEX.md line).
 kit_seed/core holds everything that is true for any repository (process skills, general habits, the checks).
 kit_seed/repos/<name> holds what is true for one repository: its profile (profile.env, read by the checks),
