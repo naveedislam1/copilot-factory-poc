@@ -19,7 +19,7 @@ OVERVIEW = [
     "fix gets a read-only copy of it, at one recorded version, so each run always says which version of the kit it used.",
     "While the AI fixes one bug (the inner loop) it reads the table of contents (INDEX.md) and the pages that match the bug, "
     "then runs the small checking tools on its own work. A separate program, the driver, also runs some of those tools itself "
-    "as pass-or-fail checks called gates.",
+    "as pass-or-fail checks.",
     "After a bug stays unfixed (the outer loop) a second AI, the improver, may add one short note to companion/, knowledge/ or "
     "checks/. A person approves it, and the kit becomes the next version (v1, v2 ...). The skills/ folder and profile.env are "
     "never changed by it.",
@@ -30,7 +30,7 @@ PROJECT_SUMMARY = [
     (
         "What the project does",
         "It tests whether GitHub Copilot, wrapped in a factory, fixes real software bugs more often than Copilot alone. "
-        "The factory gives the AI a notebook (this kit), checks its work with pass-or-fail gates and a second reviewing AI, "
+        "The factory gives the AI a notebook (this kit), checks its work with pass-or-fail checks and a second reviewing AI, "
         "and learns from the bugs it fails.",
     ),
     (
@@ -57,6 +57,110 @@ PROJECT_SUMMARY = [
 
 # For a reader who is not a programmer: what this page is, in a few plain sentences.
 
+# Purpose of the page, in plain words. (heading, text)
+START_HERE = [
+    (
+        "What is the kit?",
+        "Think of the folder a new engineer gets in their first week: a table of contents, how-to guides, good habits, "
+        "facts about the code, and small tools that check your work. The AI agent gets this folder for every bug.",
+    ),
+    (
+        "Why does it exist?",
+        "The experiment asks one question: does giving an AI this folder help it fix more bugs than the same AI without "
+        "it? The score is decided by hidden tests the AI never sees.",
+    ),
+    (
+        "How does it grow?",
+        "When the factory gets a bug wrong, a second AI (the improver) may write one short note. A person approves it, and "
+        "the folder becomes the next version. We then check whether later bugs are fixed more often.",
+    ),
+    (
+        "What are the bugs in?",
+        "A program called Patroni. It keeps a PostgreSQL database running when a server breaks. See the Patroni card below "
+        "for the words that come up.",
+    ),
+    (
+        "How to read this page",
+        "The list on the left shows every file in the kit. Click one to read, on the right, what it says and a plain "
+        "explanation of who uses it and when.",
+    ),
+]
+
+# The two loops, step by step, in easy words. (step, what happens)
+LOOPS_INTRO = (
+    "The factory works in two loops. The inner loop is how it fixes one bug. The outer loop is how it learns from many "
+    "bugs and improves the kit."
+)
+INNER_STEPS = [
+    (
+        "1. Plan",
+        "A planner AI reads the bug report and the kit, then writes a short plan: where the fix belongs, what else "
+        "must change, and which test to write. It changes no code.",
+    ),
+    (
+        "2. Independent tests",
+        "A different AI writes a few tests from the bug report alone, without seeing any fix. Only tests "
+        "that fail on the old code are kept.",
+    ),
+    (
+        "3. Implement",
+        "The AI follows the plan: it writes a test that fails on the old code, fixes the cause, runs the nearby "
+        "tests, and writes down the root cause.",
+    ),
+    (
+        "4. Checks",
+        "The driver program runs the checks itself: the new test fails before the fix and passes after, nearby tests "
+        "pass, only code, tests and docs changed, the root cause is written, other places that use the change were named with a "
+        "reason, old tests still agree, and the independent tests pass.",
+    ),
+    (
+        "5. Review",
+        "A second AI, which has not seen the work, reads the bug report, the plan, the notes and the change. It treats "
+        "them as claims to verify, answers a six-point checklist and lists problems as critical, important, suggestion or nit. "
+        "A critical or important problem means not approved.",
+    ),
+    (
+        "6. Repair",
+        "Only if a check fails or the reviewer objects: the AI fixes the listed problems. At most two repairs, each "
+        "followed by the checks and the review again. If the same checks fail twice, it must choose a different place for the fix.",
+    ),
+    (
+        "7. Verdict and patch",
+        "The run ends with the patch and a verdict. It is called ready only if everything passed on the "
+        "first attempt and the AI kept its plan. The verdict never changes the score: the hidden tests decide.",
+    ),
+]
+CHECKS_PURPOSE = (
+    "Why there are checks and a review: a patch that looks right can still be wrong, so the factory asks for proof before it "
+    "calls a patch ready."
+)
+OUTER_STEPS = [
+    (
+        "1. Run the bug",
+        "The bug runs through the inner loop on the current kit version (v0 at the start). The hidden tests grade it.",
+    ),
+    ("2. Pick what to learn from", "Bugs the factory got wrong, or fixed only after repairs."),
+    (
+        "3. The improver reads the evidence",
+        "A second AI reads only what the agent could see: the bug report, the check results, "
+        "the root cause, the reviewer's notes and the files changed. Task ids are hidden. It never sees the hidden tests or the real fix.",
+    ),
+    (
+        "4. It writes one small lesson",
+        "One short note added to companion/, knowledge/ or checks/. It cannot change the skills.",
+    ),
+    (
+        "5. A guard checks for leaks",
+        "The lesson is rejected if it contains task ids, hidden test names or text copied from the real fix.",
+    ),
+    ("6. A person decides", "A person approves or rejects the lesson."),
+    (
+        "7. The next version",
+        "If approved, the kit becomes the next version (v1, v2 ...) and the next bug runs with it. Each bug is "
+        "tested on a kit built from earlier bugs only, before its own lesson is written.",
+    ),
+]
+
 # Words used on this page, in easy language. (term, meaning)
 GLOSSARY = [
     ("Agent", "The AI that tries to fix the bug. It reads the kit and edits the code."),
@@ -69,12 +173,8 @@ GLOSSARY = [
         "Hidden tests",
         "Tests the AI never sees. They decide whether the patch really fixed the bug. This is the score.",
     ),
-    (
-        "Gate",
-        "A pass-or-fail check on the patch. The patch is only called ready if the blocking gates pass (see the gates card).",
-    ),
     ("Reviewer", "A second AI that reads the patch with fresh eyes and answers a checklist."),
-    ("Repair", "A second or third try after a gate fails. At most two repairs per bug."),
+    ("Repair", "A second or third try after a check fails. At most two repairs per bug."),
     ("Skill", "A short how-to guide, such as how to prove a bug with a failing test first."),
     (
         "Lesson",
@@ -86,48 +186,6 @@ GLOSSARY = [
     ("Outer loop", "What happens across bugs: learn from failures and update the kit."),
 ]
 
-# What the G-numbers on this page mean, in plain words. (gate, name, meaning, blocks?)
-GATES = [
-    (
-        "G1",
-        "Proof test",
-        "The AI added a test that fails on the old code and passes on the fixed code. This proves it really reproduced the bug.",
-        "blocks",
-    ),
-    ("G2", "Nearby tests pass", "The existing tests for the files it changed still pass.", "blocks"),
-    ("G3", "Only the right files", "It changed only source code, tests or docs, and nothing else.", "blocks"),
-    ("G4", "Style check", "The code follows the project's formatting rules. A warning only.", "advice only"),
-    (
-        "G5",
-        "Reviewer approves",
-        "A second AI answers a six-question checklist and lists problems as critical, important, suggestion or nit. Critical or important problems block.",
-        "blocks",
-    ),
-    ("G6", "Root cause written", "The AI explained, in a few sentences, why the bug happened.", "blocks"),
-    (
-        "G7",
-        "Other places checked",
-        "The AI named the other places that use the changed code and decided, with a reason, whether each needs the same fix.",
-        "blocks",
-    ),
-    (
-        "G8",
-        "Old tests still agree",
-        "Existing tests the AI edited still pass in their original form, unless the issue itself says the old behaviour was wrong.",
-        "blocks",
-    ),
-    (
-        "G9",
-        "Independent tests pass",
-        "Tests written by a separate AI from the bug report alone must pass on the fix (blocks).",
-        "blocks",
-    ),
-]
-GATES_NOTE = (
-    "A patch is called ready only when every blocking gate passed on the first attempt and the AI kept its own plan. "
-    "After repairs it is marked unverified and needs a person to look. The real score is still the hidden tests, "
-    "never the gates."
-)
 
 # How the kit is specific to Patroni, for people who do not write code. Shown on the Kit page.
 SPECIFIC_INTRO = (
@@ -239,14 +297,14 @@ WARP_MAP = [
         "Adapted: similar dimensions (correctness, standards, complexity, comments, tests, security), shorter.",
     ),
     (
-        "Reviewer findings and severities (G5)",
+        "Reviewer findings and severities",
         "code-review skill",
         "Adapted: critical and important block; suggestion and nit do not; 'unexamined' is never counted as clean.",
     ),
     (
         "checks/*.sh",
         "scripts beside a skill",
-        "Different: our checks live in one folder and the driver also runs them as gates.",
+        "Different: our checks live in one folder and the driver also runs them as checks.",
     ),
     (
         "Improver edits companion/, knowledge/, checks/",
@@ -255,7 +313,7 @@ WARP_MAP = [
     ),
     (
         "Not used",
-        "scoping gates, spec approval, duplicate-work search, UI proof",
+        "scoping questions, spec approval, duplicate-work search, UI proof",
         "A benchmark run has no user to ask and no UI.",
     ),
 ]
@@ -291,21 +349,21 @@ FILES: dict[str, dict[str, Any]] = {
         "what": "How to start: restate the issue, find the code path, list every place that uses the broken value, write the "
         "smallest failing test. Step 1 of the work.",
         "used": "Named in INDEX.md ('Follow skill.reproduce'). The agent opens it during the implement step. "
-        f"The driver's G1 gate ({D}: gate_reproduce) then checks that the new test fails before the fix and passes after.",
+        f"The driver's check ({D}: gate_reproduce) then verifies that the new test fails before the fix and passes after.",
         "changed": "Fixed process. Lessons cannot change it (lessons.py only accepts companion/, knowledge/ and checks/).",
         "functions": ["driver.implement_prompt", "driver.gate_reproduce"],
     },
     "skills/choose-tests/SKILL.md": {
         "loop": INNER,
         "what": "Which tests to run and when to stop: your new test, the whole test file of each edited module, then direct callers.",
-        "used": f"Opened by the agent when it picks tests. The driver's G2 gate runs the nearby tests itself ({D}: measure).",
+        "used": f"Opened by the agent when it picks tests. The driver runs the nearby tests itself ({D}: measure).",
         "changed": "Fixed process. Not changed by lessons.",
         "functions": ["driver.measure"],
     },
     "skills/ready/SKILL.md": {
         "loop": INNER,
         "what": "The rule for calling a patch ready, and what to write in the verdict.",
-        "used": f"The agent reads it before it says ready. The driver does not trust it: the verdict comes from the gates and the "
+        "used": f"The agent reads it before it says ready. The driver does not trust it: the verdict comes from the checks and the "
         f"review ({D}: Driver.run, verdict_tier).",
         "changed": "Fixed process. Not changed by lessons.",
         "functions": ["driver.Driver.run", "driver.verdict_tier"],
@@ -369,21 +427,21 @@ FILES: dict[str, dict[str, Any]] = {
     "checks/nearby_tests.sh": {
         "loop": INNER,
         "what": "Runs the tests for the files you changed.",
-        "used": f"The agent runs it. The driver also runs it as gate G2 ({D}: kit_check, measure).",
+        "used": f"The agent runs it. The driver also runs it as a check ({D}: kit_check, measure).",
         "changed": "Outer loop: a lesson may edit or add scripts in checks/.",
         "functions": ["driver.kit_check", "driver.measure"],
     },
     "checks/source_only.sh": {
         "loop": INNER,
         "what": "Fails if the diff touches anything except source, tests and docs.",
-        "used": f"The agent runs it. The driver runs it as gate G3 ({D}: kit_check, measure).",
+        "used": f"The agent runs it. The driver runs it as a check ({D}: kit_check, measure).",
         "changed": "Outer loop: a lesson may edit it.",
         "functions": ["driver.kit_check", "driver.measure"],
     },
     "checks/lint.sh": {
         "loop": INNER,
         "what": "Runs the repository's linter on the changed files.",
-        "used": f"The agent runs it. The driver runs it as gate G4, which is advisory and never blocks ({D}: measure).",
+        "used": f"The agent runs it. The driver runs it as a check that is advisory and never blocks ({D}: measure).",
         "changed": "Outer loop: a lesson may edit it.",
         "functions": ["driver.kit_check", "driver.measure"],
     },
@@ -391,7 +449,7 @@ FILES: dict[str, dict[str, Any]] = {
         "loop": INNER,
         "what": "Lists other files that use the names you changed, so you can decide for each whether it needs the same change. "
         "It only lists; it never fails.",
-        "used": f"Run by the agent only. The driver's G7 gate ({D}: gate_siblings) does not run it: it checks that root_cause.md has an "
+        "used": f"Run by the agent only. The driver's check ({D}: gate_siblings) does not run it: it checks that root_cause.md has an "
         "'Other places checked:' line that names the other places.",
         "changed": "Outer loop: a lesson may edit it.",
         "functions": ["driver.gate_siblings"],
@@ -399,7 +457,7 @@ FILES: dict[str, dict[str, Any]] = {
     "checks/existing_tests.sh": {
         "loop": INNER,
         "what": "Lists the existing tests that already use the functions you changed. They must still pass unchanged.",
-        "used": f"Run by the agent only. The driver's G8 gate ({D}: gate_existing_tests) separately runs the original versions of "
+        "used": f"Run by the agent only. The driver's check ({D}: gate_existing_tests) separately runs the original versions of "
         "the existing tests the patch edited.",
         "changed": "Outer loop: a lesson may edit it.",
         "functions": ["driver.gate_existing_tests"],
@@ -432,7 +490,7 @@ FOLDER_DEFAULT: dict[str, dict[str, Any]] = {
     "checks": {
         "loop": INNER,
         "what": "A small script the agent runs on its own work. It reads profile.env.",
-        "used": "Run by the agent; the driver runs some scripts itself as gates (driver.kit_check).",
+        "used": "Run by the agent; the driver runs some scripts itself as checks (driver.kit_check).",
         "changed": "Outer loop: a lesson may add or edit it.",
         "functions": ["driver.kit_check"],
     },
@@ -486,9 +544,9 @@ STEPS = [
         "The AI reads the guides and habits, writes a failing test, fixes the cause, and runs the checking tools.",
     ),
     (
-        "4. Gates",
+        "4. Checks",
         "While fixing one bug",
-        "The driver runs the pass-or-fail checks itself. A failed gate sends the AI back for a repair, up to twice.",
+        "The driver runs the pass-or-fail checks itself. A failed check sends the AI back for a repair, up to twice.",
     ),
     (
         "5. Review",
@@ -515,11 +573,11 @@ SIMPLE = {
     ),
     "skills/reproduce/SKILL.md": (
         "How to start: prove the bug with a failing test first.",
-        "Step 3 Implement (checked in step 4, gate G1)",
+        "Step 3 Implement (checked in step 4)",
     ),
     "skills/choose-tests/SKILL.md": (
         "Which tests to run so you do not run too few or too many.",
-        "Step 3 Implement (the driver runs them in step 4, gate G2)",
+        "Step 3 Implement (the driver runs them in step 4)",
     ),
     "skills/ready/SKILL.md": (
         "When you may say the patch is ready.",
@@ -555,23 +613,23 @@ SIMPLE = {
     ),
     "checks/nearby_tests.sh": (
         "Runs the tests that sit next to the files you changed.",
-        "Step 3 (agent runs it) and step 4 (driver runs it, gate G2)",
+        "Step 3 (agent runs it) and step 4 (the driver runs it too)",
     ),
     "checks/source_only.sh": (
         "Fails if you touched something other than source, tests or docs.",
-        "Step 3 (agent) and step 4 (driver, gate G3)",
+        "Step 3 (agent) and step 4 (the driver too)",
     ),
     "checks/lint.sh": (
         "Runs the code style checker on your changes. It only warns.",
-        "Step 3 (agent) and step 4 (driver, gate G4, never blocks)",
+        "Step 3 (agent) and step 4 (the driver too, advice only)",
     ),
     "checks/siblings.sh": (
         "Lists other files that use the same names, so you do not fix only one of several places.",
-        "Step 3 Implement (the driver's G7 reads the notes the agent wrote)",
+        "Step 3 Implement (the driver reads the notes the agent wrote)",
     ),
     "checks/existing_tests.sh": (
         "Lists the old tests that cover the code you changed. They must keep passing.",
-        "Step 3 Implement (the driver runs the old tests in step 4, gate G8)",
+        "Step 3 Implement (the driver runs the old tests in step 4)",
     ),
     "checks/_profile.sh": (
         "A helper the other scripts load to find the source and test folders.",
@@ -586,7 +644,7 @@ SIMPLE_FOLDER = {
     "companion": ("General good habits.", "Step 1 Plan and step 3 Implement. Step 6 Learn may add to it"),
     "checks": (
         "A small script that checks the work.",
-        "Step 3 Implement and step 4 Gates. Step 6 Learn may add or edit one",
+        "Step 3 Implement and step 4 Checks. Step 6 Learn may add or edit one",
     ),
     "skills": ("A how-to for one part of the job.", "Step 3 Implement"),
 }

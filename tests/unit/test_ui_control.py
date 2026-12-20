@@ -99,15 +99,20 @@ def test_kit_page_explains_itself_to_a_non_technical_reader(client: TestClient) 
     expected = (
         "What this project is doing",
         "What the kit means",
-        "The checks (gates) in plain words",
+        "Start here (in plain words)",
+        "How the kit is used",
+        "The two loops, step by step",
+        "Inner loop: fixing one bug",
+        "Outer loop: learning across bugs",
         "Patroni in plain words",
         "How the kit is specific to Patroni",
         "Words used on this page",
-        "Independent tests pass",
     )
     for text in expected:
         assert text in html
-    assert {g for g, *_ in kitdocs.GATES} == {f"G{i}" for i in range(1, 10)}
+    assert [n.split(".")[0] for n, _ in kitdocs.INNER_STEPS] == [str(i) for i in range(1, 8)]
+    assert [n.split(".")[0] for n, _ in kitdocs.OUTER_STEPS] == [str(i) for i in range(1, 8)]
+    assert "gate" not in html.lower().replace("gate_", "")  # the Kit page no longer talks about gates
     for rel in kitdocs.PACK:  # every Patroni page has an easy-words line
         assert rel in kitdocs.SIMPLE_PACK
     for name in ("ha-change", "dcs-backends", "new-setting", "old-python"):  # and every Patroni skill
