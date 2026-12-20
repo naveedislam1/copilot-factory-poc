@@ -1,9 +1,14 @@
 # Kit index
 
-Read this file first. Then load the pages marked ALWAYS and any other page the task needs; say which items you loaded.
+Read this file first. Every path below is under `/kit`. Pages are plain files: read them with `cat`, do not guess from their names.
+Then read the pages marked ALWAYS and the pages for your issue's area; say which pages you read.
 
 ## Before you edit (do these every time)
-1. Load `companion.engineering`, `knowledge.repo` and `knowledge.cases` (ALWAYS). Look in `knowledge.cases` for an earlier case in the same area as your issue.
+1. Read the three ALWAYS pages now, in one command: `cat /kit/companion/engineering.md /kit/knowledge/repo.md /kit/knowledge/cases.md`.
+   Look in the cases page for an earlier case in the same area as your issue.
+   Then read the area page for your issue: the knowledge list below says "Open for ..." for each page, so pick the one that matches,
+   for example `cat /kit/knowledge/<page>.md`. Also read any skill below marked "read before" that matches the code you will change,
+   for example `cat /kit/skills/<name>/SKILL.md`.
    Also read `/out/relevant/RELEVANT.md`: the earlier lessons that match your issue by words (carry out their checks), and a short list of the other lessons (apply one only if its 'When' really fits your issue).
 2. Follow `skill.reproduce`. Do not stop at the first place that explains the symptom: first list every place that
    produces or uses the broken value (grep for the names; other backends, modes, runtime versions, callers).

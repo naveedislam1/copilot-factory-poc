@@ -104,3 +104,13 @@ def test_existing_tests_check_never_fails_without_a_match(tmp_path):
     (repo / "patroni/m.py").write_text("x = 2\n")
     out = sh(f"bash {kit}/checks/existing_tests.sh {repo}", repo)
     assert out.returncode == 0 and "none found by name" in out.stdout
+
+
+def test_index_gives_the_real_paths_of_the_always_pages(tmp_path):
+    """The agent skipped the ALWAYS pages when the index gave only ids: it must give a command with the paths."""
+    dest = tmp_path / "kit"
+    kitseed.build("patroni", dest)
+    index = (dest / "INDEX.md").read_text()
+    for page in ("/kit/companion/engineering.md", "/kit/knowledge/repo.md", "/kit/knowledge/cases.md"):
+        assert page in index and (dest / page.removeprefix("/kit/")).is_file()
+    assert "cat /kit/" in index and "skill.patroni-ha-change" in index
