@@ -98,7 +98,4 @@
 {% if m.lessons %}<table><tr><th>Lesson</th><th>From task</th><th>Status</th><th>Kit after</th><th>What it says</th></tr>
 {% for x in m.lessons %}<tr><td>{{ x.lesson_id }}</td><td><code>{{ (x.trigger_task_id or '').split('-')[-1] }}</code></td><td>{{ x.status }}</td><td>{{ x.kit_version_after or '' }}</td><td>{{ x.title }}</td></tr>{% endfor %}</table>
 {% else %}<p class="muted">No lessons yet.</p>{% endif %}
-
-<h2>Excluded runs</h2>
-{% if m.excluded_runs %}<table>{% for e in m.excluded_runs %}<tr><td><code>{{ e.run_id }}</code></td><td>{{ e.reason }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">None.</p>{% endif %}
 </div>{% endblock %}

@@ -4,3 +4,7 @@
 - `knowledge.slots` (knowledge/slots.md): replication slots. Open for slot or replication-source issues.
 - `knowledge.config` (knowledge/config.md): configuration, dynamic config, validation. Open for config, parameters, startup, joining a running postgres.
 - `knowledge.rest-api-ctl` (knowledge/rest-api-ctl.md): REST API and patronictl.
+- `skill.patroni-ha-change` (skills/patroni-ha-change/SKILL.md): read before you change ha.py, leader election, failover, pause or synchronous mode.
+- `skill.patroni-dcs-backends` (skills/patroni-dcs-backends/SKILL.md): read before you change a DCS backend or the DCS interface.
+- `skill.patroni-new-setting` (skills/patroni-new-setting/SKILL.md): read before you add or change a configuration setting.
+- `skill.patroni-old-python` (skills/patroni-old-python/SKILL.md): read before you use new Python syntax or library features in patroni/.

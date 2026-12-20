@@ -5,19 +5,21 @@
 {% else %}
 <div class="stats"><div class="stat">Version <b>{{ kit.version }}</b></div><div class="stat">Commit <b>{{ kit.commit }}</b></div>
 <div class="stat"><b>{{ kit.files.values()|map('length')|sum }}</b> files</div></div>
-<div class="card" style="margin:10px 0"><b>Start here (in plain words)</b><table>{% for q,t in start_here %}<tr><th style="text-align:left;white-space:nowrap;vertical-align:top;width:170px">{{ q }}</th><td>{{ t }}</td></tr>{% endfor %}</table></div>
+<div class="card" style="margin:10px 0"><b>What this project is doing</b> <span class="muted">(summary of the product requirements)</span><table>{% for q,t in project_summary %}<tr><th style="text-align:left;white-space:nowrap;vertical-align:top;width:170px">{{ q }}</th><td>{{ t }}</td></tr>{% endfor %}</table></div>
 <div class="card" style="margin:10px 0"><b>The checks (gates) in plain words</b><p class="muted" style="margin:4px 0">You will see G1 to G9 on the run pages and in the notes below.</p>
 <table>{% for g,n,t,b in gates %}<tr><td style="white-space:nowrap"><b>{{ g }}</b></td><td style="white-space:nowrap">{{ n }}</td><td>{{ t }}</td><td class="muted" style="white-space:nowrap">{{ b }}</td></tr>{% endfor %}</table>
 <p class="muted" style="margin:6px 0 0">{{ gates_note }}</p></div>
+<div class="card" style="margin:10px 0"><b>How the kit is specific to Patroni (in very simple words)</b><p style="margin:6px 0">{{ specific_intro }}</p>
+<table><tr><th style="text-align:left">What it holds</th><th style="text-align:left">Who it is for</th><th style="text-align:left">Where</th></tr>{% for a,b,c in specific_table %}<tr><td>{{ a }}</td><td class="muted">{{ b }}</td><td class="muted">{{ c }}</td></tr>{% endfor %}</table>
+<b style="display:block;margin-top:8px">How it works for one Patroni bug</b><ol style="margin:4px 0 0">{% for t in specific_steps %}<li>{{ t }}</li>{% endfor %}</ol>
+<p class="muted" style="margin:6px 0 0">{{ specific_other }}</p></div>
 <div class="card" style="margin:10px 0"><b>Patroni in plain words</b> <span class="muted">(the project the bugs come from)</span><p style="margin:6px 0">{{ patroni_intro }}</p>
 <details><summary>Patroni words used in the knowledge pages</summary><table>{% for a,b in patroni_terms %}<tr><th style="text-align:left;white-space:nowrap;vertical-align:top">{{ a }}</th><td>{{ b }}</td></tr>{% endfor %}</table></details></div>
 <details class="card" style="margin:10px 0"><summary><b>Words used on this page</b></summary><table>{% for a,b in glossary %}<tr><th style="text-align:left;white-space:nowrap;vertical-align:top">{{ a }}</th><td>{{ b }}</td></tr>{% endfor %}</table></details>
-<div class="card" style="margin:10px 0"><b>How the kit is used</b><ul style="margin:6px 0 0">{% for t in overview %}<li>{{ t }}</li>{% endfor %}</ul></div>
 <div class="card" style="margin:10px 0"><b>The steps of one run, and where the kit is used</b><table><tr><th style="text-align:left">Step</th><th style="text-align:left">When</th><th style="text-align:left">What happens</th></tr>{% for n,l,t in steps %}<tr><td style="white-space:nowrap"><b>{{ n }}</b></td><td class="muted">{{ l }}</td><td>{{ t }}</td></tr>{% endfor %}</table></div>
-<div class="card" style="margin:10px 0"><b>Same as Warp factories</b><p style="margin:6px 0">{{ warp_intro }}</p>
+<details class="card" style="margin:10px 0"><summary><b>Same as Warp factories</b></summary><p style="margin:6px 0">{{ warp_intro }}</p>
 <table><tr><th style="text-align:left">Our kit</th><th style="text-align:left">Warp factory</th><th style="text-align:left">Same or different</th></tr>{% for a,b,c in warp_map %}<tr><td>{{ a }}</td><td>{{ b }}</td><td class="muted">{{ c }}</td></tr>{% endfor %}</table>
-<b style="display:block;margin-top:8px">Why it is different, in simple words</b><ul style="margin:4px 0 0">{% for t in warp_why %}<li>{{ t }}</li>{% endfor %}</ul>
-<p class="muted" style="margin:6px 0 0">Source: <a href="{{ warp_urls[0] }}">Warp factory skills</a>, <a href="{{ warp_urls[1] }}">warp-factory-examples</a>.</p></div>
+<p class="muted" style="margin:6px 0 0">Source: <a href="{{ warp_urls[0] }}">Warp factory skills</a>, <a href="{{ warp_urls[1] }}">warp-factory-examples</a>.</p></details>
 <p class="muted">Mounted read-only into each factory run at this commit. The number beside an item is how many runs have loaded it.</p>
 <div class="cols" style="margin-top:12px">
 <div>{% for group in ['top','skills','companion','knowledge','checks'] %}{% if kit.files[group] %}<h2 style="margin-top:6px">{{ group if group != 'top' else 'index' }}</h2>

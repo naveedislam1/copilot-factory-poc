@@ -25,34 +25,37 @@ OVERVIEW = [
     "never changed by it.",
 ]
 
-# For a reader who is not a programmer: what this page is, in a few plain sentences.
-START_HERE = [
+# A short product summary for managers (the full document is docs/PRD.md). (heading, text)
+PROJECT_SUMMARY = [
     (
-        "What is the kit?",
-        "Think of the folder a new engineer gets in their first week: a table of contents, how-to guides, "
-        "good habits, facts about the code, and small tools that check your work. The AI agent gets this folder for every bug.",
+        "What the project does",
+        "It tests whether GitHub Copilot, wrapped in a factory, fixes real software bugs more often than Copilot alone. "
+        "The factory gives the AI a notebook (this kit), checks its work with pass-or-fail gates and a second reviewing AI, "
+        "and learns from the bugs it fails.",
     ),
     (
-        "Why does it exist?",
-        "The experiment asks one question: does giving an AI this folder help it fix more bugs than the "
-        "same AI without it? The score is decided by hidden tests the AI never sees.",
+        "What the kit means",
+        "The kit is the factory's notebook: guides, good habits, facts about the code and small checking tools. It is "
+        "versioned (v0, v1 ...), every bug gets a read-only copy, and each run records which version it used.",
     ),
     (
-        "How does it grow?",
-        "When the AI fails a bug, a second AI (the improver) may write one short note. A person approves "
-        "it, and the folder becomes the next version. We then check whether later bugs are fixed more often.",
+        "How it grows",
+        "When the AI fails a bug, a second AI (the improver) may write one short note. A person approves it, and the kit "
+        "becomes the next version. We then check whether later bugs are fixed more often.",
     ),
     (
-        "What are the bugs in?",
-        "A program called Patroni. It keeps a PostgreSQL database running when a server breaks. "
-        "See the Patroni card below for the words that come up.",
+        "How success is measured",
+        "Only by hidden tests the AI never sees, on real bugs from the open-source project Patroni, comparing the factory "
+        "with Copilot alone on the same bugs.",
     ),
     (
         "How to read this page",
-        "The list on the left shows every file in the kit. Click one to read, on the right, what it "
-        "says and a plain explanation of who uses it and when.",
+        "The list on the left shows every file in the kit. Click one to read it, with a plain explanation of who uses it "
+        "and when. The full product document is docs/PRD.md in the repository.",
     ),
 ]
+
+# For a reader who is not a programmer: what this page is, in a few plain sentences.
 
 # Words used on this page, in easy language. (term, meaning)
 GLOSSARY = [
@@ -61,15 +64,10 @@ GLOSSARY = [
         "Driver",
         "A fixed program that runs the steps in order, calls the AI, and runs the checks. The AI cannot change it.",
     ),
-    ("Bug report (issue)", "The written description of a problem. It is all the AI is told."),
     ("Patch", "The set of code changes the AI makes. It is what gets graded."),
     (
         "Hidden tests",
         "Tests the AI never sees. They decide whether the patch really fixed the bug. This is the score.",
-    ),
-    (
-        "Test",
-        "A small program that checks the code does what it should. A good fix has one that fails before and passes after.",
     ),
     (
         "Gate",
@@ -79,10 +77,6 @@ GLOSSARY = [
     ("Repair", "A second or third try after a gate fails. At most two repairs per bug."),
     ("Skill", "A short how-to guide, such as how to prove a bug with a failing test first."),
     (
-        "Check script",
-        "A small tool that checks the AI's work, for example which tests to run or whether other files use the same names.",
-    ),
-    (
         "Lesson",
         "One short note the improver writes after a failure, so later bugs go better. A person must approve it.",
     ),
@@ -90,11 +84,6 @@ GLOSSARY = [
     ("Kit version (v0, v1 ...)", "v0 is the starting kit. Each approved lesson makes the next version."),
     ("Inner loop", "What happens inside one bug: plan, write tests, fix, check, review."),
     ("Outer loop", "What happens across bugs: learn from failures and update the kit."),
-    (
-        "Experiment rules",
-        "The fixed rules of the experiment. A change to the rules is recorded as a new version, so results are never mixed.",
-    ),
-    ("Credit", "What a Copilot call costs. About 100 credits is one US dollar."),
 ]
 
 # What the G-numbers on this page mean, in plain words. (gate, name, meaning, blocks?)
@@ -140,6 +129,56 @@ GATES_NOTE = (
     "never the gates."
 )
 
+# How the kit is specific to Patroni, for people who do not write code. Shown on the Kit page.
+SPECIFIC_INTRO = (
+    "The kit has two layers. The first layer works for any software project. The second layer, the Patroni pack, holds "
+    "only what is true for Patroni. Think of a company handbook with a general part ('how we work here') and one "
+    "chapter for each team ('how the Patroni team works')."
+)
+# (what it holds, who it is for, in plain words, example files)
+SPECIFIC_TABLE = [
+    (
+        "How to start a fix: prove the bug with a failing test first",
+        "Any project",
+        "skills/reproduce, skills/choose-tests, skills/ready",
+    ),
+    ("The quality standard a change is judged against", "Any project", "skills/code-quality"),
+    ("Good habits for editing code", "Any project", "companion/engineering.md"),
+    (
+        "Small checking tools (nearby tests, other places, old tests, style)",
+        "Any project, but they read the Patroni settings file to find the code",
+        "checks/*.sh",
+    ),
+    (
+        "Where Patroni keeps its code, its tests, and which test and style commands to run",
+        "Patroni only",
+        "profile.env",
+    ),
+    (
+        "Facts about Patroni: the code map, how tests run, settings, the HA loop, replication slots, the REST API",
+        "Patroni only",
+        "knowledge/*.md",
+    ),
+    (
+        "Patroni's own checklists: changing the leader loop, the shared stores, a setting, old Python versions",
+        "Patroni only",
+        "skills/patroni-*",
+    ),
+]
+SPECIFIC_STEPS = [
+    "A bug report about Patroni arrives.",
+    "The AI reads the table of contents (INDEX.md). It always opens the general pages and the Patroni basics.",
+    "It opens only the Patroni pages that match the bug. A failover bug brings up the HA-loop page and the HA checklist. A settings bug brings up the settings page and the settings checklist.",
+    "The general guides tell it how to work: prove the bug first, choose tests, decide when it is done.",
+    "The Patroni checklists tell it where Patroni bugs usually hide, such as the other modes or the other storage backends it must also check.",
+    "The checking tools read the Patroni settings file, so they know where Patroni's code and tests are.",
+    "When the AI fails, the improver may add a note to the Patroni facts. The general layer stays the same.",
+]
+SPECIFIC_OTHER = (
+    "To use the factory on another project, add a folder for it next to the Patroni pack with its own facts, checklists "
+    "and settings file. The general layer is reused as it is, so no new factory is needed."
+)
+
 # Patroni in plain words, because the kit's knowledge pages assume it. (term, meaning)
 PATRONI_INTRO = (
     "Patroni is a program that keeps a PostgreSQL database available. It runs one copy of the database as the leader "
@@ -163,10 +202,6 @@ PATRONI_TERMS = [
         "Failover is an automatic leader change after a failure. Switchover is a planned, manual one.",
     ),
     (
-        "Split brain",
-        "Two servers both believing they are the leader. It can corrupt data, and Patroni's design prevents it.",
-    ),
-    (
         "The HA loop",
         "Every few seconds each server checks the cluster and decides one action: renew the key, follow, or run an election.",
     ),
@@ -175,14 +210,8 @@ PATRONI_TERMS = [
         "A replica must confirm each write before it counts. Safer, but writes can wait if no replica answers.",
     ),
     ("Replication slot", "A bookmark that stops the leader throwing away data a replica still needs."),
-    ("Pause mode", "Switches off Patroni's automatic actions for maintenance."),
     ("REST API", "A web address the program offers so tools and load balancers can ask a server its state."),
     ("patronictl", "The command-line tool people use to list the cluster, switch leader or edit settings."),
-    (
-        "Dynamic config",
-        "Settings stored on the DCS and shared by the whole cluster, as opposed to a server's own file.",
-    ),
-    ("Python 3.6+", "Patroni still supports old Python, so the AI must not use newer language features."),
 ]
 
 
@@ -196,50 +225,23 @@ WARP_INTRO = (
     "description at the top. The reviewer's severities (critical, important, suggestion, nit) and the standard it judges "
     "against come from Warp's default code-review and code-quality skills, adapted to an automated bug-fix run."
 )
-# Why the two differ, in easy words (shown on the Kit page under the table).
-WARP_WHY = [
-    "Warp's factory is a workplace for a team: several AI workers (triage, plan, code, review) and people who answer "
-    "questions, approve a plan and do the final merge. Its aim is to get real work done.",
-    "Our factory is a lab experiment: one script runs each bug alone, nobody is asked anything, and the answer is checked "
-    "against hidden tests the agent never sees. Its aim is to measure whether this setup fixes more bugs than plain Copilot.",
-    "So Warp trusts its workers and its people. We do not trust the agent: scripts check the work (a test that fails before "
-    "the fix and passes after, the old tests, other places that use the change), because we must know the fix is really right.",
-    "What we copied: one folder per skill, and the reviewer's labels (critical, important, suggestion, nit). What we left "
-    "out: asking the user, approving a plan before coding, looking for duplicate tickets, and screenshot or video proof. "
-    "Those need a person or a screen, and a benchmark run has neither.",
-]
 # (our item, the Warp equivalent, what is the same or different)
 WARP_MAP = [
     ("skills/<name>/SKILL.md", "skills/<name>/SKILL.md", "Same layout and same name/description header."),
     (
         "INDEX.md lists each skill",
-        "Warp finds any folder that holds a SKILL.md",
+        "Warp looks for skills/<name>/SKILL.md",
         "Different: the agent reads INDEX.md first, so a skill must be listed there.",
     ),
     (
         "skills/code-quality",
         "code-quality skill",
-        "Adapted: same dimensions (correctness, standards, complexity, comments, tests, security), shorter.",
+        "Adapted: similar dimensions (correctness, standards, complexity, comments, tests, security), shorter.",
     ),
     (
         "Reviewer findings and severities (G5)",
         "code-review skill",
         "Adapted: critical and important block; suggestion and nit do not; 'unexamined' is never counted as clean.",
-    ),
-    (
-        "Prompt layout (implement and review prompts)",
-        "stage prompts: Outcome, Procedure, Outputs, Skills",
-        "Adapted: Outcome, Skills, Procedure, Outputs, Honesty, Boundaries. Skills are loaded by a general rule, not by a written path.",
-    ),
-    (
-        "Reviewer treats the change as claims to verify",
-        "adversarial review (untrusted author)",
-        "Same idea. Our reviewer also feeds the gates, and the hidden tests decide the score.",
-    ),
-    (
-        "Prompt, INDEX.md and skill repeat some method",
-        "procedures in the stage prompt, general rules in worker.md, playbooks in skills",
-        "Different, and open: Warp keeps each in one place. Removing our repeats changes agent behaviour, so it needs its own measured version.",
     ),
     (
         "checks/*.sh",
@@ -318,6 +320,35 @@ FILES: dict[str, dict[str, Any]] = {
         f"({D}: review_prompt, gate_review).",
         "changed": "Fixed process. Not changed by lessons.",
         "functions": ["driver.review_prompt", "driver.gate_review"],
+    },
+    "skills/patroni-ha-change/SKILL.md": {
+        "loop": INNER,
+        "what": "Patroni only. What to check when a change touches the HA loop: which branch of the cycle, the other modes (pause, "
+        "failsafe, synchronous, manual failover), the returned strings the tests assert on, and both roles.",
+        "used": "Listed in INDEX.md from the Patroni pack. The agent reads it before changing ha.py, election or failover code.",
+        "changed": "Fixed process, written by hand. Lessons cannot change skills/.",
+        "functions": ["kitseed.build"],
+    },
+    "skills/patroni-dcs-backends/SKILL.md": {
+        "loop": INNER,
+        "what": "Patroni only. A change to the DCS interface or one backend needs the same look at every backend and its test file.",
+        "used": "Listed in INDEX.md from the Patroni pack. The agent reads it before changing a DCS backend.",
+        "changed": "Fixed process, written by hand. Lessons cannot change skills/.",
+        "functions": ["kitseed.build"],
+    },
+    "skills/patroni-new-setting/SKILL.md": {
+        "loop": INNER,
+        "what": "Patroni only. A setting needs the code, its default, validation, documentation and a test of its path.",
+        "used": "Listed in INDEX.md from the Patroni pack. The agent reads it before adding or changing a setting.",
+        "changed": "Fixed process, written by hand. Lessons cannot change skills/.",
+        "functions": ["kitseed.build"],
+    },
+    "skills/patroni-old-python/SKILL.md": {
+        "loop": INNER,
+        "what": "Patroni only. Patroni supports old Python versions, so newer syntax and library calls must not be used.",
+        "used": "Listed in INDEX.md from the Patroni pack. The agent reads it before using new Python features in patroni/.",
+        "changed": "Fixed process, written by hand. Lessons cannot change skills/.",
+        "functions": ["kitseed.build"],
     },
     "companion/engineering.md": {
         "loop": BOTH,
@@ -497,6 +528,22 @@ SIMPLE = {
     "skills/code-quality/SKILL.md": (
         "The standard your change is judged against, and the severities a reviewer uses.",
         "Step 3 Implement and step 5 Review",
+    ),
+    "skills/patroni-ha-change/SKILL.md": (
+        "Patroni only: a checklist for changing the code that decides who is the leader.",
+        "Step 3 Implement, when the bug is in the HA loop",
+    ),
+    "skills/patroni-dcs-backends/SKILL.md": (
+        "Patroni only: if you change one shared-store backend, check all the others.",
+        "Step 3 Implement, when the bug is in a shared-store backend",
+    ),
+    "skills/patroni-new-setting/SKILL.md": (
+        "Patroni only: a new setting needs its code, its check, its documentation and a test.",
+        "Step 3 Implement, when the bug is about a setting",
+    ),
+    "skills/patroni-old-python/SKILL.md": (
+        "Patroni only: use only Python features that old versions have.",
+        "Step 3 Implement, whenever code under patroni/ changes",
     ),
     "companion/engineering.md": (
         "Good habits for editing any code: copy the style, add tests, fix the cause not the symptom.",

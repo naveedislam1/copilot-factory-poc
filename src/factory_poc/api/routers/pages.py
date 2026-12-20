@@ -363,17 +363,19 @@ def kit(request: Request, settings: SettingsDep) -> HTMLResponse:
         {
             "nav": "kit",
             "kit": info,
-            "overview": kitdocs.OVERVIEW,
             "steps": kitdocs.STEPS,
             "notes": notes,
             "folder_lines": kitdocs.FOLDER_LINES,
             "warp_intro": kitdocs.WARP_INTRO,  # the kit follows Warp's factory skill layout
             "warp_map": kitdocs.WARP_MAP,
-            "warp_why": kitdocs.WARP_WHY,
-            "start_here": kitdocs.START_HERE,  # plain-language cards for readers who are not programmers
+            "project_summary": kitdocs.PROJECT_SUMMARY,  # the product summary for managers (docs/PRD.md)
             "glossary": kitdocs.GLOSSARY,
             "gates": kitdocs.GATES,
             "gates_note": kitdocs.GATES_NOTE,
+            "specific_intro": kitdocs.SPECIFIC_INTRO,
+            "specific_table": kitdocs.SPECIFIC_TABLE,
+            "specific_steps": kitdocs.SPECIFIC_STEPS,
+            "specific_other": kitdocs.SPECIFIC_OTHER,
             "patroni_intro": kitdocs.PATRONI_INTRO,
             "patroni_terms": kitdocs.PATRONI_TERMS,
             "warp_urls": (kitdocs.WARP_URL, kitdocs.WARP_EXAMPLES_URL),

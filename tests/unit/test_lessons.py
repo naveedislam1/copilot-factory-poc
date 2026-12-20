@@ -299,4 +299,4 @@ def test_every_kit_file_has_a_note(settings: Settings) -> None:
     assert got["about"]["loop"] == kitdocs.INNER and "driver.implement_prompt" in got["about"]["functions"]
     page = c.get("/kit").text
     assert "The steps of one run" in page and "In simple words" in page
-    assert "How the kit is used" in page and "aboutBox" in page
+    assert "What this project is doing" in page and "aboutBox" in page

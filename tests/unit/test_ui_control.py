@@ -89,7 +89,6 @@ def test_kit_viewer_cannot_leave_the_kit(client: TestClient) -> None:
 
 def test_kit_page_says_it_follows_warp_factories(client: TestClient) -> None:
     html = client.get("/kit").text
-    assert "Why it is different, in simple words" in html and "lab experiment" in html
     assert "Same as Warp factories" in html and "docs.warp.dev/factories/factory-skills" in html
     note = client.get("/api/kit/file", params={"path": "skills/a.md"}).json()["about"]
     assert "Warp" in note["warp"]  # every file under skills/ carries the Warp layout note
@@ -97,12 +96,22 @@ def test_kit_page_says_it_follows_warp_factories(client: TestClient) -> None:
 
 def test_kit_page_explains_itself_to_a_non_technical_reader(client: TestClient) -> None:
     html = client.get("/kit").text
-    for text in ("Start here (in plain words)", "The checks (gates) in plain words", "Patroni in plain words",
-                 "Words used on this page", "Split brain", "Independent tests pass"):  # fmt: skip
+    expected = (
+        "What this project is doing",
+        "What the kit means",
+        "The checks (gates) in plain words",
+        "Patroni in plain words",
+        "How the kit is specific to Patroni",
+        "Words used on this page",
+        "Independent tests pass",
+    )
+    for text in expected:
         assert text in html
     assert {g for g, *_ in kitdocs.GATES} == {f"G{i}" for i in range(1, 10)}
     for rel in kitdocs.PACK:  # every Patroni page has an easy-words line
         assert rel in kitdocs.SIMPLE_PACK
+    for name in ("ha-change", "dcs-backends", "new-setting", "old-python"):  # and every Patroni skill
+        assert kitdocs.about(f"skills/patroni-{name}/SKILL.md")["simple"].startswith("Patroni only")
 
 
 def test_every_page_renders_on_an_empty_install(client: TestClient) -> None:
