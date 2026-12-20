@@ -90,6 +90,10 @@ def test_kit_viewer_cannot_leave_the_kit(client: TestClient) -> None:
 def test_kit_page_says_it_follows_warp_factories(client: TestClient) -> None:
     html = client.get("/kit").text
     assert "Same as Warp factories" in html and "docs.warp.dev/factories/factory-skills" in html
+    assert all(
+        len(row) == 4 and row[3] for row in kitdocs.WARP_MAP
+    )  # every row says why it is the same or different
+    assert "Why" in html and "AI judge is an opinion" in html
     note = client.get("/api/kit/file", params={"path": "skills/a.md"}).json()["about"]
     assert "Warp" in note["warp"]  # every file under skills/ carries the Warp layout note
 

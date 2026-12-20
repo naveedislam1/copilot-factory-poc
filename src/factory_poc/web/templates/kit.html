@@ -20,8 +20,8 @@
 <details><summary>Patroni words used in the knowledge pages</summary><table>{% for a,b in patroni_terms %}<tr><th style="text-align:left;white-space:nowrap;vertical-align:top">{{ a }}</th><td>{{ b }}</td></tr>{% endfor %}</table></details></div>
 <details class="card" style="margin:10px 0"><summary><b>Words used on this page</b></summary><table>{% for a,b in glossary %}<tr><th style="text-align:left;white-space:nowrap;vertical-align:top">{{ a }}</th><td>{{ b }}</td></tr>{% endfor %}</table></details>
 <div class="card" style="margin:10px 0"><b>The steps of one run, and where the kit is used</b><table><tr><th style="text-align:left">Step</th><th style="text-align:left">When</th><th style="text-align:left">What happens</th></tr>{% for n,l,t in steps %}<tr><td style="white-space:nowrap"><b>{{ n }}</b></td><td class="muted">{{ l }}</td><td>{{ t }}</td></tr>{% endfor %}</table></div>
-<details class="card" style="margin:10px 0"><summary><b>Same as Warp factories</b></summary><p style="margin:6px 0">{{ warp_intro }}</p>
-<table><tr><th style="text-align:left">Our kit</th><th style="text-align:left">Warp factory</th><th style="text-align:left">Same or different</th></tr>{% for a,b,c in warp_map %}<tr><td>{{ a }}</td><td>{{ b }}</td><td class="muted">{{ c }}</td></tr>{% endfor %}</table>
+<details open class="card" style="margin:10px 0"><summary><b>Same as Warp factories</b></summary><p style="margin:6px 0">{{ warp_intro }}</p>
+<table><tr><th style="text-align:left">Our kit</th><th style="text-align:left">Warp factory</th><th style="text-align:left">Same or different</th><th style="text-align:left">Why</th></tr>{% for a,b,c,d in warp_map %}<tr><td>{{ a }}</td><td>{{ b }}</td><td style="white-space:nowrap"><b>{{ c }}</b></td><td class="muted">{{ d }}</td></tr>{% endfor %}</table>
 <p class="muted" style="margin:6px 0 0">Source: <a href="{{ warp_urls[0] }}">Warp factory skills</a>, <a href="{{ warp_urls[1] }}">warp-factory-examples</a>.</p></details>
 <p class="muted">Mounted read-only into each factory run at this commit. The number beside an item is how many runs have loaded it.</p>
 <div class="cols" style="margin-top:12px">

@@ -283,38 +283,66 @@ WARP_INTRO = (
     "description at the top. The reviewer's severities (critical, important, suggestion, nit) and the standard it judges "
     "against come from Warp's default code-review and code-quality skills, adapted to an automated bug-fix run."
 )
-# (our item, the Warp equivalent, what is the same or different)
+# (our item, the Warp equivalent, same or different, why)
 WARP_MAP = [
-    ("skills/<name>/SKILL.md", "skills/<name>/SKILL.md", "Same layout and same name/description header."),
+    (
+        "skills/<name>/SKILL.md, with a name and description at the top",
+        "skills/<name>/SKILL.md, with a name and description at the top",
+        "Same",
+        "A layout is only a convention, so we copied it: one folder per skill is easy to add, read and review.",
+    ),
     (
         "INDEX.md lists each skill",
         "Warp looks for skills/<name>/SKILL.md",
-        "Different: the agent reads INDEX.md first, so a skill must be listed there.",
+        "Different",
+        "The agent reads INDEX.md first, so a skill that is not listed there is never offered to it. Warp finds skills by their "
+        "folder. We could build the list from each skill's header the same way; it is not done yet.",
     ),
     (
         "skills/code-quality",
         "code-quality skill",
-        "Adapted: similar dimensions (correctness, standards, complexity, comments, tests, security), shorter.",
+        "Adapted",
+        "Shorter on purpose. We kept the dimensions that apply to an automated bug fix (correctness, standards, complexity, "
+        "comments, tests, security). A benchmark run has no pull request description and no screen to check.",
     ),
     (
-        "Reviewer findings and severities",
+        "The reviewer's findings and severities",
         "code-review skill",
-        "Adapted: critical and important block; suggestion and nit do not; 'unexamined' is never counted as clean.",
+        "Adapted",
+        "Warp's review is advice for a person. Here no person decides, so the reviewer's answer counts: a critical or important "
+        "problem means the patch is not approved. An area it did not examine is listed, never counted as fine.",
     ),
     (
-        "checks/*.sh",
+        "checks/*.sh in one folder",
         "scripts beside a skill",
-        "Different: our checks live in one folder and the driver also runs them as checks.",
+        "Different",
+        "Several skills share the same scripts, the driver calls them by name, and the improver may edit that folder. Moving "
+        "them would mean changing the driver, which is frozen.",
     ),
     (
-        "Improver edits companion/, knowledge/, checks/",
-        "self-improvement agent opens PRs",
-        "Different: ours may not change skills/; a human approves each lesson.",
+        "The driver and the skills are fixed; the improver may edit only companion/, knowledge/ and checks/",
+        "A self-improvement agent can propose changes to prompts, skills and application code, as pull requests",
+        "Different",
+        "We want to show that gains come from learned knowledge. If the learner could rewrite the method itself, a better "
+        "result could not be credited to learning. A person approves every lesson.",
+    ),
+    (
+        "The driver is frozen: its fingerprint is recorded, and a change gets a new rules version",
+        "The factory definition is a set of files that can be edited",
+        "Different",
+        "Results from different versions of the method must never be mixed, so every change is recorded.",
+    ),
+    (
+        "Hidden tests decide the score",
+        "Scorers: AI judges that rate each run",
+        "Different",
+        "Hidden tests are a fact, an AI judge is an opinion. An experiment needs the fact.",
     ),
     (
         "Not used",
         "scoping questions, spec approval, duplicate-work search, UI proof",
-        "A benchmark run has no user to ask and no UI.",
+        "Left out",
+        "A benchmark run has no user to ask and no UI to show.",
     ),
 ]
 WARP_FILE = "Same layout as Warp's factory skills: skills/<name>/SKILL.md with a name and description header (docs.warp.dev/factories/factory-skills)."
