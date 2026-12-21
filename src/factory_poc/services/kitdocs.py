@@ -326,19 +326,22 @@ SPECIFIC_TABLE = [
     ),
     (
         "Index",
-        "INDEX.md, the table of contents the AI reads first. It has a marker, {{REPO_INDEX}}.",
-        "INDEX.knowledge.md: ten lines about the Patroni pages and skills.",
-        "When the kit is built the ten lines replace the marker. That is how the AI learns the Patroni pages exist.",
+        "INDEX.md, the table of contents the AI reads first. Its first lines hold the rules that matter most, and it has "
+        "markers where the Patroni lines go.",
+        "INDEX.knowledge.md (ten lines about the Patroni pages and skills) and INDEX.essentials.md (the short Patroni "
+        "rules: old Python, the HA loop, the DCS backends, new settings).",
+        "When the kit is built these lines are placed in the markers. The AI always opens the index, so the most "
+        "important Patroni rules are in its first lines and do not depend on it opening more files.",
     ),
 ]
 SPECIFIC_STEPS = [
     "Build: the program copies the generic files, then the Patroni files on top, into one folder (the kit).",
-    "Merge: the ten Patroni lines go into the marker in INDEX.md (the table of contents).",
+    "Merge: the Patroni rules and the ten page and skill lines go into the markers in INDEX.md (the table of contents).",
     "Save and mount: the folder is saved as version v0 and mounted read-only (the AI can read it but not change it) at "
     "/kit in the AI's workspace.",
-    "The AI reads: it opens INDEX.md, then runs one command to read the three pages marked ALWAYS (the general habits, "
-    "the Patroni overview and the earlier cases). Then it reads the page for its bug's area, such as config.md for a "
-    "settings bug.",
+    "The AI reads: it opens INDEX.md, whose first lines already hold the most important general and Patroni rules. It "
+    "may then read the full pages (the general habits, the Patroni overview, the earlier cases and the four Patroni "
+    "skills) and the page for its bug's area, such as config.md for a settings bug.",
     "The checks use the profile: each script reads profile.env, so one lint.sh (the style check) runs flake8 for "
     "Patroni and could run another linter for another project.",
     "Learning: after a bug stays unfixed the improver (a second AI that writes lessons) may add one short lesson to "
@@ -468,7 +471,8 @@ FILES: dict[str, dict[str, Any]] = {
         "used": f"The implement prompt tells the agent to read it ({D}: implement_prompt). The independent-tests step reads it too, "
         f"for how tests are written ({D}: Driver.independent_tests).",
         "changed": "Built when the kit is created: services/kitseed.py: build joins the generic core with the repository pack's "
-        "INDEX.knowledge.md at the {{REPO_INDEX}} marker. Not changed by lessons.",
+        "INDEX.knowledge.md at the {{REPO_INDEX}} marker and its INDEX.essentials.md (the short rules at the top). Not changed "
+        "by lessons.",
         "functions": ["driver.implement_prompt", "kitseed.build", "kitseed.init_kit"],
     },
     "README.md": {

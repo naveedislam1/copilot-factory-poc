@@ -114,12 +114,16 @@ def test_index_gives_the_real_paths_of_the_always_pages(tmp_path):
     for page in ("/kit/companion/engineering.md", "/kit/knowledge/repo.md", "/kit/knowledge/cases.md"):
         assert page in index and (dest / page.removeprefix("/kit/")).is_file()
     assert "cat /kit/" in index and "skill.patroni-ha-change" in index
-    # the command comes before everything else, and a step sends the agent to the matching skill before it edits
-    assert index.index("FIRST COMMAND") < index.index("Before you edit")
-    assert "before your first edit, re-read the skill" in index
-    # the pack's own skills are in the first command, as real paths; no marker is left over
-    first = index.split("FIRST COMMAND")[1].split("##")[0]
+    # the rules that matter most sit in the first lines: the agent often reads only the top of the index
+    lines = index.splitlines()
+    rules = index.split("The rules that matter most")[1].split("## Full pages")[0]
+    for text in ("old Pythons", "HA loop", "DCS backend", "pending_restart", "Fix the cause where it lives"):
+        assert text in rules
+    assert max(i for i, x in enumerate(lines) if "pending_restart" in x) < 50  # within `head -60`
+    assert "before your first edit, open the matching skill" in index
+    # the pack's own skills are in the full-pages command, as real paths; no marker is left over
+    full = index.split("## Full pages")[1].split("##")[0]
     for name in ("ha-change", "dcs-backends", "new-setting", "old-python"):
         path = f"/kit/skills/patroni-{name}/SKILL.md"
-        assert path in first and (dest / path.removeprefix("/kit/")).is_file()
+        assert path in full and (dest / path.removeprefix("/kit/")).is_file()
     assert "{{" not in index

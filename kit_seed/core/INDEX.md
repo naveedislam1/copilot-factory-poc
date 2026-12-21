@@ -2,10 +2,18 @@
 
 Every path below is under `/kit`. Pages are plain files: read them with `cat`, do not guess from their names.
 
-## FIRST COMMAND: run this now, before anything else
+## The rules that matter most (read these now; they are short)
+- Fix the cause where it lives, not only where you saw the symptom.
+- Write a test that fails for the issue's reason before you change source. Never edit an existing test to make it pass.
+- List every other place that uses the broken value (`check.siblings`) and decide for each whether it needs the same change.
+- Do not change log text, output formats, defaults or ordering unless the issue asks.
+- A new setting needs the code, its validation and its documentation.
+- Say what you did NOT verify.
+{{REPO_ESSENTIALS}}
+
+## Full pages (open them when the rules above are not enough)
 `cat /kit/companion/engineering.md /kit/knowledge/repo.md /kit/knowledge/cases.md {{REPO_SKILLS}}`
-Reading this index is not enough: these pages are the ones you must open (the last ones are this repository's own skills,
-short checklists for the kind of change you may make). Say which pages you read.
+These are the full versions of the rules above. Say which pages you read.
 
 ## Before you edit (do these every time)
 1. Read the area page for your issue: the knowledge list below says "Open for ..." for each page, so pick the one that matches,
@@ -16,8 +24,8 @@ short checklists for the kind of change you may make). Say which pages you read.
    produces or uses the broken value (grep for the names; other backends, modes, runtime versions, callers).
 3. A quick fix is a warning sign. A good fix usually takes most of the time you have: read the neighbouring code and its tests,
    decide for each sibling path whether it needs the same change, and test the real behaviour, not only a mock of your new branch.
-4. Once you know which files you will change, and before your first edit, re-read the skill from the first command that matches
-   those files and follow its checklist. If none matches, say so in your notes.
+4. Once you know which files you will change, and before your first edit, open the matching skill (listed under skills/ below, and in the full pages
+   command above) and follow its checklist. If none matches, say so in your notes.
 
 ## Before you say "ready" (every time)
 - Run `check.siblings` and decide for each hit whether it needs the same change.

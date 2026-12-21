@@ -14,6 +14,7 @@ from factory_poc.services import kitstore
 
 SEED = Path(__file__).resolve().parents[3] / "kit_seed"
 MARKER = "{{REPO_INDEX}}"
+ESSENTIALS_MARKER = "{{REPO_ESSENTIALS}}"  # the pack's short rules, in the first lines of the index
 SKILLS_MARKER = "{{REPO_SKILLS}}"  # in the first command: the repository pack's own skills, as paths
 
 
@@ -36,17 +37,13 @@ def build(repo: str, dest: Path, seed: Path = SEED) -> None:
         if (pack / "INDEX.knowledge.md").is_file()
         else ""
     )
-    skills = " ".join(
-        f"/kit/skills/{p.name}/SKILL.md"
-        for p in sorted((pack / "skills").glob("*/SKILL.md"))
-        for p in [p.parent]
-    )
-    index = (
-        (dest / "INDEX.md")
-        .read_text()
-        .replace(MARKER, lines)
-        .replace(f" {SKILLS_MARKER}", f" {skills}".rstrip())
-    )
+    skill_dirs = sorted(f.parent for f in (pack / "skills").glob("*/SKILL.md"))
+    skills = " ".join(f"/kit/skills/{d.name}/SKILL.md" for d in skill_dirs)
+    essentials_file = pack / "INDEX.essentials.md"
+    essentials = essentials_file.read_text().rstrip("\n") if essentials_file.is_file() else ""
+    index = (dest / "INDEX.md").read_text()
+    index = index.replace(MARKER, lines).replace(f" {SKILLS_MARKER}", f" {skills}".rstrip())
+    index = index.replace(f"\n{ESSENTIALS_MARKER}", f"\n{essentials}" if essentials else "")
     (dest / "INDEX.md").write_text(index.replace("\n\n\n", "\n\n"))
     for sh in (dest / "checks").glob("*.sh"):
         sh.chmod(0o755)

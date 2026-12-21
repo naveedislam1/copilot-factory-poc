@@ -1,0 +1,5 @@
+- Patroni runs on old Pythons (3.6 and later): in `patroni/` no `:=`, no `match`, no `list[int]` or `X | Y` types, no dict `|`, no `removeprefix`.
+- Style is flake8, 120 columns. Tests are pytest with mocks (`MockPostgresql`, `MockPatroni`, `get_cluster_*` in `tests/test_ha.py`): reuse them. `tests/test_<module>.py` mirrors each module.
+- Changing the HA loop (`patroni/ha.py`, election, failover, pause, synchronous mode): say which path the issue is on (healthy cluster or election), then check the other modes (pause, failsafe, synchronous, manual failover, each demote mode). The loop returns text strings that tests assert on: keep them. Test through `run_cycle`. Check both leader and replica.
+- Changing one DCS backend (etcd, etcd3, consul, zookeeper, kubernetes, raft, exhibitor) or the DCS interface: check the same code in every other backend, and every `tests/test_<backend>.py` must still pass.
+- A new or changed setting is done only with: the code and its default, validation (`patroni/validator.py`), docs in `docs/`, a test of the path the value takes (static file or environment, or dynamic in the DCS), and a `pending_restart` check.
