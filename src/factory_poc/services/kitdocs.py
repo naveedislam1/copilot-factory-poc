@@ -21,7 +21,7 @@ OVERVIEW = [
     "then runs the small checking tools on its own work. A separate program, the driver, also runs some of those tools itself "
     "as pass-or-fail checks.",
     "After a bug stays unfixed (the outer loop) a second AI, the improver, may add one short note to companion/, knowledge/ or "
-    "checks/. A person approves it, and the kit becomes the next version (v1, v2 ...). The skills/ folder and profile.env are "
+    "checks/. If it passes the checks it is applied automatically, and the kit becomes the next version (v1, v2 ...). The skills/ folder and profile.env are "
     "never changed by it.",
 ]
 
@@ -40,7 +40,7 @@ PROJECT_SUMMARY = [
     ),
     (
         "How it grows",
-        "When the AI fails a bug, a second AI (the improver) may write one short note. A person approves it, and the kit "
+        "When the AI fails a bug, a second AI (the improver) may write one short note. If it passes the checks it is applied automatically, and the kit "
         "becomes the next version. We then check whether later bugs are fixed more often.",
     ),
     (
@@ -71,7 +71,7 @@ START_HERE = [
     ),
     (
         "How does it grow?",
-        "When the factory gets a bug wrong, a second AI (the improver) may write one short note. A person approves it, and "
+        "When the factory gets a bug wrong, a second AI (the improver) may write one short note. If it passes the checks it is applied automatically, and "
         "the folder becomes the next version. We then check whether later bugs are fixed more often.",
     ),
     (
@@ -153,10 +153,13 @@ OUTER_STEPS = [
         "5. A guard checks for leaks",
         "The lesson is rejected if it contains task ids, hidden test names or text copied from the real fix.",
     ),
-    ("6. A person decides", "A person approves or rejects the lesson."),
+    (
+        "6. Applied automatically",
+        "A lesson that passes the checks is applied by the learning run itself and marked automatic. It can be reversed.",
+    ),
     (
         "7. The next version",
-        "If approved, the kit becomes the next version (v1, v2 ...) and the next bug runs with it. Each bug is "
+        "Once applied, the kit becomes the next version (v1, v2 ...) and the next bug runs with it. Each bug is "
         "tested on a kit built from earlier bugs only, before its own lesson is written.",
     ),
 ]
@@ -178,10 +181,10 @@ GLOSSARY = [
     ("Skill", "A short how-to guide, such as how to prove a bug with a failing test first."),
     (
         "Lesson",
-        "One short note the improver writes after a failure, so later bugs go better. A person must approve it.",
+        "One short note the improver writes after a failure, so later bugs go better. It is checked by the program and applied automatically.",
     ),
     ("Improver", "The AI that writes lessons from failed runs."),
-    ("Kit version (v0, v1 ...)", "v0 is the starting kit. Each approved lesson makes the next version."),
+    ("Kit version (v0, v1 ...)", "v0 is the starting kit. Each applied lesson makes the next version."),
     ("Inner loop", "What happens inside one bug: plan, write tests, fix, check, review."),
     ("Outer loop", "What happens across bugs: learn from failures and update the kit."),
 ]
@@ -324,7 +327,7 @@ WARP_MAP = [
         "A self-improvement agent can propose changes to prompts, skills and application code, as pull requests",
         "Different",
         "We want to show that gains come from learned knowledge. If the learner could rewrite the method itself, a better "
-        "result could not be credited to learning. A person approves every lesson.",
+        "result could not be credited to learning. The improver can only add lessons.",
     ),
     (
         "The driver is frozen: its fingerprint is recorded, and a change gets a new rules version",
@@ -442,7 +445,7 @@ FILES: dict[str, dict[str, Any]] = {
         "where it lives, no new dependencies.",
         "used": "Inner loop: the agent reads it every time (marked ALWAYS in INDEX.md).",
         "changed": f"Outer loop: the improver adds general habits here ({L}: propose, _misplaced keeps general lessons in companion/). "
-        f"Approved by {L}: approve.",
+        f"Applied by {L}: approve.",
         "functions": ["lessons.propose", "lessons._misplaced", "lessons.approve"],
     },
     "knowledge/cases.md": {
@@ -584,7 +587,7 @@ STEPS = [
     (
         "6. Learn",
         "After a bug stays unfixed",
-        "The improver may write one note into companion/, knowledge/ or checks/. A person approves it, and it becomes the next kit version.",
+        "The improver may write one note into companion/, knowledge/ or checks/. If it passes the checks it is applied automatically, and it becomes the next kit version.",
     ),
 ]
 
