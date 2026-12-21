@@ -117,6 +117,18 @@ def test_kit_page_explains_itself_to_a_non_technical_reader(client: TestClient) 
     assert [n.split(".")[0] for n, _ in kitdocs.INNER_STEPS] == [str(i) for i in range(1, 8)]
     assert [n.split(".")[0] for n, _ in kitdocs.OUTER_STEPS] == [str(i) for i in range(1, 8)]
     assert "gate" not in html.lower().replace("gate_", "")  # the Kit page no longer talks about gates
+    # the two-layer table: part, generic layer, Patroni layer, explanation; terms carry a meaning in brackets
+    assert all(len(row) == 4 for row in kitdocs.SPECIFIC_TABLE)
+    cells = " ".join(" ".join(row) for row in kitdocs.SPECIFIC_TABLE)
+    for term in (
+        "HA (high availability",
+        "DCS (distributed config store",
+        "Failsafe (",
+        "pending_restart (a flag",
+    ):
+        assert term in cells
+    assert "Generic layer (any project)" in html and "Patroni layer (only Patroni)" in html
+    assert "How the two layers run together" in html and len(kitdocs.SPECIFIC_STEPS) == 6
     for rel in kitdocs.PACK:  # every Patroni page has an easy-words line
         assert rel in kitdocs.SIMPLE_PACK
     for name in ("ha-change", "dcs-backends", "new-setting", "old-python"):  # and every Patroni skill

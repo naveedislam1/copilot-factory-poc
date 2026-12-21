@@ -13,8 +13,8 @@
 <p class="muted" style="margin:4px 0 8px">{{ checks_purpose }}</p>
 <b>Outer loop: learning across bugs</b><table>{% for a,b in outer_steps %}<tr><td style="white-space:nowrap;vertical-align:top"><b>{{ a }}</b></td><td>{{ b }}</td></tr>{% endfor %}</table></div>
 <div class="card" style="margin:10px 0"><b>How the kit is specific to Patroni (in very simple words)</b><p style="margin:6px 0">{{ specific_intro }}</p>
-<table><tr><th style="text-align:left">What it holds</th><th style="text-align:left">Who it is for</th><th style="text-align:left">Where</th></tr>{% for a,b,c in specific_table %}<tr><td>{{ a }}</td><td class="muted">{{ b }}</td><td class="muted">{{ c }}</td></tr>{% endfor %}</table>
-<b style="display:block;margin-top:8px">How it works for one Patroni bug</b><ol style="margin:4px 0 0">{% for t in specific_steps %}<li>{{ t }}</li>{% endfor %}</ol>
+<table><tr><th style="text-align:left">Part</th><th style="text-align:left">Generic layer (any project)</th><th style="text-align:left">Patroni layer (only Patroni)</th><th style="text-align:left">Simple explanation and example</th></tr>{% for a,b,c,d in specific_table %}<tr><td style="vertical-align:top"><b>{{ a }}</b></td><td class="muted" style="vertical-align:top">{{ b }}</td><td class="muted" style="vertical-align:top">{{ c }}</td><td style="vertical-align:top">{{ d }}</td></tr>{% endfor %}</table>
+<b style="display:block;margin-top:8px">How the two layers run together</b><ol style="margin:4px 0 0">{% for t in specific_steps %}<li>{{ t }}</li>{% endfor %}</ol>
 <p class="muted" style="margin:6px 0 0">{{ specific_other }}</p></div>
 <div class="card" style="margin:10px 0"><b>Patroni in plain words</b> <span class="muted">(the project the bugs come from)</span><p style="margin:6px 0">{{ patroni_intro }}</p>
 <details><summary>Patroni words used in the knowledge pages</summary><table>{% for a,b in patroni_terms %}<tr><th style="text-align:left;white-space:nowrap;vertical-align:top">{{ a }}</th><td>{{ b }}</td></tr>{% endfor %}</table></details></div>

@@ -196,44 +196,154 @@ SPECIFIC_INTRO = (
     "only what is true for Patroni. Think of a company handbook with a general part ('how we work here') and one "
     "chapter for each team ('how the Patroni team works')."
 )
-# (what it holds, who it is for, in plain words, example files)
+# One row per part of the kit: (part, generic layer, Patroni layer, simple explanation with an example).
+# Every technical word is followed by its meaning in brackets.
 SPECIFIC_TABLE = [
     (
-        "How to start a fix: prove the bug with a failing test first",
-        "Any project",
-        "skills/reproduce, skills/choose-tests, skills/ready",
-    ),
-    ("The quality standard a change is judged against", "Any project", "skills/code-quality"),
-    ("Good habits for editing code", "Any project", "companion/engineering.md"),
-    (
-        "Small checking tools (nearby tests, other places, old tests, style)",
-        "Any project, but they read the Patroni settings file to find the code",
-        "checks/*.sh",
+        "Names Patroni?",
+        "Never. A test fails if a generic file names the repository.",
+        "Always.",
+        "The generic files are like a driving manual that works for any car. The Patroni files are the manual for one "
+        "particular car.",
     ),
     (
-        "Where Patroni keeps its code, its tests, and which test and style commands to run",
-        "Patroni only",
-        "profile.env",
+        "Reused for another project?",
+        "Yes, unchanged.",
+        "No. Another project gets its own layer.",
+        "For another project we copy core/ (the generic layer) as it is and write only a new project layer.",
     ),
     (
-        "Facts about Patroni: the code map, how tests run, settings, the HA loop, replication slots, the REST API",
-        "Patroni only",
-        "knowledge/*.md",
+        "What Patroni is (knowledge/repo.md)",
+        "-",
+        "A Python program (a program written in the Python language) that keeps a PostgreSQL database (a popular "
+        "database) running. If one database computer fails, another takes over.",
+        "Example: a company has 3 database computers. Patroni decides which one is the boss and moves the job when the "
+        "boss breaks.",
     ),
     (
-        "Patroni's own checklists: changing the leader loop, the shared stores, a setting, old Python versions",
-        "Patroni only",
-        "skills/patroni-*",
+        "HA (patroni/ha.py, knowledge/ha-loop.md)",
+        "-",
+        "HA (high availability: the service stays up even when a machine fails). ha.py holds the loop that decides who "
+        "is the leader.",
+        "Every loop_wait (a setting: the number of seconds between checks) Patroni asks: is there a leader? is it "
+        "healthy? Then it picks one action.",
+    ),
+    (
+        "Leader and replica",
+        "-",
+        "The leader (primary: the one copy of the database that takes writes) and replicas (live copies that follow "
+        "the leader).",
+        "A replica following the leader is normal. When there is no leader, an election starts.",
+    ),
+    (
+        "Election, failover, switchover",
+        "-",
+        "Election (members race to become the leader when none exists). Failover (an automatic leader change after a "
+        "failure). Switchover (a planned, manual leader change).",
+        "Example: the leader's computer dies, the others run an election, and one becomes the new leader.",
+    ),
+    (
+        "DCS (patroni/dcs/, skills/patroni-dcs-backends)",
+        "-",
+        "DCS (distributed config store: a shared notebook where all Patroni nodes write who the leader is). Backends "
+        "(the different notebooks it can use): etcd, etcd3, consul, zookeeper, kubernetes, raft, exhibitor.",
+        "Rule in the skill: if a bug is in the etcd code, check the other six backends for the same bug. Every "
+        "tests/test_<backend>.py (the test file of one backend) must still pass.",
+    ),
+    (
+        "Pause, failsafe, synchronous mode (skills/patroni-ha-change)",
+        "-",
+        "Pause (Patroni stops its automatic actions). Failsafe (the leader keeps running if the DCS is unreachable but "
+        "every member still answers). Synchronous mode (a write waits for a replica to confirm it).",
+        "When you change the HA code the skill says to check each of these modes, because the same code can run in all "
+        "of them.",
+    ),
+    (
+        "Replication slots (knowledge/slots.md)",
+        "-",
+        "A replication slot (a bookmark that makes the leader keep the data a replica still needs).",
+        "Opened only for slot bugs. The page names the code, patroni/postgresql/slots.py, and its tests.",
+    ),
+    (
+        "REST API and patronictl (knowledge/rest-api-ctl.md)",
+        "-",
+        "The REST API (a web address a server offers so tools and load balancers can ask its state) and patronictl "
+        "(the command people type, such as list or switchover).",
+        "Both have output people see, so the page says not to change it unless the issue asks.",
+    ),
+    (
+        "Settings (knowledge/config.md, skills/patroni-new-setting)",
+        "Habit: a new setting needs the code, its validation (a check that rejects a wrong value) and its "
+        "documentation.",
+        "Two kinds: static (set in a YAML file, a plain settings file, or in environment variables; the environment "
+        "wins) and dynamic (kept in the DCS and changed with patronictl edit-config).",
+        "A new setting is finished only with: the code and a default, validation (patroni/validator.py), docs in "
+        "docs/, a test, and a pending_restart (a flag that says a restart is needed) check.",
+    ),
+    (
+        "Old Python (skills/patroni-old-python)",
+        "-",
+        "Patroni supports Python 3.6 and later (old versions still in use).",
+        "Example: do not write if (n := len(x)) > 3, because := (the walrus operator, a short way to assign inside an "
+        "expression) needs Python 3.8.",
+    ),
+    (
+        "Skills",
+        "reproduce, choose-tests, ready, code-quality",
+        "patroni-ha-change, patroni-dcs-backends, patroni-new-setting, patroni-old-python",
+        "A skill (a short how-to-do-this-job sheet). Generic skills say how to work. Patroni skills say what to watch "
+        "for in Patroni.",
+    ),
+    (
+        "Knowledge pages",
+        "cases.md (notes on earlier failed attempts; empty for now)",
+        "repo, layout, testing, config, ha-loop, slots, rest-api-ctl",
+        "Pages of facts. Example: layout.md says patroni/ha.py is the HA state machine (the code that decides the "
+        "next action) and patroni/ctl.py holds the patronictl commands.",
+    ),
+    (
+        "Testing facts (knowledge/testing.md)",
+        "-",
+        "The exact commands: pytest tests/test_ha.py -p no:cacheprovider -q (pytest: the Python test runner) and "
+        "flake8 patroni tests setup.py (flake8: the style checker). Tests use mocks (fake stand-ins) such as "
+        "MockPostgresql.",
+        "Example: a timing-looking failure is often a missing patch of time.sleep. Add the patch, not a real delay.",
+    ),
+    (
+        "General habits (companion/engineering.md)",
+        "Match the style, do not change log text, fix the cause where it lives.",
+        "-",
+        "Applies to any code in any project.",
+    ),
+    (
+        "Checks (checks/*.sh)",
+        "Five small scripts: siblings (other places that use the changed names), existing_tests (old tests that cover "
+        "the change), nearby_tests (tests of the changed files), source_only (nothing but code, tests and docs "
+        "changed), lint (style check).",
+        "profile.env (the settings file the scripts read): code folder patroni, tests folder tests, docs folder docs, "
+        "test command pytest, linter flake8.",
+        "The same scripts work on any project, because the project's values come from this one file.",
+    ),
+    (
+        "Index",
+        "INDEX.md, the table of contents the AI reads first. It has a marker, {{REPO_INDEX}}.",
+        "INDEX.knowledge.md: ten lines about the Patroni pages and skills.",
+        "When the kit is built the ten lines replace the marker. That is how the AI learns the Patroni pages exist.",
     ),
 ]
 SPECIFIC_STEPS = [
-    "A bug report about Patroni arrives.",
-    "The AI reads the table of contents (INDEX.md). It always opens the general pages and the Patroni basics.",
-    "It opens only the Patroni pages that match the bug. A failover bug brings up the HA-loop page and the HA checklist. A settings bug brings up the settings page and the settings checklist.",
-    "The general guides tell it how to work: prove the bug first, choose tests, decide when it is done.",
-    "The Patroni checklists tell it where Patroni bugs usually hide, such as the other modes or the other storage backends it must also check.",
-    "The checking tools read the Patroni settings file, so they know where Patroni's code and tests are.",
-    "When the AI fails, the improver may add a note to the Patroni facts. The general layer stays the same.",
+    "Build: the program copies the generic files, then the Patroni files on top, into one folder (the kit).",
+    "Merge: the ten Patroni lines go into the marker in INDEX.md (the table of contents).",
+    "Save and mount: the folder is saved as version v0 and mounted read-only (the AI can read it but not change it) at "
+    "/kit in the AI's workspace.",
+    "The AI reads: it opens INDEX.md, then runs one command to read the three pages marked ALWAYS (the general habits, "
+    "the Patroni overview and the earlier cases). Then it reads the page for its bug's area, such as config.md for a "
+    "settings bug.",
+    "The checks use the profile: each script reads profile.env, so one lint.sh (the style check) runs flake8 for "
+    "Patroni and could run another linter for another project.",
+    "Learning: after a bug stays unfixed the improver (a second AI that writes lessons) may add one short lesson to "
+    "companion/, knowledge/ or checks/. If it passes the checks it is applied automatically and becomes the next "
+    "version (v1, v2). It can be reversed. The improver cannot change skills/ or profile.env.",
 ]
 SPECIFIC_OTHER = (
     "To use the factory on another project, add a folder for it next to the Patroni pack with its own facts, checklists "
