@@ -120,6 +120,8 @@ def test_index_gives_the_real_paths_of_the_always_pages(tmp_path):
     for text in ("old Pythons", "HA loop", "DCS backend", "pending_restart", "Fix the cause where it lives"):
         assert text in rules
     assert max(i for i, x in enumerate(lines) if "pending_restart" in x) < 50  # within `head -60`
+    # the exact label G7 looks for is among the rules at the top, so a repair cannot lose it by renaming it
+    assert min(i for i, x in enumerate(lines) if "Other places checked:" in x) < 20
     assert "before your first edit, open the matching skill" in index
     # the pack's own skills are in the full-pages command, as real paths; no marker is left over
     full = index.split("## Full pages")[1].split("##")[0]

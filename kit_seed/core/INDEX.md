@@ -8,6 +8,7 @@ Every path below is under `/kit`. Pages are plain files: read them with `cat`, d
 - List every other place that uses the broken value (`check.siblings`) and decide for each whether it needs the same change.
 - Do not change log text, output formats, defaults or ordering unless the issue asks.
 - A new setting needs the code, its validation and its documentation.
+- In root_cause.md keep a line that starts exactly with `Other places checked:`, then one line per other file: its name, one line of code copied from it in backticks, and a sentence on what it does after your fix and whether it needs the same change. Do not rename that label: the harness looks for those words.
 - Say what you did NOT verify.
 {{REPO_ESSENTIALS}}
 
