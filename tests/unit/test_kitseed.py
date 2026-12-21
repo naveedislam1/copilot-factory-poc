@@ -122,6 +122,9 @@ def test_index_gives_the_real_paths_of_the_always_pages(tmp_path):
     assert max(i for i, x in enumerate(lines) if "pending_restart" in x) < 50  # within `head -60`
     # the exact label G7 looks for is among the rules at the top, so a repair cannot lose it by renaming it
     assert min(i for i, x in enumerate(lines) if "Other places checked:" in x) < 20
+    # a worked example of one filled-in line, and the entry-point rule, are among the top rules too
+    assert "Example of one such line" in rules and "entry point your plan names" in rules
+    assert max(i for i, x in enumerate(lines) if "entry point your plan names" in x) < 30
     assert "before your first edit, open the matching skill" in index
     # the pack's own skills are in the full-pages command, as real paths; no marker is left over
     full = index.split("## Full pages")[1].split("##")[0]

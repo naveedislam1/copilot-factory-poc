@@ -9,6 +9,8 @@ Every path below is under `/kit`. Pages are plain files: read them with `cat`, d
 - Do not change log text, output formats, defaults or ordering unless the issue asks.
 - A new setting needs the code, its validation and its documentation.
 - In root_cause.md keep a line that starts exactly with `Other places checked:`, then one line per other file: its name, one line of code copied from it in backticks, and a sentence on what it does after your fix and whether it needs the same change. Do not rename that label: the harness looks for those words.
+  Example of one such line (made up; write yours for the real file): - src/shared/loader.py: `value = settings.get("port")`: after my fix this still reads the full dict, so no change is needed.
+- The test you write must call the entry point your plan names (the outermost function the issue describes), not only a helper that your fix changed. If you cannot, say why in your notes: the reviewer checks this.
 - Say what you did NOT verify.
 {{REPO_ESSENTIALS}}
 
