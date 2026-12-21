@@ -116,4 +116,10 @@ def test_index_gives_the_real_paths_of_the_always_pages(tmp_path):
     assert "cat /kit/" in index and "skill.patroni-ha-change" in index
     # the command comes before everything else, and a step sends the agent to the matching skill before it edits
     assert index.index("FIRST COMMAND") < index.index("Before you edit")
-    assert "before your first edit, open every skill" in index
+    assert "before your first edit, re-read the skill" in index
+    # the pack's own skills are in the first command, as real paths; no marker is left over
+    first = index.split("FIRST COMMAND")[1].split("##")[0]
+    for name in ("ha-change", "dcs-backends", "new-setting", "old-python"):
+        path = f"/kit/skills/patroni-{name}/SKILL.md"
+        assert path in first and (dest / path.removeprefix("/kit/")).is_file()
+    assert "{{" not in index

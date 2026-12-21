@@ -14,6 +14,7 @@ from factory_poc.services import kitstore
 
 SEED = Path(__file__).resolve().parents[3] / "kit_seed"
 MARKER = "{{REPO_INDEX}}"
+SKILLS_MARKER = "{{REPO_SKILLS}}"  # in the first command: the repository pack's own skills, as paths
 
 
 def repos(seed: Path = SEED) -> list[str]:
@@ -35,7 +36,17 @@ def build(repo: str, dest: Path, seed: Path = SEED) -> None:
         if (pack / "INDEX.knowledge.md").is_file()
         else ""
     )
-    index = (dest / "INDEX.md").read_text().replace(MARKER, lines)
+    skills = " ".join(
+        f"/kit/skills/{p.name}/SKILL.md"
+        for p in sorted((pack / "skills").glob("*/SKILL.md"))
+        for p in [p.parent]
+    )
+    index = (
+        (dest / "INDEX.md")
+        .read_text()
+        .replace(MARKER, lines)
+        .replace(f" {SKILLS_MARKER}", f" {skills}".rstrip())
+    )
     (dest / "INDEX.md").write_text(index.replace("\n\n\n", "\n\n"))
     for sh in (dest / "checks").glob("*.sh"):
         sh.chmod(0o755)

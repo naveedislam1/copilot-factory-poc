@@ -3,8 +3,9 @@
 Every path below is under `/kit`. Pages are plain files: read them with `cat`, do not guess from their names.
 
 ## FIRST COMMAND: run this now, before anything else
-`cat /kit/companion/engineering.md /kit/knowledge/repo.md /kit/knowledge/cases.md`
-Reading this index is not enough: these three pages are the ones you must open. Say which pages you read.
+`cat /kit/companion/engineering.md /kit/knowledge/repo.md /kit/knowledge/cases.md {{REPO_SKILLS}}`
+Reading this index is not enough: these pages are the ones you must open (the last ones are this repository's own skills,
+short checklists for the kind of change you may make). Say which pages you read.
 
 ## Before you edit (do these every time)
 1. Read the area page for your issue: the knowledge list below says "Open for ..." for each page, so pick the one that matches,
@@ -15,8 +16,8 @@ Reading this index is not enough: these three pages are the ones you must open. 
    produces or uses the broken value (grep for the names; other backends, modes, runtime versions, callers).
 3. A quick fix is a warning sign. A good fix usually takes most of the time you have: read the neighbouring code and its tests,
    decide for each sibling path whether it needs the same change, and test the real behaviour, not only a mock of your new branch.
-4. Once you know which files you will change, and before your first edit, open every skill below marked "read before" that matches
-   those files, for example `cat /kit/skills/<name>/SKILL.md`. If none matches, say so in your notes.
+4. Once you know which files you will change, and before your first edit, re-read the skill from the first command that matches
+   those files and follow its checklist. If none matches, say so in your notes.
 
 ## Before you say "ready" (every time)
 - Run `check.siblings` and decide for each hit whether it needs the same change.
