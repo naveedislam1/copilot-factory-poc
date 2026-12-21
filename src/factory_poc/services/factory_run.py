@@ -1,6 +1,7 @@
 """Read what the inner-loop driver left in a run folder and put it on the run record."""
 
 import json
+import re
 from pathlib import Path
 
 from factory_poc.schemas.models import RunRecord
@@ -16,6 +17,24 @@ def read_evidence(run_dir: Path) -> dict | None:  # type: ignore[type-arg]
         return None
 
 
+_COMMAND_RE = re.compile(r'"command":\s*"((?:[^"\\]|\\.)*)"')
+_KIT_FILE_RE = re.compile(r"/kit/([A-Za-z0-9_./-]+\.(?:md|sh))")
+
+
+def kit_pages_opened(run_dir: Path) -> list[str]:
+    """Kit files the agent really opened: the paths inside its shell commands in the Copilot debug logs.
+
+    The debug logs repeat the whole index in every request, so a plain search for `/kit/...` counts pages
+    the agent only saw named. Only the text of a `command` argument is a read. The index itself is not listed.
+    """
+    opened: set[str] = set()
+    for log in sorted((run_dir / "copilot-logs").glob("*.log")):
+        for command in _COMMAND_RE.findall(log.read_text(errors="replace")):
+            opened |= set(_KIT_FILE_RE.findall(command))
+    opened.discard("INDEX.md")
+    return sorted(opened)
+
+
 def apply_evidence(record: RunRecord, run_dir: Path) -> None:
     """Copy the driver's verdict and scorers onto the record. A run with no evidence is not ready."""
     ev = read_evidence(run_dir)
@@ -26,7 +45,7 @@ def apply_evidence(record: RunRecord, run_dir: Path) -> None:
     record.ready = bool(ev["verdict"]["ready"])
     record.ready_reason = ev["verdict"]["reason"]
     record.scorers = dict(ev.get("scorers", {}))
-    record.kit_items_loaded = list(ev.get("kit_items_loaded", []))
+    record.kit_items_loaded = sorted({*ev.get("kit_items_loaded", []), *kit_pages_opened(run_dir)})
 
 
 def record_grade(record: RunRecord, run_dir: Path) -> None:

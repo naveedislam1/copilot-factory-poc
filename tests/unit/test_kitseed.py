@@ -114,3 +114,6 @@ def test_index_gives_the_real_paths_of_the_always_pages(tmp_path):
     for page in ("/kit/companion/engineering.md", "/kit/knowledge/repo.md", "/kit/knowledge/cases.md"):
         assert page in index and (dest / page.removeprefix("/kit/")).is_file()
     assert "cat /kit/" in index and "skill.patroni-ha-change" in index
+    # the command comes before everything else, and a step sends the agent to the matching skill before it edits
+    assert index.index("FIRST COMMAND") < index.index("Before you edit")
+    assert "before your first edit, open every skill" in index

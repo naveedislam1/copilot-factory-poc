@@ -1,19 +1,22 @@
 # Kit index
 
-Read this file first. Every path below is under `/kit`. Pages are plain files: read them with `cat`, do not guess from their names.
-Then read the pages marked ALWAYS and the pages for your issue's area; say which pages you read.
+Every path below is under `/kit`. Pages are plain files: read them with `cat`, do not guess from their names.
+
+## FIRST COMMAND: run this now, before anything else
+`cat /kit/companion/engineering.md /kit/knowledge/repo.md /kit/knowledge/cases.md`
+Reading this index is not enough: these three pages are the ones you must open. Say which pages you read.
 
 ## Before you edit (do these every time)
-1. Read the three ALWAYS pages now, in one command: `cat /kit/companion/engineering.md /kit/knowledge/repo.md /kit/knowledge/cases.md`.
-   Look in the cases page for an earlier case in the same area as your issue.
-   Then read the area page for your issue: the knowledge list below says "Open for ..." for each page, so pick the one that matches,
-   for example `cat /kit/knowledge/<page>.md`. Also read any skill below marked "read before" that matches the code you will change,
-   for example `cat /kit/skills/<name>/SKILL.md`.
+1. Read the area page for your issue: the knowledge list below says "Open for ..." for each page, so pick the one that matches,
+   for example `cat /kit/knowledge/<page>.md`.
    Also read `/out/relevant/RELEVANT.md`: the earlier lessons that match your issue by words (carry out their checks), and a short list of the other lessons (apply one only if its 'When' really fits your issue).
+   Look in the cases page for an earlier case in the same area as your issue.
 2. Follow `skill.reproduce`. Do not stop at the first place that explains the symptom: first list every place that
    produces or uses the broken value (grep for the names; other backends, modes, runtime versions, callers).
 3. A quick fix is a warning sign. A good fix usually takes most of the time you have: read the neighbouring code and its tests,
    decide for each sibling path whether it needs the same change, and test the real behaviour, not only a mock of your new branch.
+4. Once you know which files you will change, and before your first edit, open every skill below marked "read before" that matches
+   those files, for example `cat /kit/skills/<name>/SKILL.md`. If none matches, say so in your notes.
 
 ## Before you say "ready" (every time)
 - Run `check.siblings` and decide for each hit whether it needs the same change.
