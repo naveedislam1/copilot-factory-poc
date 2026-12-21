@@ -592,8 +592,9 @@ FILES: dict[str, dict[str, Any]] = {
     },
     "checks/siblings.sh": {
         "loop": INNER,
-        "what": "Lists other files that use the names you changed, so you can decide for each whether it needs the same change. "
-        "It only lists; it never fails.",
+        "what": "Lists other files that use the names you changed and the files that usually changed in the same past commits "
+        "(from the repository's own history), then prints a skeleton for the 'Other places checked:' line: file, one quoted "
+        "line of code, one sentence. It only lists; it never fails.",
         "used": f"Run by the agent only. The driver's check ({D}: gate_siblings) does not run it: it checks that root_cause.md has an "
         "'Other places checked:' line that names the other places.",
         "changed": "Outer loop: a lesson may edit it.",
@@ -769,7 +770,8 @@ SIMPLE = {
         "Step 3 (agent) and step 4 (the driver too, advice only)",
     ),
     "checks/siblings.sh": (
-        "Lists other files that use the same names, so you do not fix only one of several places.",
+        "Lists other files that use the same names, and files that usually change together with yours (from git history), "
+        "with a ready skeleton for the notes, so you do not fix only one of several places.",
         "Step 3 Implement (the driver reads the notes the agent wrote)",
     ),
     "checks/existing_tests.sh": (

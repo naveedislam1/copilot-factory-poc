@@ -28,7 +28,7 @@ These are the full versions of the rules above. Say which pages you read.
    command above) and follow its checklist. If none matches, say so in your notes.
 
 ## Before you say "ready" (every time)
-- Run `check.siblings` and decide for each hit whether it needs the same change.
+- Run `check.siblings`: it lists the files that use the names you changed and the files that usually change together with yours, and prints an "Other places checked:" skeleton. Open each file, then fill in one line per file.
 - Run `check.existing-tests`: it lists the tests that already cover what you changed. Run them against your change: an existing test that fails means your change is probably wrong or too broad, so fix the source. An existing test that asserts exactly the behaviour the issue calls wrong must be updated: name it on an `Existing tests changed:` line in root_cause.md. Do not rewrite any other existing test to agree with your change.
 - Run `check.nearby-tests`, `check.source-only`, `check.lint`.
 - Read `skill.ready` and `skill.code-quality`. In your verdict reason, name the sibling paths you checked and what you decided for each.
@@ -49,7 +49,7 @@ These are the full versions of the rules above. Say which pages you read.
 {{REPO_INDEX}}
 
 ## checks/
-- `check.siblings` (checks/siblings.sh): list other places that use the names you changed.
+- `check.siblings` (checks/siblings.sh): list other places that use the names you changed and the files that usually changed in the same past commits; it prints a skeleton for the "Other places checked:" line.
 - `check.existing-tests` (checks/existing_tests.sh): list the existing tests that use the functions you changed, so you can run them against your change.
 - `check.nearby-tests` (checks/nearby_tests.sh): run the tests for the files you changed.
 - `check.source-only` (checks/source_only.sh): fail if the diff touches anything but source and tests.

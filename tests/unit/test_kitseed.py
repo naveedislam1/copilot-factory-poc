@@ -127,3 +127,40 @@ def test_index_gives_the_real_paths_of_the_always_pages(tmp_path):
         path = f"/kit/skills/patroni-{name}/SKILL.md"
         assert path in full and (dest / path.removeprefix("/kit/")).is_file()
     assert "{{" not in index
+
+
+def test_siblings_lists_files_that_changed_together_and_a_notes_skeleton(tmp_path):
+    """check.siblings uses the repository's own history: the file that usually changes with yours is named, and
+    the 'Other places checked:' skeleton asks for the file, one quoted line and a sentence for each place."""
+    kit = tmp_path / "kit"
+    kitseed.init_kit("patroni", kit)
+    repo = tmp_path / "repo"
+    (repo / "patroni").mkdir(parents=True)
+    (repo / "tests").mkdir()
+    git = "git -c user.name=a -c user.email=a@b"
+    sh("git init -q", repo)
+    for i in range(3):  # three past commits that changed handler.py and loader.py together
+        (repo / "patroni/handler.py").write_text(f"def load_values(x):\n    return x + {i}\n")
+        (repo / "patroni/loader.py").write_text(f"def read_values(x):\n    return x * {i}\n")
+        (repo / "patroni/unrelated.py").write_text("def nothing():\n    return 0\n") if i == 0 else None
+        (repo / "tests/test_handler.py").write_text(f"def test_a():\n    assert {i} >= 0\n")
+        sh(f"git add -A && {git} commit -qm c{i}", repo)
+    (repo / "patroni/handler.py").write_text("def load_values(x):\n    return x + 100\n")
+    out = sh(f"bash {kit}/checks/siblings.sh {repo}", repo)
+    assert out.returncode == 0
+    assert "patroni/loader.py: often changed together with patroni/handler.py (3 past commits)" in out.stdout
+    assert "unrelated.py" not in out.stdout and "test_handler" not in out.stdout
+    assert "Other places checked:" in out.stdout
+    assert "- patroni/loader.py: `<one line copied from patroni/loader.py" in out.stdout
+
+
+def test_siblings_prints_no_skeleton_when_nothing_else_is_involved(tmp_path):
+    kit = tmp_path / "kit"
+    kitseed.init_kit("patroni", kit)
+    repo = tmp_path / "repo"
+    (repo / "patroni").mkdir(parents=True)
+    (repo / "patroni/solo.py").write_text("def solitary_function(x):\n    return x\n")
+    sh("git init -q && git add -A && git -c user.name=a -c user.email=a@b commit -qm i", repo)
+    (repo / "patroni/solo.py").write_text("def solitary_function(x):\n    return x + 1\n")
+    out = sh(f"bash {kit}/checks/siblings.sh {repo}", repo)
+    assert out.returncode == 0 and "(none found)" in out.stdout and "Other places checked:" not in out.stdout
